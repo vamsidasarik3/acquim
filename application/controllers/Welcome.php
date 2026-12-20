@@ -1,0 +1,6648 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+ini_set('upload_max_filesize', '100M');
+ini_set('post_max_size', '120M');
+ini_set('max_execution_time', '300');
+ini_set('max_input_time', '300');
+
+class Welcome extends CI_Controller {
+  function __construct()
+
+	{
+	parent::__construct();
+    
+    	$this->load->library('session');
+
+		$this->load->database('admin');
+     	$this->load->helper('url');
+     		$this->load->model('Common_model');
+    
+  
+	}
+
+	/**
+	 * Index Page for this controller.
+	 *
+	 * Maps to the following URL
+	 * 		http://example.com/index.php/welcome
+	 *	- or -
+	 * 		http://example.com/index.php/welcome/index
+	 *	- or -
+	 * Since this controller is set as the default controller in
+	 * config/routes.php, it's displayed at http://example.com/
+	 *
+	 * So any other public methods not prefixed with an underscore will
+	 * map to /index.php/welcome/<method_name>
+	 * @see https://codeigniter.com/userguide3/general/urls.html
+	 */
+
+     public function managerlist() {
+    $whr = array('1' => '1');  // Correct array syntax
+    
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('manager', 'id', 'DESC', $whr);
+
+    $this->load->view('managerlist', $data);
+}
+
+
+public function auraforgetcheck() {
+  
+    $this->load->view('auraforgetcheck');
+}
+
+
+public function deleteoppounity($id)
+{
+    $this->db->where('id', $id);
+    $this->db->delete('oppounity'); // यहाँ अपनी सही table का नाम डालें
+
+    $this->session->set_flashdata('success', 'Opportunity deleted successfully');
+    redirect('https://acquimer.com/sellerpanel/'); // listing page पर वापस भेजो
+}
+
+public function deleteinterest($id)
+{
+    $this->db->where('id', $id);
+    $this->db->delete('deals_interest'); // यहाँ अपनी सही table का नाम डालें
+
+    $this->session->set_flashdata('success', 'Opportunity deleted successfully');
+    redirect('https://acquimer.com/interested'); 
+}
+public function deletedocument($id)
+{
+    $this->db->where('id', $id);
+    $this->db->delete('doc_upload'); 
+
+    $this->session->set_flashdata('success', 'document deleted successfully');
+    redirect('https://acquimer.com/Welcome/view_document'); 
+}
+
+
+
+public function delete($id)
+{
+    $this->db->where('id', $id);
+    $this->db->delete('business'); 
+
+    $this->session->set_flashdata('success', 'Company deleted successfully');
+    redirect('https://acquimer.com/sellerpanel/'); 
+}
+
+
+
+
+  
+  public function google_login()
+{
+    $this->_start_oauth('google');
+}
+
+public function google_callback()
+{
+    $this->_handle_oauth_callback('google');
+}
+
+public function linkedin_login()
+{
+    $this->_start_oauth('linkedin');
+}
+
+public function linkedin_callback()
+{
+    $this->_handle_oauth_callback('linkedin');
+}
+
+private function _start_oauth($provider)
+{
+    $this->load->library('OAuthService', NULL, 'oauth_service');
+    if (!$this->oauth_service->is_configured($provider)) {
+        $this->session->set_flashdata('error', ucfirst($provider) . ' login is not configured yet on this server.');
+        redirect(base_url('login'));
+        return;
+    }
+
+    try {
+        $intent = ($this->input->get('intent', TRUE) === 'signup') ? 'signup' : 'login';
+        $auth_url = $this->oauth_service->create_authorization_url($provider, $intent);
+        redirect($auth_url);
+        return;
+    } catch (\Throwable $e) {
+        log_message('error', 'OAuth start failed for ' . $provider . ': ' . $e->getMessage());
+        $this->session->set_flashdata('error', ucfirst($provider) . ' is temporarily unavailable. Please try again.');
+        redirect(base_url('login'));
+        return;
+    }
+}
+
+private function _handle_oauth_callback($provider)
+{
+    $this->load->library('OAuthService', NULL, 'oauth_service');
+    $this->load->model('Customer_oauth_model');
+
+    try {
+        $profile = $this->oauth_service->handle_callback($provider, $this->input->get(NULL, TRUE));
+    } catch (\Throwable $e) {
+        $this->session->set_flashdata('error', $e->getMessage());
+        redirect(base_url('login'));
+        return;
+    }
+
+    $sub   = $profile['provider_user_id'];
+    $email = $profile['email'];
+
+    // 1. Check if this provider identity is already linked in customer_oauth
+    $linked = $this->Customer_oauth_model->find_by_provider_user($provider, $sub);
+    if (!empty($linked)) {
+        $user = $this->Common_model->getSingleRecordById('customerlist', array('id' => (int)$linked['customer_id']));
+        if (empty($user)) {
+            $this->session->set_flashdata('error', 'Linked account not found. Please contact support.');
+            redirect(base_url('login'));
+            return;
+        }
+        if ((int)$user['verify_otp'] !== 1) {
+            $this->session->set_flashdata('error', 'Email verification is required before accessing your account.');
+            redirect(base_url('login'));
+            return;
+        }
+        if ((int)$user['status'] !== 1) {
+            $this->session->set_flashdata('error', 'Your account is inactive and awaiting administrator approval.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        $this->session->sess_regenerate(TRUE);
+        unset($user['password'], $user['c_password']);
+        $this->session->set_userdata(USER_SESSION, $user);
+        $this->session->set_flashdata('success', 'Login successful! Redirecting...');
+        redirect(base_url());
+        return;
+    }
+
+    // 2. Not linked yet: check if email already exists in customerlist
+    $existing_email = $this->Common_model->getSingleRecordById('customerlist', array('email' => $email));
+    $intent = (!empty($profile['intent']) && $profile['intent'] === 'signup') ? 'signup' : 'login';
+    if (!empty($existing_email)) {
+        if ($intent === 'signup') {
+            $this->session->set_flashdata('error', 'An account with this email is already registered. Please log in instead.');
+            redirect(base_url('login'));
+            return;
+        }
+        if ((int)$existing_email['verify_otp'] !== 1) {
+            $this->session->set_flashdata('error', 'Email verification is required before accessing your account.');
+            redirect(base_url('login'));
+            return;
+        }
+        if ((int)$existing_email['status'] !== 1) {
+            $this->session->set_flashdata('error', 'Your account is inactive and awaiting administrator approval.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        // Link provider to existing account and log in directly
+        $this->db->trans_start();
+        $linked_ok = $this->Customer_oauth_model->link_provider(
+            (int)$existing_email['id'],
+            $provider,
+            $sub,
+            $email,
+            !empty($profile['email_verified']) ? 1 : 0
+        );
+        $this->db->trans_complete();
+
+        if (!$linked_ok || $this->db->trans_status() === FALSE) {
+            $this->session->set_flashdata('error', 'This ' . ucfirst($provider) . ' account is already linked to another user.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        $this->session->sess_regenerate(TRUE);
+        unset($existing_email['password'], $existing_email['c_password']);
+        $this->session->set_userdata(USER_SESSION, $existing_email);
+        $this->session->set_flashdata('success', 'Login successful! Redirecting...');
+        redirect(base_url());
+        return;
+    }
+
+    // 3. New customer: on Sign In show error; on Sign Up prepopulate Signup form
+    if ($intent === 'login') {
+        $this->session->set_flashdata('error', 'User does not exist. Please sign up first.');
+        redirect(base_url('login'));
+        return;
+    }
+
+    $this->session->set_userdata('oauth_signup_profile', $profile);
+    redirect(base_url('signup'));
+    return;
+}
+
+public function favorites(){
+       
+
+            $this->load->view('favorites');
+}
+  
+    public function maadvisory($id=""){
+        
+        
+        
+    $whr1 = array('1'=>'1');
+$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+
+
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+       $whr1 = array('id'=>$id);
+
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr1);  
+       
+
+            $this->load->view('maadvisory',$data);
+}
+  
+  public function businessvaluation(){
+       
+
+            $this->load->view('businessvaluation');
+}
+  
+  public function growthstrategy(){
+       
+
+            $this->load->view('growthstrategy');
+}
+  
+  public function investorrelations(){
+       
+
+            $this->load->view('investorrelations');
+}
+  
+  public function dealstructuring(){
+       
+
+            $this->load->view('dealstructuring');
+}
+  
+  
+      public function postmerger(){
+       
+
+            $this->load->view('postmerger');
+}
+  
+  public function vendorlist(){
+        $whr1 = array('1'=>'1');  
+            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('vendorlist', 'id', 'DESC', $whr1);
+
+            $this->load->view('vendorlist', $data);
+}
+
+
+ public function newcategorylist(){
+      $whr1 = array('1'=>'1');  
+            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'DESC', $whr1);
+
+
+            $this->load->view('categorylist', $data);
+}
+
+
+public function termsandcondition(){
+    
+    	$whr2 = array('1'=>'1');
+
+	$data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr2);
+	
+    $whr1 = array('1'=>'1');
+$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+    
+    $whr2 = array('1'=>1);
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('termcondition', 'id', 'ASC',$whr2);
+            $this->load->view('termsandcondition',$data);
+}
+
+public function services(){
+    
+            $this->load->view('services');
+}
+
+public function financialclosureedit($id = "")
+{
+    $data = array();
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $insert_data = array();
+
+foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+
+	if(isset($filearray['agreement_file'])) {
+				$insert_data['agreement_file'] = $filearray['agreement_file'];
+			}
+        $insert_data['seller_id']      = $subscriber_id;
+        $insert_data['deal_id']        = $this->input->post("deal_id");
+        $insert_data['transation_value'] = $this->input->post("transation_value");
+        $insert_data['payment_status'] = $this->input->post("payment_status");
+        $insert_data['closer_date']    = $this->input->post("closer_date");
+        $insert_data['comment']        = $this->input->post("comment");
+ $category1 = $this->Common_model->getSingleRecordById(
+            'assign_ageeement',
+            array('deal_id' => $_POST["deal_id"])
+        );
+
+        $insert_data['buyer_id'] = $category1["buyer_id"];
+       
+            $this->Common_model->addRecords('financial_closer', $insert_data);
+       
+ 
+        redirect('https://acquimer.com/sellerpanel');
+    }
+
+    if (!empty($id)) {
+        $whr = array('deal_id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('deal_payment', $whr);
+    }
+
+    $this->load->view('financialclosureedit', $data);
+}
+
+public function acceptstatus() {
+    if ($this->input->post()) {
+        $user_id = $this->input->post("id");   // अब user_id से लेंगे
+        $status  = $this->input->post("accept_status");
+
+        if (!empty($user_id)) {
+            $update_data = ['accept_status' => $status];
+            $result = $this->Common_model->updateRecords(
+                'deals_interest',
+                $update_data,
+                ['id' => $user_id]   // condition user_id के base पर
+            );
+
+            if ($result) {
+                echo json_encode(["status" => "success", "message" => "Status updated"]);
+            } else {
+                echo json_encode(["status" => "error", "message" => "Failed to update"]);
+            }
+            return;
+        }
+    }
+    echo json_encode(["status" => "error", "message" => "Invalid request"]);
+}
+
+public function update_status() {
+        if ($this->input->server('REQUEST_METHOD') === 'POST') {
+            $bidId  = (int) $this->input->post('id');
+            $action = $this->input->post('action');
+
+            if ($action == "accept") {
+                $status = 1;
+            } elseif ($action == "reject") {
+                $status = 2;
+            } else {
+                echo json_encode(["status" => "error", "message" => "Invalid action"]);
+                return;
+            }
+
+            $updated = $this->Common_model->update_accept_status($bidId, $status);
+
+            if ($updated) {
+                echo json_encode(["status" => "success", "message" => "Bid updated"]);
+            } else {
+                echo json_encode(["status" => "error", "message" => "Failed to update"]);
+            }
+        }
+    }
+
+public function sellerpanel() {
+    $userdata = $this->session->userdata(USER_SESSION);
+    
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect('https://acquimer.com/login'); 
+        exit;
+    }
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    
+    
+    
+    $data = [];
+
+    if ($this->input->post()) {
+        $filearray = [];
+
+        // Upload all files
+        foreach ($_FILES as $key => $value) {
+            if ($value['size'] > 0) {
+                $filearray[$key] = $this->uploadchannelfile($key);
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'File size is empty: ' . $key);
+            }
+        }
+
+        // Create insert array
+        $insert_data = [
+            'user_id'               => $subscriber_id,
+            'category'              => $this->input->post('category'),
+            'company_name'          => $this->input->post('company_name'),
+            'type'                  => $this->input->post('type'),
+            'industry'              => $this->input->post('industry'),
+            'country'               => $this->input->post('country'),
+            'headquater'            => $this->input->post('headquater'),
+            'legal_structure'       => $this->input->post('legal_structure'),
+            'cin'                   => $this->input->post('cin'),
+            'no_of_employees'        => $this->input->post('no_of_employees'),
+             'additional_info'        => $this->input->post('additional_info'),
+             
+      
+             
+             
+    'new_status'        => $this->input->post('new_status') !== null ? $this->input->post('new_status') : 0
+        ];
+
+        // File field names
+        $file_fields = [
+            'article_of_incorporation', 'shareholder_agree', 'ip_registration', 'litigation_history',
+            'regularity_filings','audited_finance', 'p&l_document', 'balance_sheet',
+            'tax_return', 'bank_statement', 'financial_projection', 'auditor_report', 'market_analysis',
+            'customer_contract', 'sales_data_crm', 'compititive_podition', 'org_chart', 'facility_info',
+            'it_intrastructure', 'vendor_constract', 'industry_data'
+        ];
+
+        foreach ($file_fields as $field) {
+            if (isset($filearray[$field])) {
+                $insert_data[$field] = $filearray[$field];
+            }
+        }
+
+        // Insert into DB
+        $this->Common_model->addRecords('business', $insert_data);
+        redirect('https://acquimer.com/');
+    }
+
+  
+    $whr1 = array('1'=>1);
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+$whr10 = array('user_id' => $subscriber_id);
+	$data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('business', 'id', 'ASC',$whr10);
+  
+   
+  // Controller
+$whr2 = array('user_id' => $subscriber_id);
+
+// If your Common_model has a limit parameter
+$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr2);
+
+
+
+  
+  
+  $whr3 = array('seller_id'=>$subscriber_id,'status'=>1);
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr3);
+  
+  $whr4 = array('seller_id'=>$subscriber_id,'status'=>2);
+	$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr4);
+  
+  $whr5 = array('seller_id'=>$subscriber_id,'status'=>0);
+	$data['taxlist4'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr5);
+  
+    $whr6 = array('seller_id'=>$subscriber_id);
+	$data['taxlist5'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr6);
+    
+     $whr7 = array('seller_id'=>$subscriber_id,'accept_status'=>'1');
+	$data['taxlist6'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr7);
+	
+	 $whr8 = array('seller_id'=>$subscriber_id,'buyer_status'=>1);
+	$data['taxlist7'] = $this->Common_model->getAllRecordsOrderById('assign_ageeement', 'id', 'ASC',$whr8);
+    
+     $whr77 = array('seller_id'=>$subscriber_id);
+	$data['taxlist77'] = $this->Common_model->getAllRecordsOrderById('deal_payment', 'id', 'ASC',$whr77);
+    
+     $whr10 = array('seller_id'=>$subscriber_id);
+	$data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('financial_closer', 'id', 'ASC',$whr10);
+    
+    $whr11 = array('user_id'=>$subscriber_id);
+	$data['taxlist11'] = $this->Common_model->getAllRecordsOrderById('business', 'id', 'ASC',$whr11);
+	
+	
+	 $whr12 = array('1'=>1);
+	$data['taxlist12'] = $this->Common_model->getAllRecordsOrderById('plan', 'id', 'ASC',$whr12);
+	
+	 $whr12 = array('user_id' => $subscriber_id);
+    $data['doc_data'] = $this->Common_model->getSingleRecord('doc_upload', $whr12);
+
+
+$whr21 = array('user_id'=>$subscriber_id);
+	$data['taxlist21'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC',$whr21);
+  
+
+
+$whr22 = array('user_id'=>$subscriber_id);
+	$data['taxlist22'] = $this->Common_model->getAllRecordsOrderById('business', 'id', 'DESC',$whr22);
+	
+	//nav bar tab
+	
+	
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+    
+    $this->load->view('sellerpanel', $data);
+}
+
+public function view_document()
+{
+    $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+	
+	
+	$this->db->where('category', $id);
+$this->db->where('payment', 1);
+$this->db->where_in('status', [1, 4]);  // OR condition for status
+$this->db->order_by('id', 'ASC');
+$query = $this->db->get('oppounity');
+$data['taxlist1'] = $query->result_array();
+    
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+    $user_id = $userdata['id']; 
+
+    $whr = array('user_id' => $user_id);
+    $data['documents'] = $this->Common_model->getRecordss('doc_upload', $whr);
+
+    $this->load->view('view_document', $data);
+}
+
+
+public function editoppounity($id="")
+{
+    $userdata = $this->session->userdata(USER_SESSION);
+    
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect('https://acquimer.com/login'); 
+        exit;
+    }
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    
+    // Get record by ID
+    $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', ['id' => $id]);
+
+    $data['taxlist']  = $this->Common_model->getAllRecords('category');
+    
+    
+     $whr1 = array('user_id'=>$subscriber_id);
+	$data['taxlist11'] = $this->Common_model->getAllRecordsOrderById('business', 'id', 'ASC',$whr1);
+	
+
+    // View load करो (जहाँ आपका form है)
+    $this->load->view('editoppounity', $data);
+}
+
+public function editbusiness($id = "")
+{
+    // Step 1: Check session (optional)
+    $userdata = $this->session->userdata(USER_SESSION);
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect('https://acquimer.com/login');
+        exit;
+    }
+
+    // Step 2: Load models & lists for dropdowns
+    $data['tax_data'] = $this->Common_model->getSingleRecordById('business', ['id' => $id]);
+    $data['taxlist']  = $this->Common_model->getAllRecords('category');
+    $data['taxlist11'] = $this->Common_model->getAllRecords('business');
+
+    // Step 3: If form is submitted (POST)
+    if ($this->input->post()) {
+        $updateData = [
+            'company_name'   => $this->input->post('company_name'),
+            'type'           => $this->input->post('type'),
+            'industry'       => $this->input->post('industry'),
+            'country'        => $this->input->post('country'),
+            'headquater'     => $this->input->post('headquater'),
+            'legal_structure'=> $this->input->post('legal_structure'),
+            'cin'            => $this->input->post('cin'),
+            'no_of_employees' => $this->input->post('no_of_employees'),
+            'category'       => $this->input->post('category'),
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ];
+
+        // Step 4: Update in DB
+        $this->Common_model->updateRecords('business', $updateData, ['id' => $id]);
+
+        // Step 5: Flash message and redirect
+        $this->session->set_flashdata('success', 'Business details updated successfully!');
+        redirect('https://acquimer.com/sellerpanel'); 
+    }
+
+    // Step 6: Load edit form view
+    $this->load->view('editbusiness', $data);
+}
+
+
+
+
+
+
+public function buyerassetscloser1() {
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $deal_id = $this->input->post('deal_id');
+        $buyer_comment = $this->input->post('buyer_comment');
+        $closure_status = $this->input->post('closure_status');
+
+        // Only update buyer_comment and closure_status
+        $update_data = [
+            'buyer_comment' => $buyer_comment,
+            'closure_status' => $closure_status,
+            'closure_date' => date('Y-m-d'),
+        ];
+
+        // Update by deal_id
+        $result_id = $this->Common_model->updateRecords(
+            'assets_closer',
+            $update_data,
+            ['deal_id' => $deal_id]
+        );
+
+        if ($result_id) {
+            $this->session->set_flashdata('success', 'Closure updated successfully.');
+        } else {
+            $this->session->set_flashdata('error', 'Update failed!');
+        }
+
+        redirect('https://acquimer.com/buyerpanel');
+    }
+}
+
+
+
+public function assetscloser(){
+      
+      		 $data = array();
+		   $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+	
+	if (isset($_FILES['closer_file']['name']) && !empty($_FILES['closer_file']['name'][0])) {
+    $filesCount = count($_FILES['closer_file']['name']);
+    $uploadedFiles = [];
+
+    for ($i = 0; $i < $filesCount; $i++) {
+        $_FILES['file']['name']     = $_FILES['closer_file']['name'][$i];
+        $_FILES['file']['type']     = $_FILES['closer_file']['type'][$i];
+        $_FILES['file']['tmp_name'] = $_FILES['closer_file']['tmp_name'][$i];
+        $_FILES['file']['error']    = $_FILES['closer_file']['error'][$i];
+        $_FILES['file']['size']     = $_FILES['closer_file']['size'][$i];
+
+        $upload_data = $this->uploadchannelfile('file'); 
+        if ($upload_data) {
+            $uploadedFiles[] = $upload_data; // uploaded file name/path
+        }
+    }
+
+    // Save as JSON in DB (recommended)
+    if (!empty($uploadedFiles)) {
+        $insert_data['closer_file'] = json_encode($uploadedFiles);
+    }
+}
+
+	
+			 
+		 $insert_data['deal_id'] = $_POST["deal_id"];
+		 $insert_data['seller_id'] = $subscriber_id;
+        $insert_data['comment'] = $_POST["comment"];
+        $category1 = $this->Common_model->getSingleRecordById(
+            'assign_ageeement',
+            array('deal_id' => $_POST["deal_id"])
+        );
+
+        $insert_data['buyer_id'] = $category1["buyer_id"];
+		$insert_data['closure_date'] = date('Y-m-d');
+
+            
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('assets_closer',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('assets_closer',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://acquimer.com/sellerpanel');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('assets_closer', $whr);
+	    
+		}
+      
+      
+      
+    $whr1 = array('1'=>'1','accept_status'=>1);  
+    
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
+
+   
+    $this->load->view('assignagreement', $data);
+}
+
+
+public function assignagreement(){
+      
+      		 $data = array();
+		   $userdata = $this->session->userdata(ADMIN_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+			  if (isset($_FILES['document']) && $_FILES['document']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('document'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['document'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+			
+		 $insert_data['deal_id'] = $_POST["deal_id"];
+		 
+		 $insert_data['seller_id'] = $_POST["seller_id"];
+            		 $insert_data['buyer_id'] = $_POST["buyer_id"];
+
+            
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('assign_ageeement',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('assign_ageeement',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://acquimer.com/sellerpanel');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
+	    
+		}
+      
+      
+      
+    $whr1 = array('1'=>'1','accept_status'=>1);  
+    
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
+
+   
+    $this->load->view('assignagreement', $data);
+}
+
+
+public function assignbuyeragreement($id = null) {
+    $data = [];
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $insert_data = [];
+
+        // File upload
+        if (!empty($_FILES['buyer_assign']['name'])) {
+            $upload_data = $this->uploadchannelfile('buyer_assign'); 
+            if ($upload_data) {
+                $insert_data['buyer_assign'] = $upload_data; 
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+
+        // Other fields
+        $deal_id = $this->input->post("deal_id");
+        $insert_data['deal_id']   = $deal_id;
+        $insert_data['seller_id'] = $this->input->post("seller_id");
+        $insert_data['buyer_id']  = $subscriber_id;
+        $insert_data['buyer_status']  = 1;
+
+        // Check if record already exists with this deal_id
+        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id]);
+
+        if (!empty($existing)) {
+            // Update by deal_id
+            $this->Common_model->updateRecords(
+                'assign_ageeement',
+                $insert_data,
+                ['deal_id' => $deal_id]
+            );
+        } else {
+            // Insert new
+            $this->Common_model->addRecords('assign_ageeement', $insert_data);
+        }
+
+        redirect('https://acquimer.com/buyerpanel');
+    }
+
+    // For edit mode (if id is passed in URL)
+    if (!empty($id)) {
+        $whr = ['deal_id' => $id]; // yahan bhi deal_id se record fetch hoga
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
+    } else {
+        $data['tax_data'] = [];
+    }
+
+    // For dropdown/list
+    $whr1 = ['1' => '1', 'accept_status' => 1];  
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
+
+    $this->load->view('assignagreement', $data);
+}
+
+
+public function assignselleragreement($id = null) {
+    $data = [];
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $insert_data = [];
+
+        // File upload
+        if (!empty($_FILES['seller_assign']['name'])) {
+            $upload_data = $this->uploadchannelfile('seller_assign'); 
+            if ($upload_data) {
+                $insert_data['seller_assign'] = $upload_data; 
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+
+        // Other fields
+        $deal_id = $this->input->post("deal_id");
+        $insert_data['deal_id']   = $deal_id;
+        $insert_data['seller_id'] = $subscriber_id;
+        $insert_data['buyer_id']  = $this->input->post("buyer_id");
+        $insert_data['seller_status']  = 1;
+
+        // Check if record already exists with this deal_id
+        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id]);
+
+        if (!empty($existing)) {
+            // Update by deal_id
+            $this->Common_model->updateRecords(
+                'assign_ageeement',
+                $insert_data,
+                ['deal_id' => $deal_id]
+            );
+        } else {
+            // Insert new
+            $this->Common_model->addRecords('assign_ageeement', $insert_data);
+        }
+
+        redirect('https://acquimer.com/sellerpanel');
+    }
+
+    
+    if (!empty($id)) {
+        $whr = ['deal_id' => $id]; // yahan bhi deal_id se record fetch hoga
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
+    } else {
+        $data['tax_data'] = [];
+    }
+
+    // For dropdown/list
+    $whr1 = ['1' => '1', 'accept_status' => 1];  
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
+
+    $this->load->view('assignagreement', $data);
+}
+
+
+
+
+public function buyerpanel(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+    
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect('https://acquimer.com/login'); 
+        exit;
+    }
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    
+    $whr1 = array('1'=>1);
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+	
+	$whr2 = array('user_id'=>$subscriber_id);
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr2);
+  
+  $whr3 = array('user_id'=>$subscriber_id,'status'=>'1','accept_status'=>'1');
+	
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr3);
+	
+	  $whr4 = array('1'=>'1','accept_status'=>1);  
+    
+    $data['taxlist4'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr4);
+    
+    $whr5 = array('buyer_id'=>$subscriber_id,'status'=>1);  
+    
+    $data['taxlist5'] = $this->Common_model->getAllRecordsOrderById('assign_ageeement', 'id', 'DESC', $whr5);
+    
+    $whr6 = array('buyer_id'=>$subscriber_id,'seller_status'=>1);
+	
+	$data['taxlist6'] = $this->Common_model->getAllRecordsOrderById('assign_ageeement', 'id', 'ASC',$whr6);
+	
+	 $whr10 = array('buyer_id'=>$subscriber_id);
+	$data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('assets_closer', 'id', 'ASC',$whr10);
+    
+//nav bar tab
+
+
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+            $this->load->view('buyerpanel',$data);
+}
+
+
+public function privacypolicy(){
+    
+    
+     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', $whr2);
+
+    
+     $whr10 = array('1'=>'1');  
+            $data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('privacy', 'id', 'DESC', $whr10);
+
+     
+
+            $this->load->view('privacypolicy',$data);
+}
+
+public function frauddisclaimer(){
+    
+    
+     $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', $whr2);
+
+    
+     $whr10 = array('1'=>'1');  
+            $data['taxlist10'] = $this->Common_model->getAllRecordsOrderById('frard_desclaimer', 'id', 'DESC', $whr10);
+
+     
+
+            $this->load->view('frauddisclaimer',$data);
+}
+
+
+
+
+public function document()
+{
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    $data = [];
+
+   
+    if ($this->input->post()) {
+        $filearray = [];
+
+        // Upload all files
+        foreach ($_FILES as $key => $value) {
+            if ($value['size'] > 0) {
+                $filearray[$key] = $this->uploadchannelfile($key);
+            }
+        }
+
+        // Create insert array
+        $insert_data = [
+            'user_id' => $subscriber_id,
+            'document_type' => $this->input->post('document_type') !== null ? $this->input->post('document_type') : 0,
+        ];
+
+        // Handle uploaded files dynamically
+        $file_fields = ['pan_card']; 
+
+        foreach ($file_fields as $field) {
+            if (isset($filearray[$field])) {
+                $insert_data[$field] = $filearray[$field];
+            }
+        }
+
+        // Insert or Update
+        if ($this->input->post('id')) {
+            $result_id = $this->Common_model->updateRecords('doc_upload', $insert_data, ['id' => $this->input->post('id')]);
+        } else {
+            $result_id = $this->Common_model->addRecords('doc_upload', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://acquimer.com/');
+        }
+    }
+
+    // Edit Mode (fetch record by id if exists)
+    $id = $this->input->get('id');
+    if (!empty($id)) {
+        $whr = ['id' => $id];
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('doc_upload', $whr);
+    }
+
+    // Load the view with dynamic document types
+    $this->load->view('sellerpanel', $data);
+}
+
+
+
+
+public function buyerassetscloser($id = "")
+{
+    $data = array();
+    
+   $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $buyer_comment = $this->input->post('buyer_comment');
+        $closure_status = $this->input->post('closure_status');
+
+        // Only update buyer_comment and closure_status
+        $update_data = [
+            'buyer_comment' => $buyer_comment,
+            'closure_status' => $closure_status,
+            'closure_date' => date('Y-m-d'),
+        ];
+
+        // Update by deal_id
+        $result_id = $this->Common_model->updateRecords(
+            'assets_closer',
+            $update_data,
+            ['deal_id' => $id]
+        );
+
+        if ($result_id) {
+            $this->session->set_flashdata('success', 'Closure updated successfully.');
+        } else {
+            $this->session->set_flashdata('error', 'Update failed!');
+        }
+
+        redirect('https://acquimer.com/buyerpanel');
+    }
+
+
+    if (!empty($id)) {
+        $whr = array('deal_id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assets_closer', $whr);
+    }
+
+
+    $this->load->view('buyerassetscloser', $data);
+}
+
+
+
+
+
+
+
+public function payment($id = "")
+{
+    $data = array();
+    
+       $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+      
+      
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        if (isset($_FILES['payment_proof']['name']) && !empty($_FILES['payment_proof']['name'][0])) {
+    $filesCount = count($_FILES['payment_proof']['name']);
+    $uploadedFiles = [];
+
+    for ($i = 0; $i < $filesCount; $i++) {
+        $_FILES['file']['name']     = $_FILES['payment_proof']['name'][$i];
+        $_FILES['file']['type']     = $_FILES['payment_proof']['type'][$i];
+        $_FILES['file']['tmp_name'] = $_FILES['payment_proof']['tmp_name'][$i];
+        $_FILES['file']['error']    = $_FILES['payment_proof']['error'][$i];
+        $_FILES['file']['size']     = $_FILES['payment_proof']['size'][$i];
+
+        $upload_data = $this->uploadchannelfile('file'); 
+        if ($upload_data) {
+            $uploadedFiles[] = $upload_data; // uploaded file name/path
+        }
+    }
+
+    // Save as JSON in DB (recommended)
+    if (!empty($uploadedFiles)) {
+        $insert_data['payment_proof'] = json_encode($uploadedFiles);
+    }
+}
+
+        $insert_data['buyer_id'] = $subscriber_id;
+        $insert_data['deal_id'] = $_POST["deal_id"];
+         $category1 = $this->Common_model->getSingleRecordById(
+            'assign_ageeement',
+            array('deal_id' => $_POST["deal_id"])
+        );
+
+        $insert_data['seller_id'] = $category1["seller_id"];
+        $insert_data['payment_amount'] = $_POST["payment_amount"];
+        $insert_data['payment_status'] = $_POST["payment_status"];
+        $insert_data['payment_date'] = $_POST["payment_date"];
+        
+            $result_id = $this->Common_model->addRecords('deal_payment', $insert_data);
+       
+        if ($result_id) {
+            redirect('https://acquimer.com/buyerpanel');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('deal_id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
+    }
+
+
+    $this->load->view('payment', $data);
+}
+
+public function finanicalcloser($id = null) {
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    $data = array();
+
+    if ($_POST) {
+        $filearray = [];
+
+        // Handle file uploads
+        foreach ($_FILES as $key => $value) {
+            if ($value['size'] > 0) {
+                $filearraydata = $this->uploadchannelfile($key);
+                $filearray[$key] = $filearraydata;
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+            }
+        }
+
+        // ✅ First fetch agreement record to get seller_id
+        $category1 = $this->Common_model->getSingleRecordById(
+            'assign_ageeement',
+            array('deal_id' => $this->input->post('deal_id'))
+        );
+
+        // ✅ Build insert/update array
+        $insert_data = array(
+            'seller_id'       => $subscriber_id,
+            'deal_id'        => $this->input->post('deal_id'),
+            'buyer_id'      => !empty($category1['buyer_id']) ? $category1['buyer_id'] : null,
+            'transation_value' => $this->input->post('transation_value'),
+            'payment_status' => $this->input->post('payment_status'),
+            'comment'   => $this->input->post('comment'),
+            'closer_date'   => $this->input->post('closer_date'),
+        );
+
+        if (isset($filearray['agreement_file'])) {
+            $insert_data['agreement_file'] = $filearray['agreement_file'];
+        }
+
+        // ✅ Insert or Update
+        if ($this->input->post('id')) {
+            $result_id = $this->Common_model->updateRecords(
+                'financial_closer',
+                $insert_data,
+                array('id' => $this->input->post('id'))
+            );
+        } else {
+            $result_id = $this->Common_model->addRecords('financial_closer', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://acquimer.com/');
+        }
+    }
+
+    // ✅ Edit mode
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('financial_closer', $whr);
+    }
+
+    $data['taxlist6'] = $this->Common_model->getAllRecords('assign_ageeement');
+
+    $this->load->view('sellerpannel', $data);
+}
+
+
+
+
+
+
+
+
+public function enquirydetail($id=""){
+     
+       $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+      $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    $insert_data['cat_id'] = $_POST["cat_id"];
+    $insert_data['subcat_id'] = $_POST["subcat_id"];
+     
+			$insert_data['user_id'] = $subscriber_id;
+       
+       $insert_data['comment'] = $_POST["comment"];
+						
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('enquiry_details',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('enquiry_details',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('enquiry_details', $whr);
+	    
+		}
+
+            $this->load->view('businessdetail',$data);
+}
+
+
+public function appliedjob($id=""){
+     
+       $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+      $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    $insert_data['job_id'] = $_POST["job_id"];
+   
+			$insert_data['user_id'] = $subscriber_id;
+						$insert_data['vendor_id'] = $_POST["vendor_id"];
+
+			        $insert_data['created_date'] = date('Y-m-d');
+
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('applied_job',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('applied_job',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			if ($result_id) {
+    redirect('https://clikkonn.com/clikkonn_web/Welcome/jobdetails/' . $_POST['job_id']);
+}
+
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('applied_job', $whr);
+	    
+		}
+            $this->load->view('jobdetails',$data);
+}
+
+
+
+
+
+ public function jobpostform(){
+     
+     
+      $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+     if (isset($_FILES['']) && $_FILES['images']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('images'); 
+            if ($upload_data) {
+                $insert_data['images'] = $upload_data; 
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }    
+        $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+     
+     $insert_data['user_id'] = $subscriber_id;
+            $insert_data['type'] = 'Post_Job';
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+
+        $insert_data['title'] = $_POST["title"];
+						$insert_data['position'] = $_POST["position"];
+												$insert_data['industry_type'] = $_POST["industry_type"];
+
+						$insert_data['jd'] = $_POST["jd"];
+						$insert_data['key_responsbility'] = $_POST["key_responsbility"];
+						$insert_data['summery'] = $_POST["summery"];
+						$insert_data['salary_range'] = $_POST["salary_range"];
+						
+												$insert_data['other_benefits'] = $_POST["other_benefits"];
+
+						$insert_data['employment_type'] = $_POST["employment_type"];
+
+						$insert_data['education_level'] = $_POST["education_level"];
+						$insert_data['experiance'] = $_POST["experiance"];
+						$insert_data['gender'] = $_POST["gender"];
+						$insert_data['location'] = $_POST["location"];
+												$insert_data['state'] = $_POST["state"];
+												
+													$insert_data['special_remark'] = $_POST["special_remark"];
+
+					
+					$insert_data['company_name'] = $_POST["company_name"];
+						$insert_data['company_address'] = $_POST["company_address"];
+						
+					$insert_data['company_type'] = $_POST["company_type"];
+						$insert_data['company_size'] = $_POST["company_size"];
+						
+					
+						$insert_data['email'] = $_POST["email"];
+						$insert_data['contact_no'] = $_POST["contact_no"];
+						
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('jobpost',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('jobpost',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('jobpost', $whr);
+	    
+		}
+
+
+  $whr2 = array('category_name'=>2,'id'=>24);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC',$whr2);
+
+ $whr3 = array('1'=>1);
+
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'DESC',$whr3);
+
+
+            $this->load->view('jobpostform',$data);
+}
+
+public function postcvform(){
+     
+     
+      $data = array();
+      
+      $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+   if (isset($_POST) && !empty($_POST)) {
+
+
+    if (isset($_FILES['images']) && $_FILES['images']['size'] > 0) {
+        $upload_data = $this->uploadchannelfile('images'); 
+        if ($upload_data) {
+            $insert_data['images'] = $upload_data; // Store file name/path
+        } else {
+            $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+        }
+    }
+    
+     if (isset($_FILES['images1']) && $_FILES['images1']['size'] > 0) {
+        $upload_data = $this->uploadchannelfile('images1'); 
+        if ($upload_data) {
+            $insert_data['images1'] = $upload_data; // Store file name/path
+        } else {
+            $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+        }
+    }
+    
+    
+    
+    
+$insert_data['user_id'] = $subscriber_id;
+    $insert_data['type'] = 'Post_CV';
+    $insert_data['cat_id'] = $_POST["cat_id"];
+    $insert_data['subcat_id'] = $_POST["subcat_id"];
+  $insert_data['title'] = $_POST["title"];
+						$insert_data['position'] = $_POST["position"];
+												$insert_data['industry_type'] = $_POST["industry_type"];
+
+						$insert_data['jd'] = $_POST["jd"];
+						$insert_data['key_responsbility'] = $_POST["key_responsbility"];
+						$insert_data['summery'] = $_POST["summery"];
+						$insert_data['salary_range'] = $_POST["salary_range"];
+												$insert_data['other_benefits'] = $_POST["other_benefits"];
+						$insert_data['employment_type'] = $_POST["employment_type"];
+						$insert_data['education_level'] = $_POST["education_level"];
+						$insert_data['experiance'] = $_POST["experiance"];
+						$insert_data['gender'] = $_POST["gender"];
+						$insert_data['location'] = $_POST["location"];
+												$insert_data['state'] = $_POST["state"];
+													$insert_data['special_remark'] = $_POST["special_remark"];
+
+
+    $insert_data['email'] = $_POST["email"];
+    $insert_data['contact_no'] = $_POST["contact_no"];
+    
+        $insert_data['contact_person'] = $_POST["contact_person"];
+
+
+    if (isset($_POST['id']) && !empty($_POST['id'])) {
+        $result_id = $this->Common_model->updateRecords('jobpost', $insert_data, array('id' => $_POST['id']));
+    } else {
+        $result_id = $this->Common_model->addRecords('jobpost', $insert_data);
+    }
+
+    if ($result_id) {
+        redirect('https://clikkonn.com/clikkonn_web/');
+    }
+}
+
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('jobpost', $whr);
+	    
+		}
+
+
+  $whr2 = array('category_name'=>2,'id'=>25);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC',$whr2);
+
+ $whr3 = array('1'=>1);
+
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'DESC',$whr3);
+
+
+            $this->load->view('postcvform',$data);
+}
+
+public function changepassword()
+{
+    $data = [];
+    $reset_auth = $this->session->userdata('pwd_reset_auth');
+
+    if (empty($reset_auth) || empty($reset_auth['email']) || empty($reset_auth['user_id']) || empty($reset_auth['expires']) || time() > (int)$reset_auth['expires']) {
+        $this->session->unset_userdata(array('pwd_reset_auth', 'reset_email'));
+        $this->session->set_flashdata('error_message', 'Password reset session expired. Please request a new OTP.');
+        redirect(base_url('forgotpassword'));
+        return;
+    }
+
+    if ($this->input->post()) {
+        $password = (string)$this->input->post('password');
+        $confirm  = (string)$this->input->post('c_password');
+
+        if (strlen($password) < 8) {
+            $this->session->set_flashdata('error_message', 'Password must be at least 8 characters long.');
+            redirect(base_url('changepassword'));
+            return;
+        }
+
+        if ($password !== $confirm) {
+            $this->session->set_flashdata('error_message', 'Passwords do not match!');
+            redirect(base_url('changepassword'));
+            return;
+        }
+
+        $new_hash = password_hash($password, PASSWORD_DEFAULT);
+
+        $this->db->trans_start();
+        $this->Common_model->updateRecords(
+            'customerlist',
+            array('password' => $new_hash),
+            array('id' => (int)$reset_auth['user_id'], 'email' => $reset_auth['email'])
+        );
+        if (!empty($reset_auth['otp_id'])) {
+            $this->Common_model->updateRecords(
+                'forgot_otp',
+                array('status' => 1),
+                array('id' => (int)$reset_auth['otp_id'])
+            );
+        }
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() !== FALSE) {
+            $this->session->unset_userdata(array('pwd_reset_auth', 'reset_email'));
+            $this->session->set_flashdata('success', 'Password updated successfully! You can now log in.');
+            $this->session->set_flashdata('success_message', 'Password updated successfully!');
+            redirect(base_url('login'));
+            return;
+        } else {
+            $this->session->set_flashdata('error_message', 'Failed to update password. Please try again.');
+            redirect(base_url('changepassword'));
+            return;
+        }
+    }
+
+    $this->load->view('changepassword', $data);
+}
+
+private function _send_auth_email($to, $subject, $html_message)
+{
+    $this->config->load('email', TRUE);
+    $email_cfg = $this->config->item('email');
+    if (!is_array($email_cfg)) {
+        $email_cfg = array();
+    }
+
+    $from_email = !empty($email_cfg['from_email']) ? $email_cfg['from_email'] : 'support@acquimer.com';
+    $from_name  = !empty($email_cfg['from_name']) ? $email_cfg['from_name'] : 'AcquiMerge';
+
+    $this->load->library('email');
+    $this->email->clear(TRUE);
+    $this->email->initialize($email_cfg);
+    $this->email->from($from_email, $from_name);
+    $this->email->to($to);
+    $this->email->subject($subject);
+    $this->email->message($html_message);
+
+    $sent = @$this->email->send();
+    if (!$sent) {
+        log_message('error', 'AcquiMerge auth email failed for subject "' . $subject . '". Protocol: ' . (isset($email_cfg['protocol']) ? $email_cfg['protocol'] : 'unknown'));
+        return FALSE;
+    }
+    return TRUE;
+}
+
+private function _verify_and_migrate_password($user, $plain_password)
+{
+    $stored = isset($user['password']) ? (string)$user['password'] : '';
+    if ($stored === '' || $plain_password === '') {
+        return FALSE;
+    }
+
+    // 1. Modern password_hash() verification
+    if (password_verify($plain_password, $stored)) {
+        if (password_needs_rehash($stored, PASSWORD_DEFAULT)) {
+            $this->Common_model->updateRecords(
+                'customerlist',
+                array('password' => password_hash($plain_password, PASSWORD_DEFAULT)),
+                array('id' => (int)$user['id'])
+            );
+        }
+        return TRUE;
+    }
+
+    // 2. Backward-compatible legacy MD5 verification & transparent migration
+    if (preg_match('/^[a-f0-9]{32}$/i', $stored) && hash_equals(strtolower($stored), md5($plain_password))) {
+        $new_hash = password_hash($plain_password, PASSWORD_DEFAULT);
+        $this->Common_model->updateRecords(
+            'customerlist',
+            array('password' => $new_hash),
+            array('id' => (int)$user['id'])
+        );
+        return TRUE;
+    }
+
+    return FALSE;
+}
+
+public function verifyotp()
+{
+    $data = [];
+
+    if ($this->input->post()) {
+        $otp = trim((string)$this->input->post('otp', TRUE));
+        $email = $this->session->userdata('verify_email');
+
+        if (!$email) {
+            $this->session->set_flashdata('error', 'Session expired. Please signup again.');
+            redirect(base_url('verifyotp'));
+            return;
+        }
+
+        $attempts = (int)$this->session->userdata('signup_otp_attempts');
+        if ($attempts >= 5) {
+            $this->session->set_flashdata('error', 'Maximum OTP verification attempts exceeded. Please sign up again.');
+            redirect(base_url('signup'));
+            return;
+        }
+
+        if (!preg_match('/^[0-9]{6}$/', $otp)) {
+            $this->session->set_userdata('signup_otp_attempts', $attempts + 1);
+            $this->session->set_flashdata('error', 'Please enter a valid 6-digit OTP.');
+            redirect(base_url('verifyotp'));
+            return;
+        }
+
+        $temp_user = $this->db->where('email', $email)
+                              ->order_by('id', 'DESC')
+                              ->limit(1)
+                              ->get('temp_customer_signup')
+                              ->row_array();
+
+        if (empty($temp_user)) {
+            $this->session->set_flashdata('error', 'No pending registration found for this email. Please sign up again.');
+            redirect(base_url('signup'));
+            return;
+        }
+
+        // Check OTP expiry (15 minutes from created_at)
+        $created_ts = strtotime($temp_user['created_at']);
+        if ($created_ts && (time() - $created_ts) > 900) {
+            $this->session->set_flashdata('error', 'Your OTP has expired. Please sign up again to receive a new code.');
+            redirect(base_url('signup'));
+            return;
+        }
+
+        if (!hash_equals((string)$temp_user['otp'], $otp)) {
+            $this->session->set_userdata('signup_otp_attempts', $attempts + 1);
+            $this->session->set_flashdata('error', 'Invalid OTP, please try again.');
+            redirect(base_url('verifyotp'));
+            return;
+        }
+
+        // Check for duplicate in customerlist inside transaction
+        $this->db->trans_start();
+        $dup = $this->db->where('email', $temp_user['email'])
+                        ->or_where('user_id', $temp_user['user_id'])
+                        ->get('customerlist')
+                        ->row_array();
+        if (!empty($dup)) {
+            $this->db->trans_complete();
+            $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts'));
+            $this->session->set_flashdata('error', 'This account is already registered. Please log in.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        $insert_data = [
+            'full_name'  => $temp_user['full_name'],
+            'email'      => $temp_user['email'],
+            'user_id'    => $temp_user['user_id'],
+            'mobile_no'  => $temp_user['mobile_no'],
+            'password'   => $temp_user['password'],
+            'type'       => $temp_user['type'],
+            'verify_otp' => 1,
+            'status'     => 0, // Requires admin approval
+            'created_at' => $temp_user['created_at']
+        ];
+
+        $new_customer_id = $this->Common_model->addRecords('customerlist', $insert_data);
+        $oauth_pending = $this->session->userdata('oauth_signup_pending');
+        if ($new_customer_id && !empty($oauth_pending) && isset($oauth_pending['email']) && $oauth_pending['email'] === $temp_user['email']) {
+            $this->load->model('Customer_oauth_model');
+            $this->Customer_oauth_model->link_provider(
+                (int)$new_customer_id,
+                $oauth_pending['provider'],
+                $oauth_pending['provider_user_id'],
+                $oauth_pending['email'],
+                !empty($oauth_pending['email_verified']) ? 1 : 0
+            );
+        }
+        $this->Common_model->deleteRecords('temp_customer_signup', array('email' => $email));
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === FALSE) {
+            $this->session->set_flashdata('error', 'Unable to complete verification right now. Please try again.');
+            redirect(base_url('verifyotp'));
+            return;
+        }
+
+        $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts', 'oauth_signup_pending', 'oauth_signup_profile'));
+        $this->session->set_flashdata('success', 'Your OTP has been verified successfully. Please wait for admin approval.');
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $this->load->view('verifyotp', $data);
+}
+
+
+public function signup()
+{
+    $data = [];
+    $oauth_profile = $this->session->userdata('oauth_signup_profile');
+    if (!empty($oauth_profile)) {
+        $data['oauth_profile'] = $oauth_profile;
+    }
+
+    if ($this->input->post()) {
+        $full_name  = trim((string)$this->input->post('full_name', TRUE));
+        $email      = strtolower(trim((string)$this->input->post('email', TRUE)));
+        // Never trust browser-submitted email when OAuth profile is in server-side session
+        if (!empty($oauth_profile) && !empty($oauth_profile['email'])) {
+            $email = strtolower(trim((string)$oauth_profile['email']));
+            if ($full_name === '' && !empty($oauth_profile['full_name'])) {
+                $full_name = trim((string)$oauth_profile['full_name']);
+            }
+        }
+        $password   = (string)$this->input->post('password');
+        $c_password = (string)$this->input->post('c_password');
+        $user_id    = trim((string)$this->input->post('user_id', TRUE));
+        $mobile_no  = trim((string)$this->input->post('mobile_no', TRUE));
+        $type       = strtolower(trim((string)$this->input->post('type', TRUE)));
+
+        if ($full_name === '' || $email === '' || $user_id === '' || $password === '' || $type === '') {
+            $data['error'] = 'All required fields must be filled out.';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $data['error'] = 'Please enter a valid email address.';
+        } elseif (!in_array($type, array('seller', 'buyer'), true)) {
+            $data['error'] = 'Please select a valid account type (Seller or Buyer).';
+        } elseif (strlen($password) < 8) {
+            $data['error'] = 'Password must be at least 8 characters long.';
+        } elseif ($password !== $c_password) {
+            $data['error'] = 'Passwords do not match!';
+        } elseif ($this->Common_model->getSingleRecordById('customerlist', array('email' => $email))) {
+            $data['error'] = 'An account with this email address already exists!';
+        } elseif ($this->Common_model->getSingleRecordById('customerlist', array('user_id' => $user_id))) {
+            $data['error'] = 'User ID already exists!';
+        } else {
+            $otp = (string)random_int(100000, 999999);
+            $hashed_pw = password_hash($password, PASSWORD_DEFAULT);
+
+            $insert_data = [
+                'full_name'  => $full_name,
+                'email'      => $email,
+                'user_id'    => $user_id,
+                'mobile_no'  => $mobile_no,
+                'password'   => $hashed_pw,
+                'type'       => $type,
+                'otp'        => $otp,
+                'created_at' => date('Y-m-d H:i:s')
+            ];
+
+            // Remove any prior unverified temp record for this email to prevent duplicates
+            $this->Common_model->deleteRecords('temp_customer_signup', array('email' => $email));
+            $result_id = $this->Common_model->addRecords('temp_customer_signup', $insert_data);
+
+            if ($result_id) {
+                $subject = 'Your Signup OTP Code';
+                $safe_name = htmlspecialchars($full_name, ENT_QUOTES, 'UTF-8');
+                $message = "<html><body>"
+                    . "<h3>Welcome to AcquiMerge!</h3>"
+                    . "<p>Dear {$safe_name},</p>"
+                    . "<p>Your 6-digit verification OTP is: <strong>{$otp}</strong></p>"
+                    . "<p>Please enter this code on the verification page to complete your registration. This OTP will expire in <strong>15 minutes</strong>.</p>"
+                    . "<p>Note: After verifying your email, your account will be reviewed by an administrator before activation.</p>"
+                    . "<p>Regards,<br><strong>AcquiMerge Team</strong></p>"
+                    . "</body></html>";
+
+                $sent = $this->_send_auth_email($email, $subject, $message);
+
+                $this->session->set_userdata('verify_email', $email);
+                $this->session->set_userdata('signup_otp_attempts', 0);
+                if (!empty($oauth_profile) && !empty($oauth_profile['provider']) && !empty($oauth_profile['provider_user_id'])) {
+                    $this->session->set_userdata('oauth_signup_pending', array(
+                        'provider'         => $oauth_profile['provider'],
+                        'provider_user_id' => $oauth_profile['provider_user_id'],
+                        'email'            => $email,
+                        'email_verified'   => !empty($oauth_profile['email_verified']),
+                    ));
+                }
+
+                if (!$sent) {
+                    $this->session->set_flashdata('error', 'Your registration was saved, but we could not send the OTP email right now. Please contact support or verify SMTP settings.');
+                }
+
+                redirect(base_url('verifyotp'));
+                return;
+            } else {
+                $data['error'] = 'Failed to create registration request. Please try again.';
+            }
+        }
+    }
+
+    $this->load->view('signup', $data);
+}
+
+
+public function login() {
+    $data = [];
+
+    if (!empty($_POST)) {
+        $identifier = trim((string)$this->input->post('user_id', TRUE));
+        $plain_pw   = trim((string)$this->input->post('password'));
+
+        if ($identifier === '' || $plain_pw === '') {
+            $this->session->set_flashdata('error', 'Please enter your email or User ID and password.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        // Support login with either email OR existing user_id
+        $user = $this->db->where('email', $identifier)
+                         ->or_where('user_id', $identifier)
+                         ->limit(1)
+                         ->get('customerlist')
+                         ->row_array();
+
+        if (empty($user)) {
+            $this->session->set_flashdata('error', 'Invalid credentials. Account not found.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        if ((int)$user['verify_otp'] !== 1) {
+            $this->session->set_flashdata('error', 'Your email/OTP is not verified. Please complete verification.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        if ((int)$user['status'] !== 1) {
+            $this->session->set_flashdata('error', 'Your account is inactive and awaiting administrator approval.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        if (!$this->_verify_and_migrate_password($user, $plain_pw)) {
+            $this->session->set_flashdata('error', 'Incorrect password.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        // Regenerate session ID to prevent session fixation
+        $this->session->sess_regenerate(TRUE);
+        unset($user['password'], $user['c_password']);
+        $this->session->set_userdata(USER_SESSION, $user);
+        $this->session->set_flashdata('success', 'Login successful! Redirecting...');
+        redirect(base_url());
+        return;
+    }
+
+    $this->load->view('login', $data);
+}
+
+public function createdocument()
+{
+    // Get logged-in user ID from session
+     $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : ''; // adjust key if your session uses a different one
+    if (!$subscriber_id) {
+        $this->session->set_flashdata('error', 'User session expired. Please log in again.');
+        redirect('login'); // replace with your login route
+        return;
+    }
+
+    $data = [];
+
+    if ($this->input->post()) {
+        $insert_data = [];
+        $filearray = [];
+
+        foreach ($_FILES as $key => $file) {
+            if ($file['size'] > 0) {
+                $filearraydata = $this->uploadchannelfile($key); // Assumes this handles path & saving
+                $filearray[$key] = $filearraydata;
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'One or more uploaded files are empty.');
+            }
+        }
+
+        // Assign files if uploaded
+        if (isset($filearray['pitch_duck']))       $insert_data['pitch_duck'] = $filearray['pitch_duck'];
+        if (isset($filearray['cim']))              $insert_data['cim'] = $filearray['cim'];
+        if (isset($filearray['financial_doc']))    $insert_data['financial_doc'] = $filearray['financial_doc'];
+        if (isset($filearray['nda_doc']))          $insert_data['nda_doc'] = $filearray['nda_doc'];
+
+        // Optional dropdown value
+        if ($this->input->post('cloud_integrade')) {
+            $insert_data['cloud_integrade'] = $this->input->post('cloud_integrade');
+        }
+
+        // Update or insert based on existing data for session user
+        $exists = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
+        if ($exists) {
+            $this->Common_model->updateRecords('customerlist', $insert_data, ['id' => $subscriber_id]);
+        } else {
+            $insert_data['id'] = $subscriber_id; // link uploaded docs to the session user
+            $this->Common_model->addRecords('customerlist', $insert_data);
+        }
+
+        $this->session->set_flashdata('success', 'Documents uploaded successfully.');
+        redirect('https://acquimer.com/sellerpanel');
+    }
+
+    // Load data if exists
+    $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
+    $this->load->view('createdocument', $data);
+}
+
+
+
+
+public function aboutus($id=""){
+    
+    $whr1 = array('1'=>'1');
+$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+
+
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+
+       $whr1 = array('id'=>$id);
+
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr1);  
+
+            $this->load->view('aboutus',$data);
+}
+
+public function faq(){
+    
+    $whr1 = array('1'=>'1');
+$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+       $whr1 = array('1'=>'1');
+
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('frard_desclaimer', 'id', 'ASC',$whr1);  
+
+            $this->load->view('faq',$data);
+}
+
+
+
+public function download_docs($id)
+{
+    $whr = array('id' => $id);
+    $record = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'ASC', $whr);
+
+    if (!empty($record[0]['perposal_doc'])) {
+        $files = json_decode($record[0]['perposal_doc'], true);
+
+        if (!empty($files)) {
+            $this->load->library('zip'); // CI Zip Library
+
+            foreach ($files as $file) {
+                $path = FCPATH . 'upload/channels/' . $file; // apne folder ka path lagaiye
+                if (file_exists($path)) {
+                    $this->zip->read_file($path);
+                }
+            }
+
+            $this->zip->download('all-documents.zip'); // zip ka naam
+        }
+    }
+
+    show_404(); // agar kuch na mile
+}
+
+
+
+
+
+public function viewlisting($id=""){
+    
+      $whr1 = array('1'=>'1');
+      
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);  
+
+             $whr12 = array('id'=>$id);
+             
+	$data['taxlist12'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'ASC',$whr12);  
+	
+	
+	    // अगर current deal मिला है तो उसकी category_id निकालें
+    if (!empty($data['taxlist12'])) {
+        $category_id = $data['taxlist12'][0]['oppounity_category'];
+
+        // Related deals (same category, except current deal)
+        $this->db->where('oppounity_category', $category_id);
+        $this->db->where('id !=', $id);
+        $this->db->where('payment', 1);
+        $this->db->where_in('status', [1, 4]);
+        $this->db->order_by('id', 'DESC');
+        $query = $this->db->get('oppounity');
+        $data['related_deals'] = $query->result_array();
+    } else {
+        $data['related_deals'] = [];
+    }
+
+	
+
+            
+            $this->load->view('viewlisting',$data);
+}
+
+public function listingpage($id=""){
+    
+	
+$whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+	
+	
+	$this->db->where('category', $id);
+$this->db->where('payment', 1);
+$this->db->where_in('status', [1, 4]);  // OR condition for status
+$this->db->order_by('id', 'ASC');
+$query = $this->db->get('oppounity');
+$data['taxlist1'] = $query->result_array();
+
+	
+            $this->load->view('listingpage',$data);
+}
+
+public function filterpage() {
+    $whr1 = array('1' => '1');
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+
+    // Get filters
+    $data['search']        = $this->input->get('search');
+    $data['categories']    = $this->input->get('categories');
+    $data['min_price']     = $this->input->get('min_price');
+    $data['max_price']     = $this->input->get('max_price');
+    $data['companyStatus'] = $this->input->get('company_status');
+    $data['adsPosted']     = $this->input->get('ads_posted');
+
+    $data['taxlist1'] = [];
+    $data['no_data_categories'] = [];
+    $data['no_search_result'] = false;
+
+    // 🧠 if "Select" option in ads posted is chosen — show no data
+    if ($data['adsPosted'] === '#') {
+        $data['taxlist1'] = [];
+        $this->load->view('filterpage', $data);
+        return;
+    }
+
+    // ✅ If multiple categories selected
+    if (!empty($data['categories']) && is_array($data['categories'])) {
+        foreach ($data['categories'] as $cat_id) {
+            $this->db->select('*');
+            $this->db->from('oppounity');
+            $this->db->where('payment', '1');
+            $this->db->where_in('status', [1, 4]);
+            $this->db->where('category', $cat_id);
+
+            // ✅ Apply search filter
+            if (!empty($data['search'])) {
+                $this->db->group_start();
+                $this->db->like('opportunity_title', $data['search']);
+                $this->db->or_like('opportunity_description', $data['search']);
+                $this->db->group_end();
+            }
+
+            // ✅ Price filters
+            if (!empty($data['min_price'])) {
+                $this->db->where('opportunity_offer_price >=', $data['min_price']);
+            }
+            if (!empty($data['max_price'])) {
+                $this->db->where('opportunity_offer_price <=', $data['max_price']);
+            }
+
+            // ✅ Company status filter
+            if (!empty($data['companyStatus'])) {
+                $this->db->where('company_status', $data['companyStatus']);
+            }
+
+            // ✅ Ads posted filter
+            if (!empty($data['adsPosted'])) {
+                switch ($data['adsPosted']) {
+                    case 'today':
+                        $this->db->where('DATE(created_date)', date('Y-m-d'));
+                        break;
+                    case '24h':
+                        $this->db->where('created_date >=', date('Y-m-d H:i:s', strtotime('-24 hours')));
+                        break;
+                    case '7d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-7 days')));
+                        break;
+                    case '15d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-15 days')));
+                        break;
+                    case '30d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-30 days')));
+                        break;
+                }
+            }
+
+            $query = $this->db->get();
+            $results = $query->result_array();
+
+            if (!empty($results)) {
+                $data['taxlist1'] = array_merge($data['taxlist1'], $results);
+            } else {
+                $category = $this->Common_model->getSingleRecordById('category', ['id' => $cat_id]);
+                $data['no_data_categories'][] = $category['category_name'] ?? 'Unknown Category';
+            }
+        }
+
+        // Agar search kiya aur koi result nahi mila
+        if (!empty($data['search']) && empty($data['taxlist1'])) {
+            $data['no_search_result'] = true;
+        }
+
+    } else {
+        // ✅ Agar koi category select nahi ki gayi
+        $this->db->select('*');
+        $this->db->from('oppounity');
+        $this->db->where('payment', '1');
+        $this->db->where_in('status', [1, 4]);
+
+        // Search apply even without category
+        if (!empty($data['search'])) {
+            $this->db->group_start();
+            $this->db->like('opportunity_title', $data['search']);
+            $this->db->or_like('opportunity_description', $data['search']);
+            $this->db->group_end();
+        }
+
+        $query = $this->db->get();
+        $results = $query->result_array();
+
+        if (!empty($results)) {
+            $data['taxlist1'] = $results;
+        } else {
+            if (!empty($data['search'])) {
+                $data['no_search_result'] = true;
+            }
+        }
+    }
+
+    // Load view
+    $this->load->view('filterpage', $data);
+}
+
+
+public function filterpage1() {
+    // Load all categories for dropdown
+    $whr1 = array('1' => '1');
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+
+    // Get filter parameters from URL
+    $data['search']        = $this->input->get('search');
+    $data['categories']    = $this->input->get('categories'); // category_name will come here
+    $data['deal_type'] = $this->input->get('deal_type');
+    $data['location'] = $this->input->get('location');
+
+    $data['min_price']     = $this->input->get('min_price');
+    $data['max_price']     = $this->input->get('max_price');
+    $data['companyStatus'] = $this->input->get('company_status');
+    $data['adsPosted']     = $this->input->get('ads_posted');
+
+    $data['taxlist1'] = [];
+    $data['no_data_categories'] = [];
+
+    // ✅ If user selected one or more categories
+    if (!empty($data['categories']) && is_array($data['categories'])) {
+        foreach ($data['categories'] as $cat_name) {
+
+            // 🔍 Step 1: Get category ID using category name
+            $category = $this->Common_model->getSingleRecordById('category', ['category_name' => trim($cat_name)]);
+            $cat_id = $category ? $category['id'] : null;
+
+            if (!$cat_id) {
+                $data['no_data_categories'][] = $cat_name;
+                continue; // skip this category if not found
+            }
+
+            // 🔍 Step 2: Fetch oppounity data using category ID
+            $this->db->select('*');
+            $this->db->from('oppounity');
+            $this->db->where('payment', '1');
+            $this->db->where_in('status', [1, 4]);
+            $this->db->where('category', $cat_id); // filter using ID internally
+
+            // Search filter
+            if (!empty($data['search'])) {
+                $this->db->group_start();
+                $this->db->like('opportunity_title', $data['search']);
+                $this->db->group_end();
+            }
+            // Price filters, search filters...
+
+// 🆕 Deal Type Filter (oppounity_category ke base par)
+if (!empty($data['deal_type'])) {
+    $this->db->where('oppounity_category', $data['deal_type']);
+}
+if (!empty($data['location'])) {
+    $this->db->where('location', $data['location']);
+}
+
+            // Price filters
+            if (!empty($data['min_price'])) {
+                $this->db->where('opportunity_offer_price >=', $data['min_price']);
+            }
+            if (!empty($data['max_price'])) {
+                $this->db->where('opportunity_offer_price <=', $data['max_price']);
+            }
+
+            // Company status filter
+            if (!empty($data['companyStatus'])) {
+                $this->db->where('company_status', $data['companyStatus']);
+            }
+
+            // Ads posted filter
+            if (!empty($data['adsPosted'])) {
+                switch ($data['adsPosted']) {
+                    case 'today':
+                        $this->db->where('DATE(created_date)', date('Y-m-d'));
+                        break;
+                    case '24h':
+                        $this->db->where('created_date >=', date('Y-m-d H:i:s', strtotime('-24 hours')));
+                        break;
+                    case '7d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-7 days')));
+                        break;
+                    case '15d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-15 days')));
+                        break;
+                    case '30d':
+                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-30 days')));
+                        break;
+                }
+            }
+
+            $query = $this->db->get();
+            $results = $query->result_array();
+
+            if (!empty($results)) {
+                $data['taxlist1'] = array_merge($data['taxlist1'], $results);
+            } else {
+                $data['no_data_categories'][] = $cat_name;
+            }
+        }
+    } else {
+        // 🟡 No category selected → show all
+        $this->db->select('*');
+        $this->db->from('oppounity');
+        $this->db->where('payment', '1');
+        $this->db->where_in('status', [1, 4]);
+        $query = $this->db->get();
+        $data['taxlist1'] = $query->result_array();
+    }
+
+    $this->load->view('filterpage', $data);
+}
+
+
+public function pagelisting($id = "")
+{
+    $whr1 = array('1' => 1);
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+    
+    	
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);		
+
+    // Category Name Mapping
+    $category_map = [
+        1 => 'Acquisition',
+        2 => 'Merger',
+        3 => 'Equity'
+    ];
+
+    // अगर id exist करती है map में तो नाम set कर दो
+    $data['category_name'] = isset($category_map[$id]) ? $category_map[$id] : 'Category';
+
+    // Oppounity records
+    $this->db->where('oppounity_category', $id);
+    $this->db->where('payment', 1);
+    $this->db->where_in('status', [1, 4]);
+    $this->db->order_by('id', 'ASC');
+    $query = $this->db->get('oppounity');
+    $data['taxlist1'] = $query->result_array();
+
+    $this->load->view('pagelisting', $data);
+}
+
+
+
+public function privacy($id=""){
+    
+	
+	$whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+       $whr10 = array('id'=>$id);
+
+	$data['taxlist1'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr10);  
+
+            $this->load->view('privacy',$data);
+}
+
+public function brokerage(){
+  $data = [];
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+       
+        $insert_data['user_id'] = $subscriber_id;
+        
+        $insert_data['full_name'] = $this->input->post("full_name");
+        $insert_data['email'] = $this->input->post("email");
+      
+      $insert_data['phone_no'] = $this->input->post("phone_no");
+        $insert_data['experiance'] = $this->input->post("experiance");
+    
+      $insert_data['prefer_area'] = $this->input->post("prefer_area");
+        
+        
+        $insert_data['prefer_location'] = $this->input->post("prefer_location");
+        $insert_data['zipcode'] = $this->input->post("zipcode");
+    
+      $insert_data['geographical'] = $this->input->post("geographical");
+        
+    $this->Common_model->addRecords('apply_broker', $insert_data);
+      
+        redirect('https://acquimer.com/');
+    }
+ $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+            $this->load->view('brokerage',$data);
+}
+
+public function investor(){
+      
+      $data = [];
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+       
+        $insert_data['user_id'] = $subscriber_id;
+        
+        $insert_data['full_name'] = $this->input->post("full_name");
+        $insert_data['email'] = $this->input->post("email");
+      
+      $insert_data['phone_no'] = $this->input->post("phone_no");
+        $insert_data['sector'] = $this->input->post("sector");
+    
+      $insert_data['budget'] = $this->input->post("budget");
+        
+        
+        $insert_data['message'] = $this->input->post("message");
+        
+        
+    $this->Common_model->addRecords('investor', $insert_data);
+      
+        redirect('https://acquimer.com/');
+    }
+      
+      
+       $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+            $this->load->view('investor',$data);
+}
+
+public function forgotpassword()
+{
+    $data = array();
+
+    if ($this->input->post()) {
+        $email = strtolower(trim((string)$this->input->post('email', TRUE)));
+
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->session->set_flashdata('error_message', 'Please enter a valid email address.');
+            redirect(base_url('forgotpassword'));
+            return;
+        }
+
+        $check_user = $this->Common_model->getSingleRecordById('customerlist', array('email' => $email));
+
+        // Always keep public response generic to avoid user enumeration
+        $generic_msg = 'If this email is registered, a password reset OTP has been sent.';
+
+        if ($check_user) {
+            $check_forgot = $this->Common_model->getSingleRecordById('forgot_otp', array('email' => $email));
+
+            // Resend cooldown (60 seconds)
+            if (!empty($check_forgot['last_sent_at']) && (time() - strtotime($check_forgot['last_sent_at'])) < 60) {
+                $this->session->set_flashdata('error_message', 'Please wait 60 seconds before requesting another OTP.');
+                redirect(base_url('forgotpassword'));
+                return;
+            }
+
+            $otp = (string)random_int(100000, 999999);
+            $now = date('Y-m-d H:i:s');
+            $expires_at = date('Y-m-d H:i:s', time() + 900); // 15 minutes
+
+            $otp_data = array(
+                'email'        => $email,
+                'otp'          => (int)$otp,
+                'create_date'  => date('Y-m-d'),
+                'expires_at'   => $expires_at,
+                'attempts'     => 0,
+                'last_sent_at' => $now,
+                'status'       => 0
+            );
+
+            if ($check_forgot) {
+                $this->Common_model->updateRecords('forgot_otp', $otp_data, array('email' => $email));
+            } else {
+                $this->Common_model->addRecords('forgot_otp', $otp_data);
+            }
+
+            $subject = 'Password Reset OTP - AcquiMerge';
+            $safe_name = htmlspecialchars(!empty($check_user['full_name']) ? $check_user['full_name'] : 'User', ENT_QUOTES, 'UTF-8');
+            $message = "<html><body>"
+                . "<h3>Password Reset Request</h3>"
+                . "<p>Dear {$safe_name},</p>"
+                . "<p>Your 6-digit password reset OTP is: <strong>{$otp}</strong></p>"
+                . "<p>This OTP will expire in <strong>15 minutes</strong>. If you did not request a password reset, please ignore this email.</p>"
+                . "<p>Regards,<br><strong>AcquiMerge Team</strong></p>"
+                . "</body></html>";
+
+            $sent = $this->_send_auth_email($email, $subject, $message);
+            if (!$sent) {
+                $this->session->set_flashdata('error_message', 'Could not send reset email right now. Please try again later or verify SMTP settings.');
+                redirect(base_url('forgotpassword'));
+                return;
+            }
+        }
+
+        $this->session->set_userdata('reset_email', $email);
+        $this->session->set_flashdata('success_message', $generic_msg);
+        redirect(base_url('enterotp'));
+        return;
+    }
+
+    $this->load->view('forgotpassword', $data);
+}
+
+public function enterotp()
+{
+    $data = array();
+
+    if ($this->input->post()) {
+        $email = $this->session->userdata('reset_email');
+        $otp   = trim((string)$this->input->post('otp', TRUE));
+
+        if (empty($email)) {
+            $data['error'] = 'Session expired! Please request a new OTP.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        $otp_row = $this->Common_model->getSingleRecordById('forgot_otp', array('email' => $email));
+        if (empty($otp_row) || (int)$otp_row['status'] !== 0) {
+            $data['error'] = 'No active OTP found. Please request a new one.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        // Max 5 verification attempts
+        if ((int)$otp_row['attempts'] >= 5) {
+            $data['error'] = 'Too many invalid attempts. Please request a new OTP.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        // Check expiry
+        if (!empty($otp_row['expires_at']) && time() > strtotime($otp_row['expires_at'])) {
+            $data['error'] = 'This OTP has expired. Please request a new one.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        if (!preg_match('/^[0-9]{6}$/', $otp) || !hash_equals((string)$otp_row['otp'], $otp)) {
+            $this->Common_model->updateRecords(
+                'forgot_otp',
+                array('attempts' => (int)$otp_row['attempts'] + 1),
+                array('id' => (int)$otp_row['id'])
+            );
+            $data['error'] = 'Invalid OTP, please try again.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        $customer = $this->Common_model->getSingleRecordById('customerlist', array('email' => $email));
+        if (empty($customer)) {
+            $data['error'] = 'Unable to verify account. Please try again.';
+            $this->load->view('enterotp', $data);
+            return;
+        }
+
+        // Dedicated short-lived password-reset session state (NOT USER_SESSION!)
+        $this->session->set_userdata('pwd_reset_auth', array(
+            'email'   => $email,
+            'user_id' => (int)$customer['id'],
+            'otp_id'  => (int)$otp_row['id'],
+            'expires' => time() + 600 // 10 minutes
+        ));
+        redirect(base_url('changepassword'));
+        return;
+    }
+
+    $this->load->view('enterotp', $data);
+}
+
+public function contactus(){
+       $data = array();
+      
+   if (isset($_POST) && !empty($_POST)) {
+       if (isset($_FILES['attachment']) && $_FILES['attachment']['size'] > 0) {
+        $upload_data = $this->uploadchannelfile('attachment'); 
+        if ($upload_data) {
+            $insert_data['attachment'] = $upload_data; // Store file name/path
+        } else {
+            $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+        }
+    }
+    $insert_data['name'] = $_POST["name"];
+    $insert_data['email'] = $_POST["email"];
+  $insert_data['phone_no'] = $_POST["phone_no"];
+	$insert_data['message'] = $_POST["message"];
+  $insert_data['best_time'] = $_POST["best_time"];
+
+    if (isset($_POST['id']) && !empty($_POST['id'])) {
+        $result_id = $this->Common_model->updateRecords('contactus', $insert_data, array('id' => $_POST['id']));
+    } else {
+        $result_id = $this->Common_model->addRecords('contactus', $insert_data);
+    }
+
+    if ($result_id) {
+        redirect('https://acquimer.com/');
+    }
+}
+
+$whr1 = array('1'=>'1');
+$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+        
+    
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);    
+        
+        
+        
+        
+            $this->load->view('contactus',$data);
+}
+
+public function interested(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    
+$whr1 = array('user_id'=>$subscriber_id);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr1);
+      
+
+            $this->load->view('interested',$data);
+}
+
+public function accountsetting($id = ""){
+     $data = [];
+
+    if ($this->input->post()) {
+        $insert_data['full_name'] = $this->input->post("full_name");
+        $insert_data['lastname'] = $this->input->post("lastname");
+        $insert_data['email'] = $this->input->post("email");
+        $insert_data['mobile_no'] = $this->input->post("mobile_no");
+        $insert_data['address'] = $this->input->post("address");
+
+        // Only update password if provided
+      
+
+        $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $id));
+
+        redirect('Welcome/editprofile/' . $id);
+    }
+
+    if (!empty($id)) {
+        $data['user'] = $this->Common_model->getSingleRecordById('customerlist', array('id' => $id));
+    }
+     
+            $this->load->view('accountsetting',$data);
+}
+
+
+
+public function planpost() {
+    $data = [];
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $insert_data['seller_id'] = $subscriber_id;
+        $insert_data['plan_id'] = $this->input->post("plan_id");
+       // $insert_data['oppounity_id'] = $this->input->post("oppounity_id");
+        $insert_data['created_date'] = date('Y-m-d');
+        $insert_data['status'] = 1;
+
+$plan = $insert_data['plan_id'];
+        // Insert active_seller_plan
+        $this->Common_model->addRecords('active_seller_plan', $insert_data);
+
+        // Update oppounity
+        $insert['payment'] = 1;
+        $result_id = $this->Common_model->updateRecords('oppounity', $insert, ['user_id' => $subscriber_id]);
+     
+        $insert1['plan_id'] = $plan;
+        $result_id = $this->Common_model->updateRecords('customerlist', $insert1, ['id' => $subscriber_id]);
+
+        
+        $this->session->set_flashdata('plan_success', 'Your plan is assigned successfully.');
+        redirect('https://acquimer.com/sellerpanel');
+    }
+
+    $this->load->view('sellerpanel', $data);
+}
+
+
+public function buyerdealpost()
+{
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        // Prepare common insert data
+        $insert_data = [
+            'user_id'     => $subscriber_id,
+            'deal_id'     => $this->input->post("deal_id"),
+            'comment'     => $this->input->post("comment"),
+            'seller_id'   => $this->input->post("seller_id"),
+            'employee_id'   => $this->input->post("employee_id"),
+            'created_date'=> date('Y-m-d'),
+            'status'      => 0
+        ];
+
+        // If employee_id exists, use it, else use broker_id
+        if (!empty($this->input->post("employee_id"))) {
+            $insert_data['employee_id'] = $this->input->post("employee_id");
+        } elseif (!empty($this->input->post("broker_id"))) {
+            $insert_data['broker_id'] = $this->input->post("broker_id");
+        }
+
+        // Insert record
+        $this->Common_model->addRecords('deals_interest', $insert_data);
+
+        // Check if it's AJAX
+        if ($this->input->is_ajax_request()) {
+            echo json_encode([
+                'success' => true,
+                'message' => 'Bid submitted successfully.'
+            ]);
+            return;
+        } else {
+            $this->session->set_flashdata('plan_success', 'successfully.');
+            $this->session->set_flashdata('show_tab', 'interestedpost');
+            redirect('https://acquimer.com/buyerpanel');
+        }
+    }
+
+    $this->load->view('viewlisting');
+}
+
+
+public function brokerdealpost()
+{
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    if ($this->input->post()) {
+        $insert_data = [
+            'broker_id'     => $subscriber_id,
+            'deal_id'       => $this->input->post("deal_id"),
+            'seller_id'     => $this->input->post("seller_id"),
+            'employee_id'   => $this->input->post("employee_id"),
+            'created_date'  => date('Y-m-d'),
+            'status'        => 0
+        ];
+
+        $this->Common_model->addRecords('broker_interest', $insert_data);
+
+        // Always return JSON for AJAX
+        echo json_encode([
+            'success' => true,
+            'message' => 'Successfully submitted.'
+        ]);
+        return;
+    }
+
+    echo json_encode([
+        'success' => false,
+        'message' => 'Invalid request.'
+    ]);
+}
+
+
+
+public function mybooking(){
+     
+            $this->load->view('mybooking');
+}
+
+
+
+public function editprofile() {
+    $this->load->helper(['form', 'url']);
+
+    if ($this->input->post()) {
+        $email = $this->input->post("email");
+
+        $update_data = [
+            'full_name' => $this->input->post("first_name"),
+            'password' => $this->input->post("password"),
+            'person_podition' => $this->input->post("person_podition"),
+            'company_category' => $this->input->post("company_category"),
+            'company_address' => $this->input->post("company_address"),
+            'founded_date' => $this->input->post("founded_date"),
+            'no_employees' => $this->input->post("no_employees"),
+            'company_email' => $this->input->post("company_email"),
+            'company_register_no' => $this->input->post("company_register_no"),
+            'state' => $this->input->post("state"),
+            'city' => $this->input->post("city"),
+            'company_website' => $this->input->post("company_website"),
+            'company_name' => $this->input->post("company_name"),
+            'company_type' => $this->input->post("company_type"),
+            'industary' => $this->input->post("industary"),
+             'leger_structure' => $this->input->post("leger_structure"),
+             'country' => $this->input->post("country"),
+             'address' => $this->input->post("address"),
+        ];
+
+        // Upload profile picture
+        if (!empty($_FILES['profile_image']['name'])) {
+            $profile_pic = $this->uploadchannelfile('profile_image');
+            if (!empty($profile_pic) && $profile_pic !== 'Your uploaded image file is blank.') {
+                $update_data['profile_image'] = $profile_pic;
+            }
+        }
+
+        // Upload company logo
+        if (!empty($_FILES['company_logo']['name'])) {
+            $company_logo = $this->uploadchannelfile('company_logo');
+            if (!empty($company_logo) && $company_logo !== 'Your uploaded image file is blank.') {
+                $update_data['company_logo'] = $company_logo;
+            }
+        }
+
+      $this->Common_model->updateRecords('customerlist', $update_data, ['email' => $email]);
+
+// Refresh session data
+$new_data = $this->Common_model->getSingleRecordById('customerlist', ['email' => $email]);
+$this->session->set_userdata(USER_SESSION, $new_data);
+
+$this->session->set_flashdata('success', 'Your profile has been successfully updated!');
+
+// Redirect
+redirect('https://acquimer.com/sellerpanel');
+
+    } else {
+        $data['userdata'] = $this->session->userdata(USER_SESSION);
+       
+       
+        $whr1 = array('1'=>1);
+        
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+   
+       
+        $this->load->view('editprofile', $data);
+    }
+}
+
+public function buyerprofile() {
+    $this->load->helper(['form', 'url']);
+
+    if ($this->input->post()) {
+        $email = $this->input->post("email");
+
+        $update_data = [
+            'full_name' => $this->input->post("first_name"),
+            'password' => $this->input->post("password"),
+            'mobile_no' => $this->input->post("mobile_no"),
+            'address' => $this->input->post("address"),
+           
+            'state' => $this->input->post("state"),
+            'city' => $this->input->post("city"),
+            'zipcode' => $this->input->post("zipcode")
+        ];
+
+        // Upload profile picture
+        if (!empty($_FILES['profile_image']['name'])) {
+            $profile_pic = $this->uploadchannelfile('profile_image');
+            if (!empty($profile_pic) && $profile_pic !== 'Your uploaded image file is blank.') {
+                $update_data['profile_image'] = $profile_pic;
+            }
+        }
+
+        
+
+       $this->Common_model->updateRecords('customerlist', $update_data, ['email' => $email]);
+
+// Refresh session data
+$new_data = $this->Common_model->getSingleRecordById('customerlist', ['email' => $email]);
+$this->session->set_userdata(USER_SESSION, $new_data);
+
+$this->session->set_flashdata('success', 'Your profile has been successfully updated!');
+
+        redirect('https://acquimer.com/buyerpanel');
+    } else {
+        $data['userdata'] = $this->session->userdata(USER_SESSION);
+        $this->load->view('editprofile', $data);
+    }
+}
+
+
+
+
+
+
+private function upload_file($field_name) {
+    $config['upload_path'] = './uploads/';
+    $config['allowed_types'] = 'jpg|jpeg|png|gif';
+    $config['max_size'] = 2048;
+    $config['encrypt_name'] = TRUE;
+
+    $this->load->library('upload', $config);
+
+    if (!$this->upload->do_upload($field_name)) {
+        return false;
+    } else {
+        return 'uploads/' . $this->upload->data('file_name');
+    }
+}
+
+
+
+
+public function categorymatrimonial(){
+     
+            $this->load->view('categorymatrimonial');
+}
+
+
+public function categorycommunity(){
+     
+            $this->load->view('categorycommunity');
+}
+
+
+public function categoryclassifieds(){
+     
+            $this->load->view('categoryclassifieds');
+}
+
+ public function categoryrealestate(){
+     
+            $this->load->view('categoryrealestate');
+}
+
+ public function categorymotors(){
+     
+            $this->load->view('categorymotors');
+}
+
+ public function categoryjobs(){
+     
+            $this->load->view('categoryjobs');
+}
+
+ public function categorybusiness(){
+     
+     
+      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', $whr2);
+
+     
+            $this->load->view('categorybusiness',$data);
+}
+
+ public function adsreport(){
+     
+            $this->load->view('adsreport');
+}
+
+
+ public function transactionhistory(){
+     
+            $this->load->view('transactionhistory');
+}
+
+   public function enquirylist(){
+     
+      $whr1 = array('1'=>'1'); 
+      
+            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('enquiry_details', 'id', 'DESC', $whr1);
+
+            $this->load->view('enquirylist',$data);
+}
+
+
+
+ public function jobenquirylist(){
+     
+      $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+     
+      $whr1 = array('vendor_id'=>$subscriber_id); 
+      
+            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('applied_job', 'id', 'DESC', $whr1);
+
+            $this->load->view('jobenquirylist',$data);
+}
+ 
+  public function jobenquiry(){
+     
+            $this->load->view('jobenquiry');
+}
+ 
+ public function postjob(){
+     
+            $this->load->view('postjob');
+}
+
+ 
+
+
+public function leads(){
+     
+            $this->load->view('leads');
+}
+
+
+public function allistingds(){
+     
+            $this->load->view('allistingds');
+}
+
+
+public function advertisementmanagement(){
+     
+            $this->load->view('advertisementmanagement');
+}
+
+public function demojob(){
+     
+            $this->load->view('demojob');
+}
+
+public function classifiedcate(){
+     
+            $this->load->view('classifiedcate');
+}
+
+public function communitycate(){
+     
+            $this->load->view('communitycate');
+}
+
+
+public function motorpost(){
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+     if (isset($_FILES['']) && $_FILES['images']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('images'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['images'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }                    	$insert_data['ads_name'] = $_POST["ads_name"];
+						$insert_data['description'] = $_POST["description"];
+					
+					$insert_data['perpose'] = $_POST["perpose"];
+					
+					
+						$insert_data['type'] = $_POST["type"];
+							$insert_data['listed_by'] = $_POST["listed_by"];
+						$insert_data['fuel_type'] = $_POST["fuel_type"];
+						$insert_data['body_type'] = $_POST["body_type"];
+	$insert_data['transmision_type'] = $_POST["transmision_type"];
+				$insert_data['price'] = $_POST["price"];
+							$insert_data['car_location'] = $_POST["car_location"];
+
+						
+						$insert_data['state'] = $_POST["state"];
+						$insert_data['make'] = $_POST["make"];
+						$insert_data['model'] = $_POST["model"];
+						$insert_data['year'] = $_POST["year"];
+						
+						
+					
+						$insert_data['kmdriven'] = $_POST["kmdriven"];
+					
+						$insert_data['engine_capicity'] = $_POST["engine_capicity"];
+
+						$insert_data['interior_features'] = $_POST["interior_features"];
+						$insert_data['service_history'] = $_POST["service_history"];
+						$insert_data['registration_no'] = $_POST["registration_no"];
+						$insert_data['previous_owners'] = $_POST["previous_owners"];
+						
+												$insert_data['reason_selling'] = $_POST["reason_selling"];
+
+						$insert_data['insurance'] = $_POST["insurance"];
+												$insert_data['test_drive_avaliablity'] = $_POST["test_drive_avaliablity"];
+
+						$insert_data['contact_person'] = $_POST["contact_person"];
+						
+							$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_number'] = $_POST["contact_number"];
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('motorpost',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('motorpost',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('motorpost', $whr);
+	    
+		}
+
+    
+
+            $this->load->view('motorspost',$data);
+}
+
+
+public function motorpostform(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+      $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+     foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			   
+			
+             foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			    
+			     foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			     foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			     foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			    
+			    	if(isset($filearray['video'])) {
+				$insert_data['video'] = $filearray['video'];
+			}
+			    
+             	
+				if(isset($filearray['images'])) {
+				$insert_data['images'] = $filearray['images'];
+			}
+				if(isset($filearray['images1'])) {
+				$insert_data['images1'] = $filearray['images1'];
+			}
+				if(isset($filearray['images2'])) {
+				$insert_data['images2'] = $filearray['images2'];
+			}
+				if(isset($filearray['images3'])) {
+				$insert_data['images3'] = $filearray['images3'];
+			}
+				if(isset($filearray['images4'])) {
+				$insert_data['images4'] = $filearray['images4'];
+			}
+			
+			
+			
+			
+			$insert_data['user_id'] = $subscriber_id;
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+
+        $insert_data['ads_name'] = $_POST["ads_name"];
+						$insert_data['description'] = $_POST["description"];
+						$insert_data['purpose'] = $_POST["purpose"];
+						$insert_data['type'] = $_POST["type"];
+						$insert_data['fuel_type'] = $_POST["fuel_type"];
+						$insert_data['transmision_type'] = $_POST["transmision_type"];
+						$insert_data['price'] = $_POST["price"];
+
+						$insert_data['city'] = $_POST["city"];
+						$insert_data['state'] = $_POST["state"];
+						$insert_data['make'] = $_POST["make"];
+						$insert_data['model'] = $_POST["model"];
+						$insert_data['year'] = $_POST["year"];
+						$insert_data['kmdriven'] = $_POST["kmdriven"];
+						$insert_data['engine_capicity'] = $_POST["engine_capicity"];
+						
+							$insert_data['interior_features'] = $_POST["interior_features"];
+						$insert_data['service_history'] = $_POST["service_history"];
+											
+						$insert_data['car_registration_expiry'] = $_POST["car_registration_expiry"];
+
+						$insert_data['previous_owners'] = $_POST["previous_owners"];
+						$insert_data['reason_selling'] = $_POST["reason_selling"];
+												$insert_data['test_drive_avaliablity'] = $_POST["test_drive_avaliablity"];
+							$insert_data['contact_person'] = $_POST["contact_person"];
+						$insert_data['contact_email'] = $_POST["contact_email"];
+					$insert_data['contact_number'] = $_POST["contact_number"];
+
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('motorpost',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('motorpost',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('motorpost', $whr);
+	    
+		}
+
+
+  $whr2 = array('category_name'=>3);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC',$whr2);
+
+ $whr3 = array('1'=>1);
+
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'DESC',$whr3);
+
+
+
+  
+            $this->load->view('motorpostform',$data);
+}
+
+
+
+
+
+
+
+
+
+
+
+public function classifiedpostform(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+  $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			   
+			
+            
+             	
+				if(isset($filearray['images'])) {
+				$insert_data['images'] = $filearray['images'];
+			}
+			        $insert_data['t_type'] = 'Individual';
+	$insert_data['user_id'] = $subscriber_id;
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+                $insert_data['type'] = $_POST["type"];
+
+        $insert_data['title'] = $_POST["title"];
+						$insert_data['description'] = $_POST["description"];
+					        $insert_data['conditions'] = $_POST["conditions"];
+
+
+						$insert_data['contact_person'] = $_POST["contact_person"];
+						
+							$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_number'] = $_POST["contact_number"];
+						
+							$insert_data['conditions'] = $_POST["conditions"];
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('classified',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('classified',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('classified', $whr);
+	    
+		}
+
+
+ // Instead of sorting by ID, sort by subcategory name
+$whr2 = array('category_name'=>5);
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'subcategory_name', 'ASC', $whr2);
+
+// subsubcategory already sorted by name
+$whr3 = array('1'=>1);
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'name', 'ASC', $whr3);
+
+
+  
+            $this->load->view('classifiedpostform',$data);
+}
+
+
+
+public function addbybusiness(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    
+  $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			   
+			
+            
+             	
+				if(isset($filearray['images'])) {
+				$insert_data['images'] = $filearray['images'];
+			}
+			        $insert_data['t_type'] = 'Business';
+	$insert_data['user_id'] = $subscriber_id;
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+                $insert_data['type'] = $_POST["type"];
+
+        $insert_data['title'] = $_POST["title"];
+						$insert_data['description'] = $_POST["description"];
+
+
+						$insert_data['contact_person'] = $_POST["contact_person"];
+						
+							$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_number'] = $_POST["contact_number"];
+						
+							$insert_data['conditions'] = $_POST["conditions"];
+						
+						
+						$insert_data['company_name'] = $_POST["company_name"];
+						
+							$insert_data['address'] = $_POST["address"];
+						$insert_data['company_type'] = $_POST["company_type"];
+						
+							$insert_data['company_size'] = $_POST["company_size"];
+						
+						$insert_data['listed_by'] = $_POST["listed_by"];
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('classified',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('classified',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('classified', $whr);
+	    
+		}
+
+
+ // Instead of sorting by ID, sort by subcategory name
+$whr2 = array('category_name'=>5);
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'subcategory_name', 'ASC', $whr2);
+
+// subsubcategory already sorted by name
+$whr3 = array('1'=>1);
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'name', 'ASC', $whr3);
+
+
+  
+            $this->load->view('addbybusiness',$data);
+}
+
+
+
+
+
+
+
+public function sellproperty(){
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+  $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			     
+				if(isset($filearray['images'])) {
+				$insert_data['images'] = $filearray['images'];
+			}
+		$insert_data['user_id'] = $subscriber_id;		
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+
+        $insert_data['title'] = $_POST["title"];
+						$insert_data['description'] = $_POST["description"];
+						$insert_data['p_type'] = $_POST["p_type"];
+						
+						$insert_data['price'] = $_POST["price"];
+
+						$insert_data['size'] = $_POST["size"];
+						$insert_data['bedroom'] = $_POST["bedroom"];
+						
+						$insert_data['bathroom'] = $_POST["bathroom"];
+
+						$insert_data['living_room'] = $_POST["living_room"];
+						$insert_data['balcony'] = $_POST["balcony"];
+						
+						$insert_data['floor_number'] = $_POST["floor_number"];
+						$insert_data['total_floor'] = $_POST["total_floor"];
+						
+						$insert_data['listed_by'] = $_POST["listed_by"];
+						
+						$insert_data['year_built'] = $_POST["year_built"];
+						
+						$insert_data['conditiont'] = $_POST["conditiont"];
+						
+					
+						$insert_data['amenities'] = $_POST["amenities"];
+						$insert_data['property_features'] = $_POST["property_features"];
+						
+						
+					
+						
+						$insert_data['contact_person'] = $_POST["contact_person"];
+						$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_number'] = $_POST["contact_number"];
+						
+												$insert_data['city'] = $_POST["city"];
+												$insert_data['locality'] = $_POST["locality"];
+												$insert_data['state'] = $_POST["state"];
+												$insert_data['payment_cycle	'] = $_POST["payment_cycle"];
+
+							$insert_data['construction	'] = $_POST["construction"];
+														$insert_data['perpose'] = $_POST["perpose"];
+
+						$insert_data['p_status'] = $_POST["p_status"];
+					   
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('propertypost',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('propertypost',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('propertypost', $whr);
+	    
+		}
+
+
+  $whr2 = array('category_name'=>4);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC',$whr2);
+
+ $whr3 = array('1'=>1);
+
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'DESC',$whr3);
+
+            $this->load->view('sellproperty',$data);
+}
+
+
+
+
+
+
+
+
+public function postadd(){
+    
+
+            $this->load->view('postadd');
+}
+
+public function getSubSubCategories(){
+    if($this->input->post('sub_id')){
+        $sub_id = $this->input->post('sub_id');
+        $data = $this->Common_model->getAllRecordsWhere('subsubcategory', array('sub_id' => $sub_id));
+        echo '<option value="">--Please Select Sub-subcategory--</option>';
+        foreach($data as $row){
+            echo '<option value="'.$row['id'].'">'.$row['name'].'</option>';
+        }
+    }
+}
+
+
+public function getSubcategories() {
+    $category_id = $this->input->post('category_id');
+    $subcategories = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', ['sub_id' => $category_id]);
+
+    echo '<option value="">--Select Subcategory--</option>';
+    foreach ($subcategories as $sub) {
+        echo '<option value="'.$sub['id'].'">'.$sub['name'].'</option>';
+    }
+}
+
+public function getRSubcategories() {
+    $category_id = $this->input->post('category_id');
+    $subcategories = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', ['sub_id' => $category_id]);
+
+    echo '<option value="">--Select Subcategory--</option>';
+    foreach ($subcategories as $sub) {
+        echo '<option value="'.$sub['id'].'">'.$sub['name'].'</option>';
+    }
+}
+
+
+public function createsubcategory($id = "")
+{
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        $insert_data['category_name'] = $_POST["category_name"];
+        $insert_data['subcategory_name'] = $_POST["subcategory_name"];
+        $insert_data['image'] = $_POST["image"];
+        $insert_data['note'] = $_POST["note"];
+       
+        
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('subcategory', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('subcategory', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/clikkonn_admin/subcategorylist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('category', $whr);
+    }
+
+    $whr2 = array('1'=>1);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('createuser', 'id', 'DESC',$whr2);
+
+
+
+    $this->load->view('subcategorycreate', $data);
+}
+
+
+
+public function createmanager($id = "")
+{
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        $insert_data['full_name'] = $_POST["full_name"];
+        $insert_data['email_id'] = $_POST["email_id"];
+        $insert_data['phone_no'] = $_POST["phone_no"];
+        $insert_data['password'] = $_POST["password"];
+        $insert_data['designation'] = $_POST["designation"];
+        
+        
+        
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('manager', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('manager', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/clikkonn_admin/managerlist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('manager', $whr);
+    }
+
+
+
+    $this->load->view('createmanager', $data);
+}
+
+
+
+
+  public function vendordemo() {
+ 
+ 
+   $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+ 
+ 
+  $whr1 = array('user_id'=>$subscriber_id);  
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'DESC', $whr1);
+    
+    $whr2 = array('user_id'=>$subscriber_id);  
+    $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'DESC', $whr2);
+
+
+$whr3 = array('user_id'=>$subscriber_id);  
+    $data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('motorpost', 'id', 'DESC', $whr3);
+
+$whr4 = array('user_id'=>$subscriber_id);  
+    $data['taxlist4'] = $this->Common_model->getAllRecordsOrderById('propertypost', 'id', 'DESC', $whr4);
+
+$whr5 = array('user_id'=>$subscriber_id);  
+    $data['taxlist5'] = $this->Common_model->getAllRecordsOrderById('classified', 'id', 'DESC', $whr5);
+
+$whr6 = array('user_id'=>$subscriber_id);  
+    $data['taxlist6'] = $this->Common_model->getAllRecordsOrderById('community', 'id', 'DESC', $whr6);
+
+    $this->load->view('vendordemo',$data);
+}
+
+
+
+
+
+
+
+
+  public function customerlist() {
+    $whr1 = array('1'=>'1');  
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
+
+   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
+    $this->load->view('customerlist', $data);
+}
+
+
+private function multiFileUpload($fieldName) {
+    $uploadedFiles = [];
+
+    if (isset($_FILES[$fieldName]['name']) && !empty($_FILES[$fieldName]['name'][0])) {
+        $filesCount = count($_FILES[$fieldName]['name']);
+
+        for ($i = 0; $i < $filesCount; $i++) {
+            $_FILES['file']['name']     = $_FILES[$fieldName]['name'][$i];
+            $_FILES['file']['type']     = $_FILES[$fieldName]['type'][$i];
+            $_FILES['file']['tmp_name'] = $_FILES[$fieldName]['tmp_name'][$i];
+            $_FILES['file']['error']    = $_FILES[$fieldName]['error'][$i];
+            $_FILES['file']['size']     = $_FILES[$fieldName]['size'][$i];
+
+            $upload_data = $this->uploadchannelfile('file');
+            if ($upload_data) {
+                $uploadedFiles[] = $upload_data;
+            }
+        }
+    }
+
+    return $uploadedFiles;
+}
+
+public function saveoppounity($id = "")
+{
+    $data = array();
+    $userdata = $this->session->userdata(USER_SESSION);
+    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    // -------- Step 1: Fetch Customer Plan -----------
+    $plan_id = 0;
+    $customer = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
+    if (!empty($customer) && isset($customer['plan_id'])) {
+        $plan_id = $customer['plan_id'];
+    }
+
+    // 🚫 Stop if no plan purchased
+    if (empty($plan_id) || $plan_id == 0) {
+        echo json_encode([
+            'success' => false,
+            'message' => '⚠️ Please purchase a plan first and then upload your proposal.'
+        ]);
+        return;
+    }
+
+    // -------- Step 2: Check Plan Limit -----------
+    $plan = $this->Common_model->getSingleRecordById('plan', ['id' => $plan_id]);
+    if (!empty($plan) && isset($plan['oppounity_limit'])) {
+        $opp_limit = trim((string)$plan['oppounity_limit']); 
+        $posted_count = $this->Common_model->countRecords('oppounity', ['user_id' => $subscriber_id]);
+
+        // Check if limit exceeded
+        if (strtolower($opp_limit) != 'unlimited' && is_numeric($opp_limit) && $posted_count >= (int)$opp_limit) {
+            echo json_encode([
+                'success' => false,
+                'message' => '⚠️ Your plan limit is exceeded. Please update your plan to add more proposals.'
+            ]);
+            return;
+        }
+    }
+
+    // -------- Step 3: Handle POST ----------- (file uploads + insert/update)
+    if ($this->input->post()) {
+        $insert_data = array();
+        $upload_error = '';
+
+        // ------------ File Upload (Documents) --------------
+        if (isset($_FILES['perposal_doc']['name']) && !empty($_FILES['perposal_doc']['name'][0])) {
+            $filesCount = count($_FILES['perposal_doc']['name']);
+            $uploadedFiles = [];
+            for ($i = 0; $i < $filesCount; $i++) {
+                $_FILES['file']['name']     = $_FILES['perposal_doc']['name'][$i];
+                $_FILES['file']['type']     = $_FILES['perposal_doc']['type'][$i];
+                $_FILES['file']['tmp_name'] = $_FILES['perposal_doc']['tmp_name'][$i];
+                $_FILES['file']['error']    = $_FILES['perposal_doc']['error'][$i];
+                $_FILES['file']['size']     = $_FILES['perposal_doc']['size'][$i];
+
+                $upload_data = $this->uploadchannelfile('file'); 
+
+                if ($upload_data === false) {
+                    $upload_error = "File upload failed. Please check file type or size (Max 100MB).";
+                    break;
+                } elseif (is_array($upload_data) && isset($upload_data['error'])) {
+                    $upload_error = $upload_data['error'];
+                    break;
+                } else {
+                    $uploadedFiles[] = $upload_data;
+                }
+            }
+            if (!empty($uploadedFiles)) {
+                $insert_data['perposal_doc'] = json_encode($uploadedFiles);
+            }
+        }
+
+        // ------------ File Upload (Images) --------------
+        if (isset($_FILES['image']['name']) && !empty($_FILES['image']['name'][0])) {
+            $filesCount = count($_FILES['image']['name']);
+            $uploadedFiles = [];
+            for ($i = 0; $i < $filesCount; $i++) {
+                $_FILES['file']['name']     = $_FILES['image']['name'][$i];
+                $_FILES['file']['type']     = $_FILES['image']['type'][$i];
+                $_FILES['file']['tmp_name'] = $_FILES['image']['tmp_name'][$i];
+                $_FILES['file']['error']    = $_FILES['image']['error'][$i];
+                $_FILES['file']['size']     = $_FILES['image']['size'][$i];
+
+                $upload_data = $this->uploadchannelfile('file'); 
+                if ($upload_data === false) {
+                    $upload_error = "Image upload failed. Please check file type or size (Max 100MB).";
+                    break;
+                } elseif (is_array($upload_data) && isset($upload_data['error'])) {
+                    $upload_error = $upload_data['error'];
+                    break;
+                } else {
+                    $uploadedFiles[] = $upload_data;
+                }
+            }
+            if (!empty($uploadedFiles)) {
+                $insert_data['image'] = json_encode($uploadedFiles);
+            }
+        }
+
+        if (!empty($upload_error)) {
+            echo json_encode(['success' => false, 'message' => $upload_error]);
+            return;
+        }
+
+        // ------------ Common Fields --------------
+        $insert_data['brokers_allowed']        = $this->input->post("brokers_allowed");
+        $insert_data['opportunity_title']      = $this->input->post("opportunity_title");
+        $insert_data['oppounity_category']     = $this->input->post("oppounity_category");
+        $insert_data['opportunity_offer_price']= $this->input->post("opportunity_offer_price");
+        $insert_data['category']               = $this->input->post("category");
+        $insert_data['business_id']            = $this->input->post("business_id");
+        $insert_data['user_id']                = $subscriber_id;
+        $insert_data['opportunity_description']= $this->input->post("opportunity_description");
+        
+                $insert_data['opportunity_currency']= $this->input->post("opportunity_currency");
+//$insert_data['custom_currency']= $this->input->post("custom_currency");
+
+                $insert_data['location']       = $this->input->post("location");
+
+        
+        
+        $insert_data['offer_start_date']       = $this->input->post("offer_start_date");
+        $insert_data['offer_end_date']         = $this->input->post("offer_end_date");
+        $insert_data['commission_percentage']  = $this->input->post("commission_percentage");
+        $insert_data['no_of_broker']           = $this->input->post("no_of_broker");
+        $insert_data['deal_manager_name']      = $this->input->post("deal_manager_name");
+        $insert_data['deal_manager_phone']     = $this->input->post("deal_manager_phone");
+        $insert_data['deal_manager_email']     = $this->input->post("deal_manager_email");
+            $insert_data['country_code']     = $this->input->post("country_code");
+
+        $insert_data['plan_id'] = $plan_id;
+        $insert_data['payment'] = 1;
+
+        $edit_id = $this->input->post("id");
+
+        if (!empty($edit_id)) {
+            $this->db->where('id', $edit_id);
+            $this->db->update('oppounity', $insert_data);
+            echo json_encode(['success' => true, 'message' => 'Opportunity updated successfully!']);
+        } else {
+            $insert_data['unique_id'] = 'OPP' . time() . rand(100, 999);  
+            $insert_data['created_date'] = date('Y-m-d');
+            $this->Common_model->addRecords('oppounity', $insert_data);
+            echo json_encode(['success' => true, 'message' => 'Opportunity added successfully!']);
+        }
+        return;
+    }
+
+    $this->load->view('sellerpannel', $data);
+}
+
+
+
+
+public function communitybusiness() {
+    
+    $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+    
+    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			   
+			
+            
+             	
+				if(isset($filearray['image'])) {
+				$insert_data['image'] = $filearray['image'];
+			}
+			$insert_data['user_id'] = $subscriber_id;
+				
+        $insert_data['cat_id'] = $_POST["cat_id"];
+                $insert_data['subcat_id'] = $_POST["subcat_id"];
+
+        $insert_data['tittle'] = $_POST["tittle"];
+						$insert_data['description'] = $_POST["description"];
+						$insert_data['conditions'] = $_POST["conditions"];
+
+
+						$insert_data['contact_person'] = $_POST["contact_person"];
+						
+							$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_number'] = $_POST["contact_number"];
+						
+							$insert_data['servicing_from'] = $_POST["servicing_from"];
+						$insert_data['conditions'] = $_POST["conditions"];
+						
+							$insert_data['company_name'] = $_POST["company_name"];
+						$insert_data['address'] = $_POST["address"];
+						
+							$insert_data['company_size'] = $_POST["company_size"];
+						$insert_data['company_type'] = $_POST["company_type"];
+						
+						
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('community',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('community',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://clikkonn.com/clikkonn_web/');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('community', $whr);
+	    
+		}
+
+
+$whr2 = array('category_name'=>6);
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'subcategory_name', 'ASC', $whr2);
+
+
+$whr3 = array('1'=>1);
+$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'name', 'ASC', $whr3);
+
+
+    
+   
+    $this->load->view('communitybusiness',$data);
+}
+
+
+
+
+
+
+public function createvendor($id = "")
+{
+    $data = array();
+    
+       $userdata = $this->session->userdata(USER_SESSION);
+      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+      
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        $insert_data['user_id'] = $subscriber_id;
+        $insert_data['full_name'] = $_POST["full_name"];
+        $insert_data['email_id'] = $_POST["email_id"];
+        $insert_data['phone_no'] = $_POST["phone_no"];
+        $insert_data['country'] = $_POST["country"];
+        $insert_data['city'] = $_POST["city"];
+        $insert_data['address'] = $_POST["address"];
+        $insert_data['category'] = $_POST["category"];
+        $insert_data['subcategory'] = $_POST["subcategory"];
+        $insert_data['business_name'] = $_POST["business_name"];
+        $insert_data['plantype'] = $_POST["plantype"];
+        
+        
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('vendorlist', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('vendorlist', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/clikkonn_admin/vendorlist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('vendorlist', $whr);
+    }
+
+$whr2 = array('1' => '1');
+    $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'DESC', $whr2);
+
+    $whr3 = array('1' => '1');
+    $data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC', $whr3);
+
+    $this->load->view('createvendor', $data);
+}
+
+
+
+
+
+
+public function createcustomer($id = "")
+{
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        $insert_data['full_name'] = $_POST["full_name"];
+        $insert_data['email_id'] = $_POST["email_id"];
+        $insert_data['phone_no'] = $_POST["phone_no"];
+        $insert_data['country'] = $_POST["country"];
+        $insert_data['city'] = $_POST["city"];
+        $insert_data['status'] = 1;
+        
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/clikkonn_admin/customerlist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', $whr);
+    }
+
+
+
+    $this->load->view('createcustomer', $data);
+}
+
+
+ 
+
+  
+ public function index() {
+    
+   $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+	
+	$whr51 = array('1'=>'1');
+
+	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+	
+		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+
+	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+	
+	
+	
+		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+
+	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+	
+	
+	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+
+	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+	
+	$whr41 = array('1'=>'1');
+
+	$data['taxlist5'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'ASC',$whr41);
+	
+$this->db->where('oppounity_category', 1);
+$this->db->where('payment', 1);
+$this->db->where_in('status', [1, 4]);
+$this->db->order_by('opportunity_offer_price', 'DESC');
+$this->db->limit(10);
+$data['taxlist2'] = $this->db->get('oppounity')->result_array();
+
+
+	
+$this->db->where('oppounity_category', 2);
+$this->db->where('payment', 1);
+$this->db->where_in('status', [1, 4]);
+$this->db->order_by('opportunity_offer_price', 'DESC');
+$this->db->limit(10);
+$data['taxlist3'] = $this->db->get('oppounity')->result_array();
+
+		$whr4 = array(
+    '1' => '1',
+    'oppounity_category' => '3',
+    'payment' => '1'
+);
+
+$this->db->where('oppounity_category', 3);
+$this->db->where('payment', 1);
+$this->db->where_in('status', [1, 4]);
+$this->db->order_by('opportunity_offer_price', 'DESC');
+$this->db->limit(10);
+$data['taxlist4'] = $this->db->get('oppounity')->result_array();
+
+  
+    $this->load->view('index',$data);
+}
+
+public function search_suggestions()
+{
+    $keyword = $this->input->get('keyword');
+
+    $this->db->select('id, opportunity_title, opportunity_description');
+    $this->db->from('oppounity');
+    $this->db->like('opportunity_title', $keyword);
+    $this->db->limit(10);
+    $query = $this->db->get();
+
+    $result = $query->result_array();
+
+    echo json_encode($result);
+}
+
+
+public function getSubSubcategory() {
+    header("Content-Type: application/json");
+
+    $sub_id = $this->input->post('sub_id');
+
+    if (!$sub_id) {
+        echo json_encode(["status" => "error", "message" => "No sub_id received"]);
+        return;
+    }
+
+    $whr = array('sub_id' => $sub_id);
+    $data = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'DESC', $whr);
+
+    if (!empty($data)) {
+        echo json_encode($data);
+    } else {
+        echo json_encode(["status" => "error", "message" => "No sub-subcategories found"]);
+    }
+}
+
+
+
+
+public function joblisting()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+ 	$whr9 = array('type'=>'Post_Job');
+
+	$data['Post_Job'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'ASC',$whr9);
+
+	$whr10 = array('type'=>'Post_CV');
+
+	$data['Post_CV'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'ASC',$whr10);
+
+  
+  
+  
+    $category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+    $this->db->where('type', 'Post_Job');
+    if (!empty($subcat_id)) {
+        $this->db->where('subcat_id', $subcat_id);
+    } elseif (!empty($category_id)) {
+        $this->db->where('cat_id', $category_id);
+    }
+    $data['Post_Job'] = $this->db->get('jobpost')->result_array();
+
+    // Filtered CV Posts (Post_CV)
+    $this->db->where('type', 'Post_CV');
+    if (!empty($subcat_id)) {
+        $this->db->where('subcat_id', $subcat_id);  // If CV also has subcat_id
+    } elseif (!empty($category_id)) {
+        $this->db->where('cat_id', $category_id);
+    }
+    $data['Post_CV'] = $this->db->get('jobpost')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 2]);
+
+	    
+    		$this->load->view('homejoblist',$data);
+	}
+
+
+
+
+public function homemotorlist()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+ 	$whr9 = array('1'=>'1');
+
+	$data['motorlist'] = $this->Common_model->getAllRecordsOrderById('motorpost', 'id', 'ASC',$whr9);
+
+
+
+
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['motorlist'] = $this->db->get('motorpost')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 3]);
+
+	    
+    		$this->load->view('homemotorlist',$data);
+	}
+
+public function matrimoniallist()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+ 
+	$whr9 = array('1'=>'1');
+	$data['matrimoniallist'] = $this->Common_model->getAllRecordsOrderById('matrimonial', 'id', 'ASC',$whr9);
+
+
+
+
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['motorlist'] = $this->db->get('motorpost')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 3]);
+
+	    
+    		$this->load->view('matrimoniallist',$data);
+	}
+
+
+
+
+
+
+public function homebusiness()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+ 	$whr9 = array('1'=>'1');
+
+	$data['business_directory'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'ASC',$whr9);
+
+
+
+
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['business_directory'] = $this->db->get('business_directory')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 1]);
+
+	    
+    		$this->load->view('homebusiness',$data);
+	}
+
+
+
+
+
+
+
+
+
+
+
+public function homepropertylist()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', $whr2);
+
+ 
+
+
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['classifiedlist'] = $this->db->get('propertypost')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 4]);
+
+	    
+    		$this->load->view('homepropertylist',$data);
+	}
+
+
+public function homeclassifiedlist()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+ 
+
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['classifiedlist'] = $this->db->get('classified')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 5]);
+
+
+	    
+    		$this->load->view('homeclassifiedlist',$data);
+	}
+
+
+public function homecommunity()
+	{
+	    
+	      $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+$category_id = $this->input->get('category');
+$subcat_id = $this->input->get('subcat_id');
+
+// Filtering
+if (!empty($subcat_id)) {
+    $this->db->where('subcat_id', $subcat_id);
+} elseif (!empty($category_id)) {
+    $this->db->where('cat_id', $category_id);
+}
+
+$data['communitylist'] = $this->db->get('community')->result_array();
+
+// Load category options
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC', ['category_name' => 6]);
+
+$this->load->view('homecommunity', $data);
+	}
+
+
+
+
+
+public function jobdetails($id="")
+	{
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'ASC',$whr9);
+
+$whr9 = array('1'=>1);
+
+	$data['similar'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'ASC',$whr9);
+
+  
+
+
+    		$this->load->view('jobdetails',$data);
+	}
+	
+public function motorlist($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('motorpost', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('motorlist',$data);
+	}
+	
+	
+	
+public function joblist($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('jobpost', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('joblisting',$data);
+	}
+	
+	
+	
+	
+	
+	public function classified($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('classified', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('classified',$data);
+	}
+	
+	
+	
+	
+		public function businesslist($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['businessdirectory'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['businessdirectory'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('businesslist',$data);
+	}
+	
+
+
+	
+		public function communitylist($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('community', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('communitylist',$data);
+	}
+	
+
+	
+	public function propertylist($id="")
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('subcat_id'=>$id);
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('propertypost', 'id', 'ASC',$whr10);
+	
+
+	    
+    		$this->load->view('propertylist',$data);
+	}
+	
+	
+		public function electroniclist()
+	{
+	    
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['postjob'] = $this->Common_model->getAllRecordsOrderById('postjob', 'id', 'ASC',$whr9);
+	
+	
+		$whr10 = array('c_id'=>'15');
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('venders_ads', 'id', 'ASC',$whr10);
+	    
+    	
+    		$this->load->view('electroniclist',$data);
+	}
+
+	
+	
+	
+	public function businessdetail($id="")
+	{
+	    
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'ASC',$whr9);
+
+  
+
+
+  $whr1 = array('1'=>'1');
+
+	$data['similar'] = $this->Common_model->getAllRecordsOrderById('business_directory', 'id', 'ASC',$whr1);
+
+
+
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+    		$this->load->view('businessdetail',$data);
+	}
+	
+	
+	
+	
+	
+	public function motorsdetail($id="")
+	{
+	    
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('motorpost', 'id', 'ASC',$whr9);
+
+  
+
+
+
+
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+
+    		$this->load->view('motorsdetail',$data);
+	}
+	
+	
+	
+	public function matrimonialdetails($id="")
+	{
+	    
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('matrimonial', 'id', 'ASC',$whr9);
+
+  
+
+
+
+
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	$whr11 = array('1'=>'1');
+
+	$data['similarprod'] = $this->Common_model->getAllRecordsOrderById('matrimonial', 'id', 'ASC',$$whr11);
+
+
+    		$this->load->view('matrimonialdetails',$data);
+	}	
+	
+	
+	
+	
+	
+	
+		public function propertydetail($id="")
+	{
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('propertypost', 'id', 'ASC',$whr9);
+
+  
+
+
+    		$this->load->view('propertydetail',$data);
+	}
+	
+	
+	
+		
+		public function classifieddetail($id="")
+	{
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('classified', 'id', 'ASC',$whr9);
+
+  
+
+
+    		$this->load->view('classifieddetail',$data);
+	}
+	
+	
+	
+	public function communitydetail($id="")
+	{
+	    
+	     $whr1 = array('category_name'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr1);
+ 
+  $whr3 = array('category_name'=>'2');
+
+	$data['tax2'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+	
+	 $whr3 = array('category_name'=>'3');
+
+	$data['tax3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr3);
+
+
+ $whr4 = array('category_name'=>'4');
+
+	$data['tax4'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr4);
+	
+	$whr5 = array('category_name'=>'5');
+
+	$data['tax5'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr5);
+
+
+	$whr6 = array('category_name'=>'6');
+
+	$data['tax6'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr6);
+
+	$whr7 = array('category_name'=>'7');
+
+	$data['tax7'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'ASC',$whr7);
+
+
+
+ $whr2 = array('sub_id'=>'1');
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC',$$whr2);
+	
+	
+		$whr9 = array('id'=>$id);
+
+	$data['venders_ads'] = $this->Common_model->getAllRecordsOrderById('community', 'id', 'ASC',$whr9);
+
+  
+
+
+    		$this->load->view('communitydetail',$data);
+	}
+	
+	
+
+
+	
+	public function createchecklist()
+	{
+    		$this->load->view('createchecklist');
+	}
+	
+	
+	
+	public function maincategory($id="")
+	{
+		 $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+                    	$insert_data['category_name'] = $_POST["category_name"];
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('main_category',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('main_category',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/maincategorylist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('main_category', $whr);
+	    
+		}
+	  
+    		$this->load->view('maincategory',$data);
+	}
+
+    public function createcase($id="")
+	{
+		 $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+                    	$insert_data['case_name'] = $_POST["case_name"];
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('case_n',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('case_n',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/addcase');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('case_n', $whr);
+	    
+		}
+        $whr2 = array('1'=>1);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('createuser', 'id', 'DESC',$whr2);
+	  
+    		$this->load->view('createcase',$data);
+	}
+	public function createtemplate($id = "")
+{
+    $data = array();
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+        $insert_data['name'] = $_POST["name"];
+        $insert_data['description'] = $_POST["description"];
+        $insert_data['stage'] = $_POST["stage"];
+        $insert_data['amount'] = $_POST["amount"];
+        
+        // Calculate 15% tax
+        $tax = ($_POST["amount"] * 15) / 100;
+        $insert_data['tax'] = $tax;
+
+        // Add tax to total
+        $insert_data['total'] = $_POST["amount"] + $tax;
+
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('template', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('template', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/templatelist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('template', $whr);
+    }
+
+    $whr2 = array('1' => 1);
+    $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('createuser', 'id', 'DESC', $whr2);
+
+    $this->load->view('createtemplate', $data);
+}
+
+
+    public function schoolmanagement($id="")
+	{
+		 $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+  if (isset($_FILES['agreement']) && $_FILES['agreement']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('agreement'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['agreement'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }                    	$insert_data['type'] = $_POST["type"];
+						$insert_data['name'] = $_POST["name"];
+						$insert_data['city'] = $_POST["city"];
+						$insert_data['address'] = $_POST["address"];
+						$insert_data['website'] = $_POST["website"];
+						$insert_data['email'] = $_POST["email"];
+						$insert_data['note'] = $_POST["note"];
+
+						$insert_data['contact_name'] = $_POST["contact_name"];
+						$insert_data['contact_email'] = $_POST["contact_email"];
+						$insert_data['contact_desc'] = $_POST["contact_desc"];
+						$insert_data['name_level'] = $_POST["name_level"];
+						$insert_data['desc_level'] = $_POST["desc_level"];
+						$insert_data['commission_level'] = $_POST["commission_level"];
+                       
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('school_manage',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('school_manage',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/schoolmanagelist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('school_manage', $whr);
+	    
+		}
+	  
+    		$this->load->view('schoolmanagement',$data);
+	}
+
+	
+	public function templatelist()
+	{
+		 $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('template', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('templatelist',$data);
+	}
+
+	public function schoolmanagelist()
+	{
+		 $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('school_manage', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('schoolmanagelist',$data);
+	}
+
+	public function maincategorylist()
+	{
+		 $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('main_category', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('maincategorylist',$data);
+	}
+
+	public function addchecklist($id="")
+{
+    $data = array();
+    if(isset($_POST) && !empty($_POST)){
+        $insert_data = array();
+        $insert_data['category'] = $_POST["category"];
+        $insert_data['check_name'] = $_POST["check_name"];
+        $insert_data['task_name'] = $_POST["task_name"];
+        $insert_data['task_descpt'] = $_POST["task_descpt"];
+        
+        if (isset($_POST['id']) && !empty($_POST['id'])){
+            $result_id = $this->Common_model->updateRecords('checklist', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('checklist', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/checklist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('checklist', $whr);
+    }
+
+    $whr2 = array('1' => 1);
+    $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('main_category', 'id', 'DESC', $whr2);
+
+    $this->load->view('addchecklist', $data);
+}
+
+	public function checklist()
+	{
+		 $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('checklist', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('checklist',$data);
+	}
+	
+public function task()
+	{
+		 $whr1 = array('complete_status'=>'pending');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('tasks', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('tasks',$data);
+	}
+	public function completetask()
+	{
+		 $whr1 = array('complete_status'=>'complete');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('tasks', 'id', 'DESC',$whr1);
+	
+    		$this->load->view('completetask',$data);
+	}
+	public function createtask($id="")
+	{
+		  $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+         //   $insert_data['user_id'] = $subscriber_id;
+                    	$insert_data['tittle'] = $_POST["tittle"];
+                       $insert_data['description'] = $_POST["description"];
+					   $insert_data['followers'] = $_POST["followers"];
+					   $insert_data['complete_status'] = $_POST["complete_status"];
+					   $insert_data['created_date'] = $_POST["created_date"];
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('tasks',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('tasks',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/task');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('tasks', $whr);
+	    
+		}
+	  
+    		$this->load->view('createtask',$data);
+	}
+
+		public function potentialclient($id="")
+	{
+		  $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+         //   $insert_data['user_id'] = $subscriber_id;
+                    	$insert_data['client_tag'] = $_POST["client_tag"];
+                       $insert_data['firstname'] = $_POST["firstname"];
+					   $insert_data['lastname'] = $_POST["lastname"];
+					   $insert_data['email'] = $_POST["email"];
+$insert_data['dob'] = $_POST["dob"];
+                      $insert_data['address'] = $_POST["address"];
+                       $insert_data['mobile_no'] = $_POST["mobile_no"];
+					   $insert_data['land_line'] = $_POST["land_line"];
+					   $insert_data['current_visa'] = $_POST["current_visa"];
+
+					    $insert_data['interested_visa'] = $_POST["interested_visa"];
+                       $insert_data['contact_date'] = $_POST["contact_date"];
+					   $insert_data['deal_worth'] = $_POST["deal_worth"];
+					   $insert_data['sales_person'] = $_POST["sales_person"];
+
+					    $insert_data['client_source'] = $_POST["client_source"];
+                       $insert_data['source_description'] = $_POST["source_description"];
+					   $insert_data['occupation'] = $_POST["occupation"];
+					   $insert_data['note'] = $_POST["note"];
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('potential_client',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('potential_client',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/potentiallist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('potential_client', $whr);
+	    
+		}
+	  
+    		$this->load->view('potentialclient',$data);
+	}
+	public function potentiallist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('potential_client', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('potentiallist',$data);
+	}
+		public function potentialemployee($id="")
+	{
+		  $data = array();
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+			// Handling file upload if a file is selected
+        if (isset($_FILES['agreement']) && $_FILES['agreement']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('agreement'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['agreement'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+                    	$insert_data['type'] = $_POST["type"];
+                       $insert_data['name'] = $_POST["name"];
+					   $insert_data['business'] = $_POST["business"];
+					   $insert_data['email'] = $_POST["email"];
+$insert_data['contact_no'] = $_POST["contact_no"];
+                      $insert_data['city'] = $_POST["city"];
+                       $insert_data['address'] = $_POST["address"];
+					   $insert_data['contact_person'] = $_POST["contact_person"];
+					   $insert_data['mobile_no'] = $_POST["mobile_no"];
+
+					    $insert_data['website'] = $_POST["website"];
+                       $insert_data['job_sector'] = $_POST["job_sector"];
+					   $insert_data['nzbn'] = $_POST["nzbn"];
+					   $insert_data['occupation'] = $_POST["occupation"];
+
+					    $insert_data['company_size'] = $_POST["company_size"];
+                       $insert_data['many_year'] = $_POST["many_year"];
+					   $insert_data['occupation'] = $_POST["occupation"];
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('potentialemployee',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('potentialemployee',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/potentialemployeelist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('potentialemployee', $whr);
+	    
+		}
+	  
+    		$this->load->view('potentialemployee',$data);
+	}
+
+    function generateEmployerId()
+{
+    $prefix = 'EMP-';
+    $random_part = strtoupper(substr(md5(uniqid(rand(), true)), 0, 4)); // generates a random part for the ID (e.g., EF75)
+    $timestamp_part = strtoupper(substr(md5(time()), 0, 4)); // generates another random part using current timestamp (e.g., 7USF)
+    return $prefix . $random_part . '-' . $timestamp_part;
+}
+
+
+public function createemployer($id = "")
+{
+    $data = array();
+    
+    if (isset($_POST) && !empty($_POST)) {
+        $insert_data = array();
+
+        // Handling file upload if a file is selected
+        if (isset($_FILES['agreement']) && $_FILES['agreement']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('agreement'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['agreement'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+
+        
+            $insert_data['ezm_id'] = rand(1000,9999);  
+                $insert_data['type'] = $_POST["type"];
+        $insert_data['name'] = $_POST["name"];
+        $insert_data['business'] = $_POST["business"];
+        $insert_data['email'] = $_POST["email"];
+        $insert_data['contact_no'] = $_POST["contact_no"];
+        $insert_data['city'] = $_POST["city"];
+        $insert_data['address'] = $_POST["address"];
+        $insert_data['contact_person'] = $_POST["contact_person"];
+        $insert_data['mobile_no'] = $_POST["mobile_no"];
+        $insert_data['website'] = $_POST["website"];
+        $insert_data['job_sector'] = $_POST["job_sector"];
+        $insert_data['nzbn'] = $_POST["nzbn"];
+        $insert_data['occupation'] = $_POST["occupation"];
+        $insert_data['company_size'] = $_POST["company_size"];
+        $insert_data['many_year'] = $_POST["many_year"];
+        $insert_data['occupation'] = $_POST["occupation"];
+
+        if (isset($_POST['id']) && !empty($_POST['id'])) {
+            $result_id = $this->Common_model->updateRecords('employers', $insert_data, array('id' => $_POST['id']));
+        } else {
+            $result_id = $this->Common_model->addRecords('employers', $insert_data);
+        }
+
+        if ($result_id) {
+            redirect('https://krystalfashionjewellery.in/visaproject1/employerslist');
+        }
+    }
+
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('employers', $whr);
+    }
+
+    $this->load->view('createemployer', $data);
+}
+
+
+	public function potentialemployeelist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('potentialemployee', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('potentialemployeelist',$data);
+	}
+    
+	public function addcase()
+	{
+		 $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('case_n', 'id', 'DESC',$whr1);
+	
+	
+        $whr2 = array('1'=>1);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('visa_status', 'id', 'DESC',$whr2);
+        
+		$this->load->view('addcase',$data);
+	}
+
+    public function employerslist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('employers', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('employerslist',$data);
+	}
+
+public function studentlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('studentlist', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('studentlist',$data);
+	}
+    public function userlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('createuser', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('userlist',$data);
+	}
+    public function agentlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('agent', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('agentlist',$data);
+	}
+	
+public function webassessment()
+	{
+     $whr1 = array('type'=>'inquiry');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('web_assessment', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('webassessment',$data);
+	}
+public function questionnaire()
+	{
+     $whr1 = array('1'=>'1');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('questionnairies', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('questionnaire',$data);
+	}
+	public function webinquiry()
+	{
+     $whr1 = array('type'=>'assessment');
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('web_assessment', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('webinquiry',$data);
+	}
+public function createuser($id = "")
+{
+    $data = array();
+
+    // If the form is submitted
+    if ($this->input->post()) {
+
+        $insert_data = array();
+
+        // Handling file upload if a file is selected
+        if (isset($_FILES['image']) && $_FILES['image']['size'] > 0) {
+            $upload_data = $this->uploadchannelfile('image'); // Ensure this function handles the file upload
+            if ($upload_data) {
+                $insert_data['image'] = $upload_data; // Store the image path
+            } else {
+                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+            }
+        }
+
+        // Handling form fields
+        $insert_data['full_name'] = $this->input->post("full_name");
+        $insert_data['middle_name'] = $this->input->post("middle_name");
+        $insert_data['last_name'] = $this->input->post("last_name");
+        $insert_data['othername'] = $this->input->post("othername");
+        $insert_data['email'] = $this->input->post("email");
+        $insert_data['oemail'] = $this->input->post("oemail");
+        $insert_data['semail'] = $this->input->post("semail");
+        $insert_data['dob'] = $this->input->post("dob");
+        $insert_data['gender'] = $this->input->post("gender");
+        $insert_data['address'] = $this->input->post("address");
+        $insert_data['deal_worth'] = $this->input->post("deal_worth");
+        $insert_data['smobile'] = $this->input->post("smobile");
+        $insert_data['omobile'] = $this->input->post("omobile");
+        $insert_data['landline'] = $this->input->post("landline");
+        $insert_data['ocontact'] = $this->input->post("ocontact");
+      //  $insert_data['marital_status'] = $this->input->post("marital_status");
+        $insert_data['dchidren'] = $this->input->post("dchidren");
+        $insert_data['nationalid'] = $this->input->post("nationalid");
+        $insert_data['sale_date'] = $this->input->post("sale_date");
+
+$insert_data['client_source'] = $this->input->post("client_source");
+        $insert_data['sdecription'] = $this->input->post("sdecription");
+        $insert_data['job_sector'] = $this->input->post("job_sector");
+ $insert_data['occupation'] = $this->input->post("occupation");
+        $insert_data['company'] = $this->input->post("company");
+		        $insert_data['note'] = $this->input->post("note");
+
+
+
+
+      
+        $insert_data['mobile_no'] = $this->input->post("mobile_no");
+
+          $insert_data['contact_person'] = $this->input->post("contact_person");
+      
+        $insert_data['house'] = $this->input->post("house");
+                  $insert_data['contact_person'] = $this->input->post("contact_person");
+      
+        $insert_data['street'] = $this->input->post("street");
+        $insert_data['Suburb'] = $this->input->post("Suburb");
+
+         $insert_data['city'] = $this->input->post("city");
+        $insert_data['country'] = $this->input->post("country");
+        $insert_data['postal_code'] = $this->input->post("postal_code");
+ $insert_data['passport_no'] = $this->input->post("passport_no");
+           $insert_data['country_of_issue'] = $this->input->post("country_of_issue");
+        $insert_data['password_issue_date'] = $this->input->post("password_issue_date");
+        $insert_data['password_expiry_date'] = $this->input->post("password_expiry_date");
+
+        $insert_data['s_password_no'] = $this->input->post("s_password_no");
+           $insert_data['scountry_of_issue'] = $this->input->post("scountry_of_issue");
+        $insert_data['spassword_issue_date'] = $this->input->post("spassword_issue_date");
+        $insert_data['spassword_expiry_date'] = $this->input->post("spassword_expiry_date");
+
+ $insert_data['visa_type'] = $this->input->post("visa_type");
+        $insert_data['vexp_date'] = $this->input->post("vexp_date");
+        $insert_data['condition_valid'] = $this->input->post("condition_valid");
+
+		$insert_data['nzer'] = $this->input->post("nzer");
+        $insert_data['mcid'] = $this->input->post("mcid");
+        $insert_data['mced'] = $this->input->post("mced");
+		$insert_data['medical_g'] = $this->input->post("medical_g");
+        $insert_data['xray_issue_date'] = $this->input->post("xray_issue_date");
+        $insert_data['xray_expiry_date'] = $this->input->post("xray_expiry_date");
+		 $insert_data['xray_grading'] = $this->input->post("xray_grading");
+        $insert_data['medical_note'] = $this->input->post("medical_note");
+
+		   $insert_data['client_number'] = $this->input->post("client_number");
+		 $insert_data['username'] = $this->input->post("username");
+        $insert_data['password'] = $this->input->post("password");
+
+		 $insert_data['osd'] = $this->input->post("osd");
+		 $insert_data['dsd'] = $this->input->post("dsd");
+        $insert_data['drd'] = $this->input->post("drd");
+               $insert_data['created_date'] = date('Y-m-d');
+
+        if (!empty($id)) {
+            // Update existing user
+            $result_id = $this->Common_model->updateRecords('createuser', $insert_data, array('id' => $id));
+        } else {
+            // Insert new user
+            $result_id = $this->Common_model->addRecords('createuser', $insert_data);
+        }
+
+        // Redirect after success
+        redirect('http://krystalfashionjewellery.in/visaproject1/userlist');
+        exit;
+    }
+
+    // If we are editing an existing user, load the current data
+    if (!empty($id)) {
+        $whr = array('id' => $id);
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('createuser', $whr);
+    }
+
+$whr2 = array('1'=>1);
+
+$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('visa_type', 'id', 'DESC',$whr2);
+    // Load the view
+    $this->load->view('adduser', $data);
+}
+public function createproduct($id="")
+	{
+          $data = array();
+
+          
+       
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+			if (isset($_FILES)) {
+			    //echo '<pre>';print_r($_FILES);die();
+			    foreach ($_FILES as $key => $value){
+			        //print_r($value['size']);
+			        if($value['size'] > 0) {
+						$filearraydata = $this->uploadchannelfile($key);
+			            $filearray[$key] = $filearraydata;
+			        }else{
+			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+			        }
+			    }
+			}   
+			
+            
+             	
+				if(isset($filearray['image'])) {
+				$insert_data['image'] = $filearray['image'];
+			}
+                    	$insert_data['title'] = $_POST["title"];
+                        $insert_data['category'] = $_POST["category"];
+                        $insert_data['subcategory'] = $_POST["subcategory"];
+
+                        $insert_data['unit'] = $_POST["unit"];
+                        $insert_data['subunit'] = $_POST["subunit"];
+                                                $insert_data['price'] = $_POST["price"];
+
+
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('createproduct',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('createproduct',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://localhost/demo1/demo/productlist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('createproduct', $whr);
+	    
+		}
+
+$whr2 = array('1'=>1);
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('unit', 'id', 'DESC',$whr2);
+
+$whr2 = array('1'=>1);
+
+	$data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subunit', 'id', 'DESC',$whr2);
+	  
+		$this->load->view('createproduct',$data);
+	}
+public function createunit($id="")
+	{
+          $data = array();
+
+          
+       
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+         //   $insert_data['user_id'] = $subscriber_id;
+                    	$insert_data['unit'] = $_POST["unit"];
+                       ;
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('unit',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('unit',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://localhost/demo1/demo/unitlist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('unit', $whr);
+	    
+		}
+	  
+		$this->load->view('createunit',$data);
+	}
+public function createsubunit($id="")
+	{
+          $data = array();
+
+          
+       
+		if(isset($_POST) && !empty($_POST)){
+			$insert_data = array();
+         //   $insert_data['user_id'] = $subscriber_id;
+                    	$insert_data['unit_id'] = $_POST["unit_id"];
+                    	$insert_data['subunit'] = $_POST["subunit"];
+                       ;
+			if (isset($_POST['id']) &&  !empty($_POST['id'])){
+				$result_id = $this->Common_model->updateRecords('subunit',$insert_data,array('id'=>$_POST['id']));
+			}else{
+				$result_id = $this->Common_model->addRecords('subunit',$insert_data);
+				//redirect('https://ezheal.ai/admin/appointlist')
+			}
+			        if ($result_id) {
+            redirect('https://localhost/demo1/demo/subunitlist');
+        } 
+
+		}
+		if(!empty($id))
+		{
+			$whr = array('id'=>$id);
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('subunit', $whr);
+	    
+		}
+
+
+$whr2 = array('1'=>1);
+
+	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('unit', 'id', 'DESC',$whr2);
+	  
+		$this->load->view('createsubunit',$data);
+	}
+
+public function productlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('createproduct', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('productlist',$data);
+	}
+
+
+public function unitlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('unit', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('unitlist',$data);
+	}
+
+public function subunitlist()
+	{
+     $whr1 = array('1'=>1);
+
+	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subunit', 'id', 'DESC',$whr1);
+	
+	    
+		$this->load->view('subunitlist',$data);
+	}
+
+function uploadchannelfile($key)
+{
+    if (!isset($_FILES[$key]) || $_FILES[$key]['size'] <= 0) {
+        return false;
+    }
+
+    $config = array(
+        'upload_path'   => "./upload/channels/",
+        'allowed_types' => "gif|jpg|png|jpeg|pdf|PDF|mp4",
+        'max_size'      => 204800, // in KB = 100 MB
+        'remove_spaces' => true
+    );
+
+    $this->load->library('upload', $config);
+    $this->upload->initialize($config);
+
+    if ($this->upload->do_upload($key)) {
+        $uploadData = $this->upload->data();
+        return $uploadData['file_name'];
+    } else {
+        // Return error instead of false
+        return ['error' => strip_tags($this->upload->display_errors())];
+    }
+}
+
+
+	
+	public function change_status(){
+
+        $tablename = $_POST['tablename'];
+
+        $status = $_POST['status'];
+
+        $id = $_POST['id'];
+
+        $action = $_POST['action'];
+
+        $whrcol = $_POST['whrcol'];
+
+        $whrstatuscol = $_POST['whrstatuscol'];
+
+        $res = $this->Common_model->updateRecords($tablename, array($whrstatuscol=>$status), array($whrcol => $id));
+
+        // $resp = array('code'=>SUCCESS,'message'=>'Record has been '.$action.'successfully');
+
+        // echo json_encode($resp);
+
+        $msg = array('status'=>1, 'msg'=>'Record has been '.$action.' successfully');
+
+		echo json_encode($msg);
+
+		exit();
+
+    }
+
+
+
+
+ public function deleteRecord12($table, $where) {
+    return $this->db->delete($table, $where);
+}
+
+
+  public function deleteRecord()   
+    {
+    
+        $id = $_POST['id'];
+
+        $table = $_POST['table'];
+
+        $colwhr = $_POST['colwhr'];
+
+      	$this->Common_model->deleteRecords($table,array($colwhr=>$id));
+      	
+      	$msg = array('status'=>1, 'msg'=>'Deleted successfully!');
+
+		echo json_encode($msg);
+
+		exit();
+
+     	// redirect(base_url().'adminnew/Service_list', 'refresh');
+
+    }
+
+    public function logout()
+
+	{
+		$this->session->unset_userdata(USER_SESSION);
+
+		redirect("https://acquimer.com/",'refresh');
+
+	}
+  public function create_password()
+{
+    $this->load->view('create_password');
+}
+
+public function save_password()
+{
+    $email = $this->input->post('email');
+    $password = $this->input->post('password');
+    $confirm_password = $this->input->post('confirm_password');
+
+    if ($password !== $confirm_password) {
+        $this->session->set_flashdata('error', 'Passwords do not match!');
+        redirect('apply_broker/create_password');
+        return;
+    }
+
+    // Check if email exists
+    $this->db->where('email', $email);
+    $query = $this->db->get('apply_broker');
+
+    if ($query->num_rows() == 1) {
+        // Use MD5 instead of password_hash (Note: Not recommended for production)
+        $md5_password = md5($password);
+
+        $this->db->where('email', $email);
+        $this->db->update('apply_broker', ['password' => $md5_password]);
+
+        $this->session->set_flashdata('success', 'Password updated successfully.');
+        redirect('https://acquimer.com/brokerpannel/');
+    } else {
+        $this->session->set_flashdata('error', 'Email not found.');
+        redirect('https://acquimer.com/brokerpannel/');
+    }
+}
+
+
+ public function employee_password()
+{
+    $this->load->view('employee_password');
+}
+
+
+public function save_employee_password()
+{
+    $email = $this->input->post('email');
+    $password = $this->input->post('password');
+    $confirm_password = $this->input->post('confirm_password');
+
+    if ($password !== $confirm_password) {
+        $this->session->set_flashdata('error', 'Passwords do not match!');
+        redirect('https://acquimer.com/employeepannel/create_password');
+        return;
+    }
+
+    // Check if email exists
+    $this->db->where('email', $email);
+    $query = $this->db->get('employee');
+
+    if ($query->num_rows() == 1) {
+        // Use MD5 instead of password_hash (Note: Not recommended for production)
+        $md5_password = md5($password);
+
+        $this->db->where('email', $email);
+        $this->db->update('employee', ['password' => $md5_password]);
+
+        $this->session->set_flashdata('success', 'Password updated successfully.');
+        redirect('https://acquimer.com/employeepannel/');
+    } else {
+        $this->session->set_flashdata('error', 'Email not found.');
+        redirect('https://acquimer.com/employeepannel/');
+    }
+}
+    
+}
+ 
+//  create password
+
+
+
+
+
+    
+

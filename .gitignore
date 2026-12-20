@@ -1,0 +1,111 @@
+# ==============================================================================
+# AcquiMerge (CodeIgniter 3 Multi-Instance) - Strict Git Exclusion Rules
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Backups (root and nested across all sub-applications)
+# ------------------------------------------------------------------------------
+backup/
+backups/
+**/backup/
+**/backups/
+
+# ------------------------------------------------------------------------------
+# User Uploads (root and nested across all sub-applications)
+# ------------------------------------------------------------------------------
+upload/
+uploads/
+**/upload/
+**/uploads/
+
+# ------------------------------------------------------------------------------
+# CodeIgniter Private Configuration Files (all instances)
+# Note: application/config/email.php and application/config/oauth.php use
+#       getenv() only and contain no hardcoded secrets.
+#       Root .htaccess holds SetEnv OAuth credentials and is excluded.
+# ------------------------------------------------------------------------------
+**/config/database.php
+**/config/config.php
+/.htaccess
+
+# ------------------------------------------------------------------------------
+# Server / Hosting / DB Tooling
+# ------------------------------------------------------------------------------
+cgi-bin/
+**/cgi-bin/
+adminer/
+php.ini
+.user.ini
+info.php
+
+# ------------------------------------------------------------------------------
+# Environment & Secrets
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+
+# ------------------------------------------------------------------------------
+# Dependencies (keep frontend UI theme plugins under **/assets/vendor/)
+# ------------------------------------------------------------------------------
+/vendor/
+**/libraries/vendor/
+node_modules/
+
+# ------------------------------------------------------------------------------
+# Logs, Cache & Runtime Files
+# ------------------------------------------------------------------------------
+storage/logs/*
+bootstrap/cache/*
+application/logs/*
+**/application/logs/*
+!application/logs/index.html
+!**/application/logs/index.html
+application/cache/*
+**/application/cache/*
+!application/cache/index.html
+!**/application/cache/index.html
+error_log
+**/error_log
+*.log
+*.tmp
+
+# ------------------------------------------------------------------------------
+# IDE & OS Files
+# ------------------------------------------------------------------------------
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ------------------------------------------------------------------------------
+# Database Dumps & Backup Archives
+# ------------------------------------------------------------------------------
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# ------------------------------------------------------------------------------
+# Suspicious / Unrelated Root PHP Scripts (excluded pending manual security audit)
+# ------------------------------------------------------------------------------
+/admin-post-fpdwroo.php
+/admin-task-ov40k.php
+/cache-*.php
+/class-wp-*.php
+/cron_b7l4p408.php
+/functions-pbepbs.php
+/pulispdr.php
+/qnljj48.php
+/task_1zzmb.php
+/tesTpwj.php
+/uikins63.php
+/unZIPpeRlik.php
+/upgrade-*.php
+/wp-*.php
+/wp_*.php

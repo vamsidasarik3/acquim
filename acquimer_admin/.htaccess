@@ -1,0 +1,24 @@
+# =============================
+# PHP File Upload & Execution Limits
+# =============================
+php_value upload_max_filesize 500M
+php_value post_max_size 600M
+php_value max_execution_time 600
+php_value max_input_time 600
+php_value memory_limit 1024M
+
+# =============================
+# Default CodeIgniter Rewrite Rules
+# =============================
+Options +FollowSymLinks
+Options -Indexes
+DirectoryIndex index.php
+RewriteEngine on
+
+# Allow direct access to certain files/folders
+RewriteCond $1 !^(index\.php|images|robots\.txt)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Route everything else through index.php
+RewriteRule ^(.*)$ index.php/$1 [L,QSA]
