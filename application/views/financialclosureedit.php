@@ -1,56 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>acquimerger</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css">
-
-</head>
-<body>
-   <!-- nav start -->
 <?php
-include('navbar.php');
+$sp_doc_title = 'Edit Financial Closure — Seller Portal';
+$sp_page_title = 'Edit Financial Closure';
+$sp_page_subtitle = 'Update transaction value, agreement status, closure file, and notes.';
+$sp_active_nav = 'financialclosure';
+$sp_breadcrumbs = array(
+  array('label' => 'Seller Portal', 'url' => base_url('sellerpanel')),
+  array('label' => 'Deal Completion', 'url' => base_url('sellerpanel?tab=financialclosure')),
+  array('label' => 'Financial Closure', 'url' => base_url('sellerpanel?tab=financialclosure')),
+  array('label' => 'Edit', 'url' => null),
+);
+$sp_header_actions = '<a href="' . base_url('sellerpanel?tab=financialclosure') . '" class="btn-sp-outline"><i class="fa-solid fa-arrow-left"></i> Back to Financial Closure</a>';
+include(APPPATH . 'views/layouts/seller_head.php');
 ?>
-<!-- nav end -->
-    <!-- Breadcrumb -->
-    <div class="breadcrumb-container-785">
-        <div class="section-box" >
-        <div class="container">
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-0">
-                    
-                    <?php
-                $count = 1; 
-                if (!empty($taxlist1)) {
-                    foreach ($taxlist1 as $getdata) { 
-                                    
-            $category3 = $this->Common_model->getSingleRecordById('category',array('id'=> $getdata['category']));
-                    ?>
-                    <li class="breadcrumb-item"><a href="listingpage" class="text-decoration-none"><?php echo (!empty($category3['category_name']) ? $category3['category_name'] : 'none'); ?></a></li>
-                    <?php
-        $count++;
-    }
-}
-?>
-                </ol>
-            </nav>
-        </div>
+
+<div class="amf-sp-panel mb-0">
+  <div class="amf-sp-panel-header">
+    <div>
+      <h2 class="amf-sp-panel-title">Financial Closure Details</h2>
+      <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Update transaction value, agreement status, closure file, and notes.</p>
     </div>
-
-    <!-- Main Content -->
-    <div class="container" style="margin-bottom:20px;">
-     
-
-    <div class="modal-content" style="margin-top:70px;">
-
-        <h5 style="text-align:center;">Edit Financial Closure</h5>
-        
-     
-      <div class="modal-body">
+  </div>
  <form method="post" enctype="multipart/form-data">
   <div class="row mb-3">
     <!-- Deal ID -->
@@ -115,27 +84,11 @@ include('navbar.php');
   <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
 
   <!-- Submit -->
-  <div class="text-center mt-3">
-    <button type="submit" class="buyer-submite-btn">Save Changes</button>
+  <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top flex-wrap">
+    <a href="<?php echo base_url('sellerpanel?tab=financialclosure'); ?>" class="btn-sp-outline"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Cancel</a>
+    <button type="submit" class="btn-sp-primary"><i class="fa-solid fa-check" aria-hidden="true"></i> Save Changes</button>
   </div>
 </form>
-
-      </div>
-    </div>
-  </div>
 </div>
 
-</div>
-    </div>
-<?php include('footer.php'); ?>
-
-
-     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-     <script>
-  function toggleFilter() {
-    const sidebar = document.getElementById("filterSidebar");
-    sidebar.classList.toggle("active");
-  }
-</script>
-</body>
-</html>
+<?php include(APPPATH . 'views/layouts/seller_footer.php'); ?>

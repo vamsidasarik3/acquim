@@ -1,34 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet"/>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css"/>
+<?php
+$sp_doc_title = 'Edit Business — Seller Portal';
+$sp_page_title = 'Edit Business Profile';
+$sp_page_subtitle = 'Update your company details, registration information, and category.';
+$sp_active_nav = 'postdeal';
+$sp_breadcrumbs = array(
+  array('label' => 'Seller Portal', 'url' => base_url('sellerpanel')),
+  array('label' => 'Business Management', 'url' => base_url('sellerpanel?tab=postdeal')),
+  array('label' => 'My Businesses', 'url' => base_url('sellerpanel?tab=postdeal')),
+  array('label' => 'Edit Business', 'url' => null),
+);
+$sp_header_actions = '<a href="' . base_url('sellerpanel?tab=postdeal') . '" class="btn-sp-outline"><i class="fa-solid fa-arrow-left"></i> Back to Businesses</a>';
+include(APPPATH . 'views/layouts/seller_head.php');
+?>
 
-       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<style>/* Add spacing after navbar */
-body {
-  padding-top: 80px; /* adjust if navbar height is different */
-}
-
-/* Or apply directly to form */
-#proposalForm {
-  margin-top: 40px; /* adds gap from top */
-}
-</style>
-
-</head>
-<body>
-     <div class="section-box" style="margin-top:20px;">
-         <h5 class="text-center mb-4">Edit Business</h5>
+<div class="amf-sp-panel mb-0">
+  <div class="amf-sp-panel-header">
+    <div>
+      <h2 class="amf-sp-panel-title">Business Information</h2>
+      <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Update registration, location, and classification details for this business.</p>
+    </div>
+  </div>
 <form id="proposalForm" 
       action="<?= base_url('Welcome/editbusiness/' . (!empty($tax_data['id']) ? $tax_data['id'] : '')) ?>" 
       method="POST" 
@@ -117,19 +108,13 @@ body {
    
   </div>
 
-  <div class="text-center mt-4">
+  <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top flex-wrap">
     <input type="hidden" name="id" value="<?= !empty($tax_data['id']) ? $tax_data['id'] : '' ?>">
-    <button type="submit" class="btn step-btn-yellow">Submit</button>
+    <a href="<?php echo base_url('sellerpanel?tab=postdeal'); ?>" class="btn-sp-outline"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Cancel</a>
+    <button type="submit" class="btn-sp-primary"><i class="fa-solid fa-check" aria-hidden="true"></i> Save Business Changes</button>
   </div>
 </form>
 
 </div>
-    
-<?php
-include('navbar.php');
-?>
 
-<?php include('footer.php'); ?>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+<?php include(APPPATH . 'views/layouts/seller_footer.php'); ?>

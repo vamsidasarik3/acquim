@@ -1,0 +1,714 @@
+/* ==========================================================================
+   AcquiMerge Homepage V2 — Premium M&A Marketplace Design System
+   Accents: Gold (#D8AD63) | Teal (#188F89) | Emerald (#15966B) | Blue (#3978B9)
+   ========================================================================== */
+
+:root {
+  --am-navy: #071B30;
+  --am-navy-2: #102B47;
+  --am-gold: #D8AD63;
+  --am-gold-dark: #B68432;
+  --am-teal: #188F89;
+  --am-teal-soft: rgba(24, 143, 137, 0.11);
+  --am-emerald: #15966B;
+  --am-emerald-soft: rgba(21, 150, 107, 0.11);
+  --am-blue: #3978B9;
+  --am-blue-soft: rgba(57, 120, 185, 0.11);
+  --am-bg: #F5F7FA;
+  --am-white: #FFFFFF;
+  --am-text: #182438;
+  --am-muted: #667386;
+  --am-border: #E3E8EF;
+}
+
+/* Fix right-side white strip & bottom whitespace globally */
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  margin: 0 !important;
+  padding-bottom: 0 !important;
+}
+.amf-footer {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* Compact Navbar support for restored full menu (Home, Opps, Verticals, Deal, Regulatory, Services, About, Contact) */
+@media (min-width: 992px) and (max-width: 1279.98px) {
+  .amf-navbar .nav-link {
+    font-size: 12.5px !important;
+    padding: 20px 8px !important;
+  }
+  .amf-brand-name { font-size: 18px; }
+  .amf-nav-actions .amf-btn { padding: 7px 14px; font-size: 12.5px; }
+}
+@media (min-width: 1280px) {
+  .amf-navbar .nav-link {
+    font-size: 13px !important;
+    padding: 22px 10px !important;
+  }
+}
+
+/* Hero V2: subtle grid pattern + mesh + floating live deal card */
+.amf-hero-v2 {
+  position: relative;
+  min-height: 490px;
+  padding: 68px 0 124px;
+}
+.amf-hero-grid-overlay {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  z-index: 1;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.15) 75%);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.15) 75%);
+}
+.amf-hero-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.amf-hero-trust-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+  font-weight: 500;
+}
+.amf-hero-trust-item i {
+  color: var(--am-gold);
+  font-size: 14px;
+}
+
+/* Floating Live Opportunities Card on Hero Right */
+.amf-floating-deal {
+  background: rgba(7, 27, 48, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(216, 173, 99, 0.38);
+  border-radius: 14px;
+  padding: 20px 22px;
+  color: #FFFFFF;
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.36);
+  max-width: 310px;
+  margin-left: auto;
+  animation: amfFloatCard 6s ease-in-out infinite alternate;
+}
+@keyframes amfFloatCard {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-7px); }
+}
+.amf-floating-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #6EE7B7;
+  margin-bottom: 12px;
+}
+.amf-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34D399;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+}
+.amf-floating-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+}
+.amf-floating-row:last-child { border-bottom: none; padding-bottom: 0; }
+.amf-floating-row strong {
+  color: var(--am-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fix search strip transition (no awkward grey background strip behind search card) */
+.amf-search-wrap {
+  margin-top: -66px;
+  padding-bottom: 24px;
+  background: linear-gradient(180deg, transparent 0%, transparent 50%, var(--am-white) 50%, var(--am-white) 100%);
+}
+.amf-stats-section {
+  padding-top: 16px;
+  padding-bottom: 40px;
+}
+
+/* Browse Opportunities by Industry — Clean Professional Grid */
+.amf-vertical-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+@media (max-width: 991.98px) {
+  .amf-vertical-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 575.98px) {
+  .amf-vertical-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+}
+.amf-v2-vertical {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-radius: 10px;
+  padding: 18px 18px;
+  text-decoration: none !important;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 2px 8px rgba(7, 27, 48, 0.03);
+}
+.amf-v2-vertical:hover {
+  border-color: var(--am-gold);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 26px rgba(7, 27, 48, 0.08);
+}
+.amf-v2-vertical-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(216, 173, 99, 0.13);
+  color: var(--am-gold-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+  transition: all 0.25s ease;
+}
+.amf-v2-vertical:hover .amf-v2-vertical-icon {
+  background: var(--am-navy);
+  color: var(--am-gold);
+}
+.amf-v2-vertical-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--am-text);
+  line-height: 1.25;
+}
+.amf-v2-vertical-count {
+  font-size: 12px;
+  color: var(--am-muted);
+  margin-top: 2px;
+}
+
+/* Section Headers for the 3 Themed Opportunity Sections */
+.amf-cat-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--am-border);
+}
+.amf-cat-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.amf-cat-tag.is-gold { background: rgba(216, 173, 99, 0.18); color: #8A5E14; }
+.amf-cat-tag.is-teal { background: var(--am-teal-soft); color: var(--am-teal); }
+.amf-cat-tag.is-invest { background: var(--am-emerald-soft); color: var(--am-emerald); }
+
+/* V2 Themed Opportunity Cards (Gold / Teal / Blue-Emerald) */
+.amf-card-v2 {
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-top: 3px solid var(--am-gold);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-shadow: 0 3px 12px rgba(7, 27, 48, 0.05);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+.amf-card-v2.is-merger { border-top-color: var(--am-teal); }
+.amf-card-v2.is-investment { border-top-color: var(--am-blue); }
+.amf-card-v2:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 34px rgba(7, 27, 48, 0.11);
+}
+.amf-card-v2.is-merger:hover { border-color: var(--am-teal); }
+.amf-card-v2.is-investment:hover { border-color: var(--am-blue); }
+
+.amf-card-v2-media {
+  position: relative;
+  height: 186px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--am-navy) 0%, var(--am-navy-2) 100%);
+}
+.amf-card-v2-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.amf-card-v2:hover .amf-card-v2-media img { transform: scale(1.06); }
+
+.amf-card-v2-badges {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.amf-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.amf-chip-gold { background: #F5E5C0; color: var(--am-navy); }
+.amf-chip-teal { background: var(--am-teal); color: #FFFFFF; }
+.amf-chip-blue { background: var(--am-blue); color: #FFFFFF; }
+.amf-chip-verified { background: rgba(7, 27, 48, 0.88); color: #6EE7B7; }
+
+.amf-card-v2-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.amf-deal-id {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--am-muted);
+  letter-spacing: 0.05em;
+  margin-bottom: 5px;
+}
+.amf-card-v2-title {
+  font-family: var(--am-font-sans);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--am-text);
+  margin-bottom: 9px;
+  line-height: 1.35;
+}
+.amf-card-v2-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 12px;
+  background: #F8FAFC;
+  border: 1px solid var(--am-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+  font-size: 12px;
+}
+.amf-metric-label { color: var(--am-muted); font-size: 11px; display: block; }
+.amf-metric-val { color: var(--am-text); font-weight: 700; font-size: 12.8px; }
+.amf-card-v2-footer {
+  margin-top: auto;
+  padding-top: 13px;
+  border-top: 1px solid var(--am-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.amf-price-gold { color: #9A6B16; font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
+.amf-price-teal { color: var(--am-teal); font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
+.amf-price-blue { color: var(--am-blue); font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
+
+.amf-btn-teal-outline {
+  border: 1.5px solid var(--am-teal);
+  color: var(--am-teal) !important;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 12.8px;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: all 0.22s ease;
+}
+.amf-btn-teal-outline:hover { background: var(--am-teal); color: #FFFFFF !important; }
+
+.amf-btn-blue-outline {
+  border: 1.5px solid var(--am-blue);
+  color: var(--am-blue) !important;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 7px;
+  font-size: 12.8px;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: all 0.22s ease;
+}
+.amf-btn-blue-outline:hover { background: var(--am-blue); color: #FFFFFF !important; }
+
+/* Investment Empty-Slot CTA Card */
+.amf-cta-slot {
+  background: linear-gradient(145deg, #071B30 0%, #102B47 65%, #164461 100%);
+  border: 1px solid rgba(57, 120, 185, 0.35);
+  border-radius: 12px;
+  padding: 36px 32px;
+  color: #FFFFFF;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 12px 28px rgba(7, 27, 48, 0.14);
+}
+.amf-cta-slot h3 {
+  color: #FFFFFF !important;
+  font-family: var(--am-font-serif);
+  font-size: 26px;
+  margin-bottom: 12px;
+}
+.amf-cta-slot p {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14.5px;
+  max-width: 460px;
+  margin-bottom: 22px;
+}
+
+/* How It Works — Horizontal Timeline */
+.amf-timeline {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  position: relative;
+}
+.amf-timeline::before {
+  content: '';
+  position: absolute;
+  top: 28px;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(216,173,99,0.25), var(--am-gold), rgba(216,173,99,0.25));
+  z-index: 0;
+}
+.amf-step {
+  position: relative;
+  z-index: 1;
+  text-align: center;
+  padding: 0 10px;
+}
+.amf-step-num {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: var(--am-navy);
+  color: var(--am-gold);
+  border: 3px solid var(--am-white);
+  box-shadow: 0 0 0 2px var(--am-gold), 0 8px 18px rgba(7, 27, 48, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--am-font-serif);
+  font-size: 20px;
+  font-weight: 700;
+}
+.amf-step h5 { font-size: 16px; font-weight: 700; color: var(--am-navy); margin-bottom: 8px; }
+.amf-step p { font-size: 13.5px; color: var(--am-muted); margin: 0; }
+@media (max-width: 991.98px) {
+  .amf-timeline { grid-template-columns: 1fr 1fr; }
+  .amf-timeline::before { display: none; }
+}
+@media (max-width: 575.98px) {
+  .amf-timeline { grid-template-columns: 1fr; text-align: left; }
+  .amf-step { display: flex; align-items: flex-start; gap: 16px; padding: 0; }
+  .amf-step-num { margin: 0; flex-shrink: 0; width: 46px; height: 46px; font-size: 17px; }
+}
+
+/* Trust / Verification Band */
+.amf-trust-band {
+  background: var(--am-navy);
+  color: #FFFFFF;
+  padding: 64px 0;
+  border-top: 1px solid rgba(216, 173, 99, 0.25);
+  border-bottom: 1px solid rgba(216, 173, 99, 0.25);
+}
+.amf-trust-band h2 { color: #FFFFFF !important; }
+.amf-trust-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 24px 20px;
+  height: 100%;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+.amf-trust-item:hover { border-color: rgba(216, 173, 99, 0.55); transform: translateY(-3px); }
+.amf-trust-item i { color: var(--am-gold); font-size: 24px; margin-bottom: 14px; }
+.amf-trust-item h6 { color: #FFFFFF; font-size: 15.5px; margin-bottom: 6px; }
+.amf-trust-item p { color: rgba(255, 255, 255, 0.72); font-size: 13px; margin: 0; }
+
+/* FAQ Accordion */
+.amf-faq .accordion-item {
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-radius: 10px !important;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+.amf-faq .accordion-button {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--am-navy);
+  padding: 18px 22px;
+  background: var(--am-white);
+  box-shadow: none !important;
+}
+.amf-faq .accordion-button:not(.collapsed) {
+  background: #F8FAFC;
+  color: var(--am-navy);
+  border-bottom: 1px solid var(--am-border);
+}
+.amf-faq .accordion-body {
+  font-size: 14px;
+  color: var(--am-muted);
+  line-height: 1.65;
+  padding: 18px 22px;
+}
+
+/* Social icons in footer */
+.amf-social-links { display: flex; gap: 10px; margin-top: 16px; }
+.amf-social-links a {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.8) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.2s ease;
+}
+.amf-social-links a:hover {
+  background: var(--am-gold);
+  border-color: var(--am-gold);
+  color: var(--am-navy) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amf-floating-deal { animation: none !important; }
+}
+
+/* ==========================================================================
+   Opportunities Listing Pages V2 (Acquisition / Merger / Investment)
+   ========================================================================== */
+.amf-list-hero {
+  background: linear-gradient(120deg, var(--am-navy) 0%, var(--am-navy-2) 100%);
+  color: #FFFFFF;
+  padding: 36px 0 32px;
+  border-bottom: 3px solid var(--am-gold);
+}
+.amf-list-hero.is-merger { border-bottom-color: var(--am-teal); }
+.amf-list-hero.is-investment { border-bottom-color: var(--am-blue); }
+.amf-list-hero h1 {
+  color: #FFFFFF !important;
+  font-family: var(--am-font-serif);
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  margin: 0 0 6px;
+}
+.amf-list-hero p {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14.5px;
+  margin: 0;
+  max-width: 640px;
+}
+.amf-list-hero .breadcrumb {
+  background: transparent;
+  padding: 0;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+}
+.amf-list-hero .breadcrumb-item a { color: var(--am-gold); text-decoration: none; }
+.amf-list-hero .breadcrumb-item.active,
+.amf-list-hero .breadcrumb-item + .breadcrumb-item::before { color: rgba(255,255,255,0.62); }
+
+/* Opportunity Type Tab Strip */
+.amf-type-tabs-wrap {
+  background: var(--am-white);
+  border-bottom: 1px solid var(--am-border);
+  margin-bottom: 28px;
+}
+.amf-type-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 10px 0;
+  scrollbar-width: thin;
+}
+.amf-type-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--am-muted) !important;
+  text-decoration: none !important;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: all 0.22s ease;
+}
+.amf-type-tab:hover { background: var(--am-bg); color: var(--am-navy) !important; }
+.amf-type-tab.is-active {
+  background: var(--am-navy);
+  color: #FFFFFF !important;
+}
+.amf-type-tab.is-active.is-merger { background: var(--am-teal); }
+.amf-type-tab.is-active.is-investment { background: var(--am-blue); }
+.amf-tab-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(101, 113, 132, 0.14);
+  color: var(--am-text);
+}
+.amf-type-tab.is-active .amf-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+/* Compact Summary Strip */
+.amf-list-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.amf-sum-tile {
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.amf-sum-tile i { color: var(--am-gold-dark); font-size: 18px; }
+.amf-sum-val { font-size: 18px; font-weight: 700; color: var(--am-navy); line-height: 1.1; }
+.amf-sum-lbl { font-size: 11.5px; color: var(--am-muted); }
+@media (max-width: 767.98px) {
+  .amf-list-summary { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* Sticky Filter Sidebar */
+.amf-filter-card {
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: 0 3px 12px rgba(7, 27, 48, 0.04);
+}
+@media (min-width: 992px) {
+  .amf-filter-sticky { position: sticky; top: 84px; }
+}
+.amf-filter-card h5 {
+  font-family: var(--am-font-serif);
+  font-size: 17px;
+  color: var(--am-navy);
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--am-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.amf-filter-sec { margin-bottom: 18px; }
+.amf-filter-sec-lbl {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--am-muted);
+  margin-bottom: 8px;
+}
+.amf-cat-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  font-size: 13px;
+  color: var(--am-text);
+  cursor: pointer;
+}
+.amf-cat-check input { accent-color: var(--am-navy); margin-right: 8px; }
+.amf-cat-check .badge { font-size: 10.5px; background: #EDF1F6; color: var(--am-muted); }
+
+/* Results Toolbar */
+.amf-toolbar {
+  background: var(--am-white);
+  border: 1px solid var(--am-border);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.amf-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--am-border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.amf-view-btn {
+  border: none;
+  background: var(--am-white);
+  color: var(--am-muted);
+  padding: 6px 11px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.amf-view-btn.is-active { background: var(--am-navy); color: var(--am-gold); }
+
+/* List view mode */
+#amfResultsGrid.is-list-view > .amf-list-col {
+  width: 100% !important;
+  flex: 0 0 100%;
+  max-width: 100%;
+}
+#amfResultsGrid.is-list-view .amf-card-v2 {
+  flex-direction: row;
+}
+#amfResultsGrid.is-list-view .amf-card-v2-media {
+  width: 280px;
+  min-width: 280px;
+  height: auto;
+  min-height: 200px;
+}
+@media (max-width: 767.98px) {
+  #amfResultsGrid.is-list-view .amf-card-v2 { flex-direction: column; }
+  #amfResultsGrid.is-list-view .amf-card-v2-media { width: 100%; min-width: 0; height: 186px; }
+}

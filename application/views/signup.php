@@ -1,218 +1,155 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Signup</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<?php $this->load->view('layouts/auth_head', array('auth_title' => 'Register')); ?>
 
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css">
-
-
-
-  <style>
-.social-login {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 15px;
-}
-
-.social-button {
-  flex: 1;
-  width: 100%;
-  padding: 10px 15px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-weight: bold;
-  background-color: #f1f1f1;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-/* Hover effects */
-.social-button:hover {
-  background-color: #e0e0e0;
-  border-color: #999;
-  transform: scale(1.02);
-}
-
-.google-btn:hover {
-  background-color: #fff3f2;
-  border-color: #db4437;
-}
-
-.linkedin-btn:hover {
-  background-color: #eef6fa;
-  border-color: #0077b5;
-}
-
-  </style>
-
-</head>
-<body>
-<div class="center-wrapper">
-      <button class="close-btn" onclick="goHome()" aria-label="Close">
-      <a href="<?php echo base_url();?>index"><i class="fa-solid fa-xmark" ></i></a>
-</button>
-      <div class="login-container" style="height: 750px;">
-   <h2 style="text-align:center; ; margin-bottom: 20px;">Sign Up</h2>
-
-   <div class="social-login">
-  <a href="<?php echo base_url('Welcome/google_login?intent=signup'); ?>" style="flex:1;text-decoration:none;" aria-label="Sign up with Google">
-    <button type="button" class="social-button google-btn">
-      <img src="https://img.icons8.com/color/16/google-logo.png" alt="Google logo" />
-      Sign up with Google
-    </button>
-  </a>
-
-  <a href="<?php echo base_url('Welcome/linkedin_login?intent=signup'); ?>" style="flex:1;text-decoration:none;" aria-label="Sign up with LinkedIn">
-    <button type="button" class="social-button linkedin-btn">
-      <img src="https://img.icons8.com/color/16/linkedin.png" alt="LinkedIn logo" />
-      Sign up with LinkedIn
-    </button>
-  </a>
-</div>
-
-<?php if (!empty($oauth_profile)): ?>
-  <div class="alert alert-info" style="font-size:13px;">
-    Name and email were prefilled from <strong><?php echo htmlspecialchars(ucfirst($oauth_profile['provider']), ENT_QUOTES, 'UTF-8'); ?></strong>. Please complete your mobile number, User ID, role, and password to finish signing up.
+<div class="amf-auth-shell" style="max-width:1040px;">
+  <div class="amf-auth-side">
+    <div>
+      <a class="amf-brand mb-4" href="<?php echo base_url('index'); ?>">
+        <img src="<?php echo base_url('home/assets/img/acnewicon.png'); ?>" alt="AcquiMerge" class="amf-brand-img">
+        <div class="amf-brand-text-wrap">
+          <span class="amf-brand-name">AcquiMerge<sup>&reg;</sup></span>
+          <span class="amf-brand-tag">Deals &middot; Mergers &middot; Wealth</span>
+        </div>
+      </a>
+      <h2>Join India&rsquo;s Trusted Deal Marketplace</h2>
+      <p>Register as a Buyer to explore curated acquisition and investment opportunities, or as a Seller to list your business confidentially.</p>
+      <div class="amf-auth-perk"><i class="fa-solid fa-building"></i><span>List businesses and receive qualified inquiries</span></div>
+      <div class="amf-auth-perk"><i class="fa-solid fa-chart-line"></i><span>Access financials after NDA &amp; admin approval</span></div>
+      <div class="amf-auth-perk"><i class="fa-solid fa-user-check"></i><span>Manual verification protects every member</span></div>
+    </div>
+    <div style="font-size:12px; color:rgba(255,255,255,0.55); margin-top:28px;">
+      &copy; <?php echo date('Y'); ?> AcquiMerge&reg;. All rights reserved.
+    </div>
   </div>
-<?php endif; ?>
 
-<?php if (!empty($error)): ?>
-  <div class="alert alert-danger"><?php echo $error; ?></div>
-<?php endif; ?>
+  <div class="amf-auth-main" style="padding:32px 38px;">
+    <a href="<?php echo base_url('index'); ?>" class="amf-auth-close" aria-label="Back to Home" title="Back to Home">
+      <i class="fa-solid fa-xmark"></i>
+    </a>
 
- <form role="form" enctype="multipart/form-data" method="post" action="">
-    <p style="text-align:center; color:gray;">Or</p>
-     <div class="input-group">
-        <span class="toggler-icon"><i class="fa-solid fa-user"></i></span>
-      <input type="text" 
-       placeholder="Full Name"  
-       value="<?php echo htmlspecialchars(!empty($oauth_profile['full_name']) ? $oauth_profile['full_name'] : (!empty($tax_data['full_name']) ? $tax_data['full_name'] : ''), ENT_QUOTES, 'UTF-8'); ?>" 
-       name="full_name" 
-       style="border-radius: 8px;" 
-       pattern="[A-Za-z\s]+" 
-       title="Only letters and spaces are allowed"
-       oninput="this.value = this.value.replace(/[^A-Za-z\s]/g, '')" required>
+    <h1 class="amf-auth-title">Create Account</h1>
+    <p class="amf-auth-sub mb-3">Start buying, selling, or investing in businesses.</p>
 
-    </div>
-    <div class="input-group" >
-        <span class="toggler-icon"><i class="fa-solid fa-envelope"></i></span>
-    <input type="email" value="<?php echo htmlspecialchars(!empty($oauth_profile['email']) ? $oauth_profile['email'] : (!empty($tax_data['email']) ? $tax_data['email'] : ''), ENT_QUOTES, 'UTF-8'); ?>" name="email" placeholder="Email" style="border-radius: 8px;" <?php echo !empty($oauth_profile['email']) ? 'readonly' : ''; ?> required>
-    </div>
-    <div class="input-group">
-  <span class="toggler-icon">
-    <i class="fa-solid fa-phone"></i>
-  </span>
-  <input 
-    type="number" 
-    name="mobile_no" 
-    placeholder="Mobile Number" 
-    value="<?php echo !empty($tax_data['mobile_no']) ? $tax_data['mobile_no'] : ''; ?>" 
-    style="border-radius: 8px;" 
-    required 
-    id="mobile_no" 
-    oninput="limitDigits(this)">
-</div>
-    <div class="input-group" >
-        <span class="toggler-icon"><i class="fa-solid fa-id-card"></i></span>
-    <input type="text" value="<?php echo !empty($tax_data['user_id']) ? $tax_data['user_id'] : ''; ?>" name="user_id" placeholder="User Id" style="border-radius: 8px;" required>
+    <div class="amf-social-row">
+      <a href="<?php echo base_url('Welcome/google_login?intent=signup'); ?>" class="amf-social-btn" aria-label="Sign up with Google">
+        <img src="https://img.icons8.com/color/18/google-logo.png" alt="Google">
+        Sign up with Google
+      </a>
+      <a href="<?php echo base_url('Welcome/linkedin_login?intent=signup'); ?>" class="amf-social-btn" aria-label="Sign up with LinkedIn">
+        <img src="https://img.icons8.com/color/18/linkedin.png" alt="LinkedIn">
+        Sign up with LinkedIn
+      </a>
     </div>
 
-   <div class="input-group" style="margin-bottom: 10px;">
-  <span class="toggler-icon"><i class="fa-solid fa-lock"></i></span>
-  <input type="password" 
-         value="<?php echo !empty($tax_data['password']) ? $tax_data['password'] : ''; ?>" 
-         name="password" 
-         pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}" 
-         placeholder="Password" 
-         style="border-radius: 8px;">
-  <span class="toggler-eye"><i class="fa-solid fa-eye-slash"></i></span>
-</div>
-<small style="color: #888; font-size: 12px;">
-  Password must contain at least <b>one uppercase letter</b>, <b>one lowercase letter</b>, <b>one number</b>, and be at least <b>8 characters long</b>.
-</small>
-
-<div class="input-group" style="margin-top: 15px; margin-bottom: 10px;">
-  <span class="toggler-icon"><i class="fa-solid fa-lock"></i></span>
-  <input type="password" 
-         value="<?php echo !empty($tax_data['c_password']) ? $tax_data['c_password'] : ''; ?>" 
-         name="c_password" 
-         pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}" 
-         placeholder="Confirm Password" 
-         style="border-radius: 8px;">
-  <span class="toggler-eye"><i class="fa-solid fa-eye-slash"></i></span>
-</div>
-<small style="color: #888; font-size: 12px;">
-  Please re-enter the same password to confirm.
-</small>
-
-<script>
-document.querySelector('form').addEventListener('submit', function(e) {
-  const pass = document.querySelector('input[name="password"]').value;
-  const cpass = document.querySelector('input[name="c_password"]').value;
-  if (pass !== cpass) {
-    e.preventDefault();
-    alert('Password and Confirm Password must match!');
-  }
-});
-</script>
-
-     <div class="input-group" >
-      <select class="user-role-select" value="<?php echo !empty($tax_data['type']) ? $tax_data['type'] : ''; ?>" name="type" required>
-       <option value="" disabled selected>Select Role</option>
-        <option value="buyer">Sign Up as Buyer</option>
-       <option value="seller">Sign Up as Seller</option>
-      </select>
-    </div>
-
-
-    <div class="bottom-text">
-     By registering, you agree to the <a href="#">Terms & Conditions</a> and <a href="#">Privacy policy</a>.
-    </div>
-<input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
-    <button class="login-btn" type="submit" name="submit">Sign Up</button>
-</form>
-   
-      <div class="bottom-text">
-        Already have an account? <a href="<?php echo base_url();?>login">Login</a>
+    <?php if (!empty($oauth_profile)): ?>
+      <div class="alert alert-info py-2" style="font-size:13px;">
+        Name and email were prefilled from <strong><?php echo htmlspecialchars(ucfirst($oauth_profile['provider']), ENT_QUOTES, 'UTF-8'); ?></strong>. Complete your mobile number, User ID, role, and password below.
       </div>
+    <?php endif; ?>
+
+    <?php if (!empty($error)): ?>
+      <div class="alert alert-danger py-2"><?php echo $error; ?></div>
+    <?php endif; ?>
+
+    <div class="amf-divider my-3">Or register with email</div>
+
+    <form role="form" enctype="multipart/form-data" method="post" action="" id="amfSignupForm">
+      <div class="row g-2">
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-user"></i></span>
+            <input type="text" name="full_name" placeholder="Full Name"
+                   value="<?php echo htmlspecialchars(!empty($oauth_profile['full_name']) ? $oauth_profile['full_name'] : (!empty($tax_data['full_name']) ? $tax_data['full_name'] : ''), ENT_QUOTES, 'UTF-8'); ?>"
+                   pattern="[A-Za-z\s]+" title="Only letters and spaces are allowed"
+                   oninput="this.value = this.value.replace(/[^A-Za-z\s]/g, '')" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-envelope"></i></span>
+            <input type="email" name="email" placeholder="Email Address"
+                   value="<?php echo htmlspecialchars(!empty($oauth_profile['email']) ? $oauth_profile['email'] : (!empty($tax_data['email']) ? $tax_data['email'] : ''), ENT_QUOTES, 'UTF-8'); ?>"
+                   <?php echo !empty($oauth_profile['email']) ? 'readonly' : ''; ?> required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-phone"></i></span>
+            <input type="number" name="mobile_no" id="mobile_no" placeholder="Mobile Number"
+                   value="<?php echo htmlspecialchars(!empty($tax_data['mobile_no']) ? $tax_data['mobile_no'] : '', ENT_QUOTES, 'UTF-8'); ?>"
+                   oninput="limitDigits(this)" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-id-card"></i></span>
+            <input type="text" name="user_id" placeholder="Preferred User ID"
+                   value="<?php echo htmlspecialchars(!empty($tax_data['user_id']) ? $tax_data['user_id'] : '', ENT_QUOTES, 'UTF-8'); ?>" required>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-lock"></i></span>
+            <input type="password" name="password" placeholder="Password"
+                   pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}"
+                   value="<?php echo htmlspecialchars(!empty($tax_data['password']) ? $tax_data['password'] : '', ENT_QUOTES, 'UTF-8'); ?>" required>
+            <span class="toggler-eye"><i class="fa-solid fa-eye-slash"></i></span>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="amf-auth-field mb-2">
+            <span class="amf-field-icon"><i class="fa-solid fa-lock"></i></span>
+            <input type="password" name="c_password" placeholder="Confirm Password"
+                   pattern="(?=.*\d)(?=.*[a-z])(?=.*[A-Z]).{8,}"
+                   value="<?php echo htmlspecialchars(!empty($tax_data['c_password']) ? $tax_data['c_password'] : '', ENT_QUOTES, 'UTF-8'); ?>" required>
+            <span class="toggler-eye"><i class="fa-solid fa-eye-slash"></i></span>
+          </div>
+        </div>
+      </div>
+
+      <small class="d-block text-muted mb-3" style="font-size:11.5px;">
+        Password must be at least 8 characters with uppercase, lowercase, and a number.
+      </small>
+
+      <div class="amf-auth-field">
+        <span class="amf-field-icon"><i class="fa-solid fa-user-tie"></i></span>
+        <select name="type" required>
+          <option value="" disabled <?php echo empty($tax_data['type']) ? 'selected' : ''; ?>>Select Account Type</option>
+          <option value="buyer" <?php echo (!empty($tax_data['type']) && $tax_data['type'] === 'buyer') ? 'selected' : ''; ?>>Sign Up as Buyer / Investor</option>
+          <option value="seller" <?php echo (!empty($tax_data['type']) && $tax_data['type'] === 'seller') ? 'selected' : ''; ?>>Sign Up as Seller</option>
+        </select>
+      </div>
+
+      <p class="mb-3" style="font-size:12px; color:var(--am-muted);">
+        By registering, you agree to our <a href="<?php echo base_url('Welcome/privacy/2'); ?>">Terms &amp; Conditions</a> and <a href="<?php echo base_url('Welcome/privacy/1'); ?>">Privacy Policy</a>.
+      </p>
+
+      <input type="hidden" name="id" value="<?php echo htmlspecialchars(!empty($tax_data['id']) ? $tax_data['id'] : '', ENT_QUOTES, 'UTF-8'); ?>">
+      <button class="amf-btn amf-btn-gold w-100" type="submit" name="submit" style="height:46px;">
+        Create Account <i class="fa-solid fa-arrow-right"></i>
+      </button>
+    </form>
+
+    <div class="text-center mt-3" style="font-size:13.5px; color:var(--am-muted);">
+      Already have an account? <a href="<?php echo base_url('login'); ?>" style="font-weight:700; color:var(--am-navy);">Log In</a>
+    </div>
+  </div>
 </div>
-</div>
-</body>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script src="<?php echo base_url('home/assets/js/acquimer-theme.js'); ?>?v=2.0"></script>
 <script>
-function limitDigits(input) {
-  // Remove any non-numeric characters
-  input.value = input.value.replace(/[^0-9]/g, '');
-
-  // Limit to 10 digits
-  if (input.value.length > 10) {
-    input.value = input.value.slice(0, 10);
+  function limitDigits(input) {
+    input.value = input.value.replace(/[^0-9]/g, '');
+    if (input.value.length > 10) { input.value = input.value.slice(0, 10); }
   }
-}
-</script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
-    <script>document.querySelectorAll(".input-group .toggler-eye").forEach(eye => {
-  eye.addEventListener("click", function () {
-
-    const input = this.parentElement.querySelector("input");
-
- 
-    const type = input.type === "password" ? "text" : "password";
-    input.type = type;
-
-
-    const icon = this.querySelector("i");
-    icon.classList.toggle("fa-eye");
-    icon.classList.toggle("fa-eye-slash");
+  document.getElementById('amfSignupForm').addEventListener('submit', function (e) {
+    var pass = document.querySelector('input[name="password"]').value;
+    var cpass = document.querySelector('input[name="c_password"]').value;
+    if (pass !== cpass) {
+      e.preventDefault();
+      alert('Password and Confirm Password must match!');
+    }
   });
-});
 </script>
 </body>
 </html>

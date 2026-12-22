@@ -58,7 +58,7 @@ public function deleteoppounity($id)
     $this->db->delete('oppounity'); // यहाँ अपनी सही table का नाम डालें
 
     $this->session->set_flashdata('success', 'Opportunity deleted successfully');
-    redirect('https://acquimer.com/sellerpanel/'); // listing page पर वापस भेजो
+    redirect(base_url('sellerpanel/')); // listing page पर वापस भेजो
 }
 
 public function deleteinterest($id)
@@ -67,7 +67,7 @@ public function deleteinterest($id)
     $this->db->delete('deals_interest'); // यहाँ अपनी सही table का नाम डालें
 
     $this->session->set_flashdata('success', 'Opportunity deleted successfully');
-    redirect('https://acquimer.com/interested'); 
+    redirect(base_url('interested')); 
 }
 public function deletedocument($id)
 {
@@ -75,7 +75,7 @@ public function deletedocument($id)
     $this->db->delete('doc_upload'); 
 
     $this->session->set_flashdata('success', 'document deleted successfully');
-    redirect('https://acquimer.com/Welcome/view_document'); 
+    redirect(base_url('Welcome/view_document')); 
 }
 
 
@@ -86,7 +86,7 @@ public function delete($id)
     $this->db->delete('business'); 
 
     $this->session->set_flashdata('success', 'Company deleted successfully');
-    redirect('https://acquimer.com/sellerpanel/'); 
+    redirect(base_url('sellerpanel/')); 
 }
 
 
@@ -383,7 +383,7 @@ foreach ($_FILES as $key => $value){
             $this->Common_model->addRecords('financial_closer', $insert_data);
        
  
-        redirect('https://acquimer.com/sellerpanel');
+        redirect(base_url('sellerpanel'));
     }
 
     if (!empty($id)) {
@@ -446,7 +446,7 @@ public function sellerpanel() {
     $userdata = $this->session->userdata(USER_SESSION);
     
     if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/login'); 
+        redirect(base_url('login')); 
         exit;
     }
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
@@ -504,7 +504,7 @@ public function sellerpanel() {
 
         // Insert into DB
         $this->Common_model->addRecords('business', $insert_data);
-        redirect('https://acquimer.com/');
+        redirect(base_url(''));
     }
 
   
@@ -624,7 +624,7 @@ public function editoppounity($id="")
     $userdata = $this->session->userdata(USER_SESSION);
     
     if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/login'); 
+        redirect(base_url('login')); 
         exit;
     }
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
@@ -648,7 +648,7 @@ public function editbusiness($id = "")
     // Step 1: Check session (optional)
     $userdata = $this->session->userdata(USER_SESSION);
     if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/login');
+        redirect(base_url('login'));
         exit;
     }
 
@@ -677,7 +677,7 @@ public function editbusiness($id = "")
 
         // Step 5: Flash message and redirect
         $this->session->set_flashdata('success', 'Business details updated successfully!');
-        redirect('https://acquimer.com/sellerpanel'); 
+        redirect(base_url('sellerpanel')); 
     }
 
     // Step 6: Load edit form view
@@ -718,7 +718,7 @@ public function buyerassetscloser1() {
             $this->session->set_flashdata('error', 'Update failed!');
         }
 
-        redirect('https://acquimer.com/buyerpanel');
+        redirect(base_url('buyerpanel'));
     }
 }
 
@@ -778,7 +778,7 @@ public function assetscloser(){
 				//redirect('https://ezheal.ai/admin/appointlist')
 			}
 			        if ($result_id) {
-            redirect('https://acquimer.com/sellerpanel');
+            redirect(base_url('sellerpanel'));
         } 
 
 		}
@@ -831,7 +831,7 @@ public function assignagreement(){
 				//redirect('https://ezheal.ai/admin/appointlist')
 			}
 			        if ($result_id) {
-            redirect('https://acquimer.com/sellerpanel');
+            redirect(base_url('sellerpanel'));
         } 
 
 		}
@@ -893,7 +893,7 @@ public function assignbuyeragreement($id = null) {
             $this->Common_model->addRecords('assign_ageeement', $insert_data);
         }
 
-        redirect('https://acquimer.com/buyerpanel');
+        redirect(base_url('buyerpanel'));
     }
 
     // For edit mode (if id is passed in URL)
@@ -952,7 +952,7 @@ public function assignselleragreement($id = null) {
             $this->Common_model->addRecords('assign_ageeement', $insert_data);
         }
 
-        redirect('https://acquimer.com/sellerpanel');
+        redirect(base_url('sellerpanel'));
     }
 
     
@@ -978,7 +978,7 @@ public function buyerpanel(){
     $userdata = $this->session->userdata(USER_SESSION);
     
     if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/login'); 
+        redirect(base_url('login')); 
         exit;
     }
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
@@ -1175,7 +1175,7 @@ public function document()
         }
 
         if ($result_id) {
-            redirect('https://acquimer.com/');
+            redirect(base_url(''));
         }
     }
 
@@ -1224,7 +1224,7 @@ public function buyerassetscloser($id = "")
             $this->session->set_flashdata('error', 'Update failed!');
         }
 
-        redirect('https://acquimer.com/buyerpanel');
+        redirect(base_url('buyerpanel'));
     }
 
 
@@ -1292,7 +1292,7 @@ public function payment($id = "")
             $result_id = $this->Common_model->addRecords('deal_payment', $insert_data);
        
         if ($result_id) {
-            redirect('https://acquimer.com/buyerpanel');
+            redirect(base_url('buyerpanel'));
         }
     }
 
@@ -1357,7 +1357,7 @@ public function finanicalcloser($id = null) {
         }
 
         if ($result_id) {
-            redirect('https://acquimer.com/');
+            redirect(base_url(''));
         }
     }
 
@@ -2072,7 +2072,7 @@ public function createdocument()
         }
 
         $this->session->set_flashdata('success', 'Documents uploaded successfully.');
-        redirect('https://acquimer.com/sellerpanel');
+        redirect(base_url('sellerpanel'));
     }
 
     // Load data if exists
@@ -2571,7 +2571,7 @@ public function brokerage(){
         
     $this->Common_model->addRecords('apply_broker', $insert_data);
       
-        redirect('https://acquimer.com/');
+        redirect(base_url(''));
     }
  $whr1 = array('1'=>'1');
 
@@ -2604,7 +2604,7 @@ public function investor(){
         
     $this->Common_model->addRecords('investor', $insert_data);
       
-        redirect('https://acquimer.com/');
+        redirect(base_url(''));
     }
       
       
@@ -2757,63 +2757,216 @@ public function enterotp()
     $this->load->view('enterotp', $data);
 }
 
-public function contactus(){
-       $data = array();
-      
-   if (isset($_POST) && !empty($_POST)) {
-       if (isset($_FILES['attachment']) && $_FILES['attachment']['size'] > 0) {
-        $upload_data = $this->uploadchannelfile('attachment'); 
-        if ($upload_data) {
-            $insert_data['attachment'] = $upload_data; // Store file name/path
-        } else {
-            $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+private function _validate_and_store_contact_attachment($field_name) {
+    if (empty($_FILES[$field_name]['name']) || !isset($_FILES[$field_name]['tmp_name'])) {
+        return ['file_name' => ''];
+    }
+
+    if ((int)($_FILES[$field_name]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        return ['error' => 'Attachment upload failed. Please try a smaller file (max 5 MB).'];
+    }
+
+    $tmp_path = $_FILES[$field_name]['tmp_name'];
+    $allowed_mimes = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'image/gif',
+        'image/webp',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/octet-stream', // fallback only checked alongside CI3 extension allowlist below
+    ];
+
+    $detected_mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected_mime = (string)finfo_file($finfo, $tmp_path);
+            finfo_close($finfo);
         }
-    }
-    $insert_data['name'] = $_POST["name"];
-    $insert_data['email'] = $_POST["email"];
-  $insert_data['phone_no'] = $_POST["phone_no"];
-	$insert_data['message'] = $_POST["message"];
-  $insert_data['best_time'] = $_POST["best_time"];
-
-    if (isset($_POST['id']) && !empty($_POST['id'])) {
-        $result_id = $this->Common_model->updateRecords('contactus', $insert_data, array('id' => $_POST['id']));
-    } else {
-        $result_id = $this->Common_model->addRecords('contactus', $insert_data);
+    } elseif (function_exists('mime_content_type')) {
+        $detected_mime = (string)@mime_content_type($tmp_path);
     }
 
-    if ($result_id) {
-        redirect('https://acquimer.com/');
+    if ($detected_mime !== '' && !in_array($detected_mime, $allowed_mimes, true)) {
+        return ['error' => 'Unsupported attachment type. Allowed: PDF, DOC, DOCX, JPG, PNG, GIF, or WEBP.'];
     }
+
+    $upload_dir = './upload/channels/';
+    if (!is_dir($upload_dir)) {
+        @mkdir($upload_dir, 0755, TRUE);
+    }
+
+    $config = array(
+        'upload_path'   => $upload_dir,
+        'allowed_types' => 'pdf|jpg|jpeg|png|gif|webp|doc|docx',
+        'max_size'      => 5120, // 5 MB
+        'encrypt_name'  => TRUE,
+    );
+    $this->load->library('upload', $config);
+    $this->upload->initialize($config);
+
+    if (!$this->upload->do_upload($field_name)) {
+        return ['error' => strip_tags($this->upload->display_errors())];
+    }
+
+    $upload_data = $this->upload->data();
+    return ['file_name' => $upload_data['file_name']];
 }
 
-$whr1 = array('1'=>'1');
-$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+public function contactus(){
+    $data = array();
 
-        
-    
-	$whr51 = array('1'=>'1');
+    if ($this->input->post()) {
+        $is_ajax   = $this->input->is_ajax_request();
+        $name      = trim((string)$this->input->post('name', TRUE));
+        $email     = trim((string)$this->input->post('email', TRUE));
+        $phone_no  = trim((string)$this->input->post('phone_no', TRUE));
+        $best_time = trim((string)$this->input->post('best_time', TRUE));
+        $message   = trim((string)$this->input->post('message', TRUE));
 
-	$data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
-	
-		$whr53 = array('1'=>'1', 'tab_id'=>'3');
+        $old_input = [
+            'name'      => $name,
+            'email'     => $email,
+            'phone_no'  => $phone_no,
+            'best_time' => $best_time,
+            'message'   => $message,
+        ];
 
-	$data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
-	
-	
-	
-		$whr54 = array('1'=>'1', 'tab_id'=>'2');
+        $field_errors = array();
+        if ($name === '' || mb_strlen($name) < 2) {
+            $field_errors['name'] = 'Please enter your full name (at least 2 characters).';
+        } elseif (mb_strlen($name) > 120) {
+            $field_errors['name'] = 'Full name must be 120 characters or fewer.';
+        }
 
-	$data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
-	
-	
-	$whr52 = array('1'=>'1', 'tab_id'=>'1');
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 255) {
+            $field_errors['email'] = 'Please enter a valid business email address.';
+        }
 
-	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);    
-        
-        
-        
-        
-            $this->load->view('contactus',$data);
+        if ($phone_no !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone_no)) {
+            $field_errors['phone_no'] = 'Please enter a valid phone number (7–20 digits, optional + or -).';
+        }
+
+        if (mb_strlen($best_time) > 120) {
+            $field_errors['best_time'] = 'Best time must be 120 characters or fewer.';
+        }
+
+        if ($message === '' || mb_strlen($message) < 10) {
+            $field_errors['message'] = 'Please include a brief message (at least 10 characters).';
+        } elseif (mb_strlen($message) > 5000) {
+            $field_errors['message'] = 'Message must be 5,000 characters or fewer.';
+        }
+
+        $attachment_file = '';
+        if (empty($field_errors) && !empty($_FILES['attachment']['name'])) {
+            $up_res = $this->_validate_and_store_contact_attachment('attachment');
+            if (isset($up_res['error'])) {
+                $field_errors['attachment'] = $up_res['error'];
+            } else {
+                $attachment_file = $up_res['file_name'];
+            }
+        }
+
+        if (!empty($field_errors)) {
+            if ($is_ajax) {
+                $this->output->set_content_type('application/json')
+                    ->set_status_header(422)
+                    ->set_output(json_encode([
+                        'success' => false,
+                        'message' => 'Please review the highlighted fields and try again.',
+                        'errors'  => $field_errors,
+                    ]));
+                return;
+            }
+            $this->session->set_flashdata('contactus_errors', $field_errors);
+            $this->session->set_flashdata('contactus_old', $old_input);
+            $this->session->set_flashdata('contactus_error', 'Please review the highlighted fields and try again.');
+            redirect(base_url('contactus'));
+            return;
+        }
+
+        // Public contact form is strictly insert-only (removed anonymous $_POST['id'] update path)
+        $insert_data = [
+            'name'       => $name,
+            'email'      => $email,
+            'phone_no'   => $phone_no,
+            'message'    => $message,
+            'best_time'  => $best_time,
+            'attachment' => $attachment_file,
+        ];
+
+        $result_id = $this->Common_model->addRecords('contactus', $insert_data);
+
+        if ($result_id) {
+            // Non-blocking admin email notification via existing email helper
+            $safe_name  = htmlspecialchars($name, ENT_QUOTES, 'UTF-8');
+            $safe_email = htmlspecialchars($email, ENT_QUOTES, 'UTF-8');
+            $safe_phone = htmlspecialchars($phone_no !== '' ? $phone_no : 'Not provided', ENT_QUOTES, 'UTF-8');
+            $safe_time  = htmlspecialchars($best_time !== '' ? $best_time : 'Anytime', ENT_QUOTES, 'UTF-8');
+            $safe_msg   = nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
+            $safe_att   = $attachment_file !== '' ? htmlspecialchars($attachment_file, ENT_QUOTES, 'UTF-8') : 'None';
+
+            $notify_html = '<h3 style="color:#0A2035;">New AcquiMerge Contact Enquiry</h3>'
+                . '<p><strong>Name:</strong> ' . $safe_name . '<br>'
+                . '<strong>Email:</strong> ' . $safe_email . '<br>'
+                . '<strong>Phone:</strong> ' . $safe_phone . '<br>'
+                . '<strong>Best Time:</strong> ' . $safe_time . '<br>'
+                . '<strong>Attachment:</strong> ' . $safe_att . '</p>'
+                . '<p><strong>Message:</strong><br>' . $safe_msg . '</p>';
+
+            $email_sent = $this->_send_auth_email('info@acquimer.com', 'New Contact Enquiry from ' . $name, $notify_html);
+            $ok_msg = 'Thank you for reaching out. Your enquiry has been submitted and our team will respond shortly.';
+
+            if ($is_ajax) {
+                $this->output->set_content_type('application/json')
+                    ->set_output(json_encode([
+                        'success'        => true,
+                        'message'        => $ok_msg,
+                        'email_notified' => (bool)$email_sent,
+                    ]));
+                return;
+            }
+
+            $this->session->set_flashdata('contactus_success', $ok_msg);
+            redirect(base_url('contactus'));
+            return;
+        }
+
+        $fail_msg = 'We could not save your enquiry right now. Please try again or email us directly.';
+        if ($is_ajax) {
+            $this->output->set_content_type('application/json')
+                ->set_status_header(500)
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => $fail_msg,
+                ]));
+            return;
+        }
+
+        $this->session->set_flashdata('contactus_old', $old_input);
+        $this->session->set_flashdata('contactus_error', $fail_msg);
+        redirect(base_url('contactus'));
+        return;
+    }
+
+    $whr1 = array('1'=>'1');
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
+
+    $whr51 = array('1'=>'1');
+    $data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC',$whr51);
+
+    $whr53 = array('1'=>'1', 'tab_id'=>'3');
+    $data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr53);
+
+    $whr54 = array('1'=>'1', 'tab_id'=>'2');
+    $data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr54);
+
+    $whr52 = array('1'=>'1', 'tab_id'=>'1');
+    $data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
+
+    $this->load->view('contactus',$data);
 }
 
 public function interested(){
@@ -2881,7 +3034,7 @@ $plan = $insert_data['plan_id'];
 
         
         $this->session->set_flashdata('plan_success', 'Your plan is assigned successfully.');
-        redirect('https://acquimer.com/sellerpanel');
+        redirect(base_url('sellerpanel'));
     }
 
     $this->load->view('sellerpanel', $data);
@@ -2925,7 +3078,7 @@ public function buyerdealpost()
         } else {
             $this->session->set_flashdata('plan_success', 'successfully.');
             $this->session->set_flashdata('show_tab', 'interestedpost');
-            redirect('https://acquimer.com/buyerpanel');
+            redirect(base_url('buyerpanel'));
         }
     }
 
@@ -3025,7 +3178,7 @@ $this->session->set_userdata(USER_SESSION, $new_data);
 $this->session->set_flashdata('success', 'Your profile has been successfully updated!');
 
 // Redirect
-redirect('https://acquimer.com/sellerpanel');
+redirect(base_url('sellerpanel'));
 
     } else {
         $data['userdata'] = $this->session->userdata(USER_SESSION);
@@ -3040,46 +3193,327 @@ redirect('https://acquimer.com/sellerpanel');
     }
 }
 
+private function _validate_and_store_buyer_avatar($field_name) {
+    if (empty($_FILES[$field_name]['name']) || !isset($_FILES[$field_name]['tmp_name'])) {
+        return ['error' => 'Please choose an image file to upload.'];
+    }
+
+    if ((int)($_FILES[$field_name]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        return ['error' => 'Upload failed. Please try a smaller image file (max 2 MB).'];
+    }
+
+    $tmp_path = $_FILES[$field_name]['tmp_name'];
+    $allowed_mimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+    // Strict server-side MIME inspection (never trust client extension or type alone)
+    $detected_mime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo) {
+            $detected_mime = (string)finfo_file($finfo, $tmp_path);
+            finfo_close($finfo);
+        }
+    } elseif (function_exists('mime_content_type')) {
+        $detected_mime = (string)@mime_content_type($tmp_path);
+    }
+
+    if ($detected_mime === '' || !in_array($detected_mime, $allowed_mimes, true)) {
+        return ['error' => 'Invalid file type. Only JPG, PNG, GIF, or WEBP images are allowed.'];
+    }
+
+    // Verify image structure integrity
+    $img_info = @getimagesize($tmp_path);
+    if ($img_info === FALSE) {
+        return ['error' => 'The uploaded file is not a valid image.'];
+    }
+
+    $upload_dir = './upload/channels/';
+    if (!is_dir($upload_dir)) {
+        @mkdir($upload_dir, 0755, TRUE);
+    }
+
+    $config = array(
+        'upload_path'   => $upload_dir,
+        'allowed_types' => 'gif|jpg|jpeg|png|webp',
+        'max_size'      => 2048,
+        'encrypt_name'  => TRUE,
+    );
+    $this->load->library('upload', $config);
+    $this->upload->initialize($config);
+
+    if (!$this->upload->do_upload($field_name)) {
+        return ['error' => strip_tags($this->upload->display_errors())];
+    }
+
+    $upload_data = $this->upload->data();
+    return ['file_name' => $upload_data['file_name']];
+}
+
+private function _cleanup_old_avatar($old_filename, $new_filename) {
+    $protected = array('pdummyicon.jpg', 'download.png', 'acnewicon.png', 'default.png');
+    $safe_old = basename(trim((string)$old_filename));
+    if ($safe_old === '' || $safe_old === $new_filename || in_array(strtolower($safe_old), $protected, true)) {
+        return;
+    }
+    $full_path = FCPATH . 'upload/channels/' . $safe_old;
+    if (is_file($full_path)) {
+        @unlink($full_path);
+    }
+}
+
+public function buyer_upload_avatar() {
+    $this->output->set_content_type('application/json');
+    $userdata = $this->session->userdata(USER_SESSION);
+
+    if (empty($userdata) || empty($userdata['id'])) {
+        $this->output->set_status_header(401)
+            ->set_output(json_encode(['success' => false, 'message' => 'Your session has expired. Please sign in again.']));
+        return;
+    }
+
+    if (!$this->input->post() && empty($_FILES['profile_image'])) {
+        $this->output->set_status_header(400)
+            ->set_output(json_encode(['success' => false, 'message' => 'Invalid upload request.']));
+        return;
+    }
+
+    $user_id = (int)$userdata['id'];
+    $current = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
+    if (empty($current)) {
+        $this->output->set_status_header(404)
+            ->set_output(json_encode(['success' => false, 'message' => 'Account not found.']));
+        return;
+    }
+
+    $old_file = !empty($current['profile_image']) ? (string)$current['profile_image'] : '';
+    $res = $this->_validate_and_store_buyer_avatar('profile_image');
+
+    if (isset($res['error'])) {
+        $this->output->set_status_header(422)
+            ->set_output(json_encode(['success' => false, 'message' => $res['error']]));
+        return;
+    }
+
+    $new_file = $res['file_name'];
+    $updated = $this->Common_model->updateRecords(
+        'customerlist',
+        ['profile_image' => $new_file, 'updated_at' => date('Y-m-d H:i:s')],
+        ['id' => $user_id]
+    );
+
+    if (!$updated) {
+        $this->_cleanup_old_avatar($new_file, '');
+        $this->output->set_status_header(500)
+            ->set_output(json_encode(['success' => false, 'message' => 'Could not save your profile picture. Please try again.']));
+        return;
+    }
+
+    // Remove previous orphaned avatar only after DB commit succeeds
+    $this->_cleanup_old_avatar($old_file, $new_file);
+
+    // Refresh session safely without password hashes
+    $new_data = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
+    if (!empty($new_data)) {
+        unset($new_data['password'], $new_data['c_password']);
+        $this->session->set_userdata(USER_SESSION, $new_data);
+    }
+
+    $this->output->set_output(json_encode([
+        'success'   => true,
+        'message'   => 'Profile picture updated successfully.',
+        'filename'  => $new_file,
+        'image_url' => base_url('upload/channels/' . $new_file),
+    ]));
+}
+
 public function buyerprofile() {
     $this->load->helper(['form', 'url']);
+    $userdata = $this->session->userdata(USER_SESSION);
+
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect(base_url('login'));
+        return;
+    }
+
+    $user_id = (int)$userdata['id'];
+    $current = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
+    if (empty($current)) {
+        redirect(base_url('login'));
+        return;
+    }
 
     if ($this->input->post()) {
-        $email = $this->input->post("email");
+        $full_name = trim((string)$this->input->post('first_name', TRUE));
+        $mobile_no = trim((string)$this->input->post('mobile_no', TRUE));
+        $address   = trim((string)$this->input->post('address', TRUE));
+        $state     = trim((string)$this->input->post('state', TRUE));
+        $city      = trim((string)$this->input->post('city', TRUE));
+        $zipcode   = trim((string)$this->input->post('zipcode', TRUE));
+        $country   = trim((string)$this->input->post('country', TRUE));
 
-        $update_data = [
-            'full_name' => $this->input->post("first_name"),
-            'password' => $this->input->post("password"),
-            'mobile_no' => $this->input->post("mobile_no"),
-            'address' => $this->input->post("address"),
-           
-            'state' => $this->input->post("state"),
-            'city' => $this->input->post("city"),
-            'zipcode' => $this->input->post("zipcode")
-        ];
+        $field_errors = array();
 
-        // Upload profile picture
-        if (!empty($_FILES['profile_image']['name'])) {
-            $profile_pic = $this->uploadchannelfile('profile_image');
-            if (!empty($profile_pic) && $profile_pic !== 'Your uploaded image file is blank.') {
-                $update_data['profile_image'] = $profile_pic;
-            }
+        if ($full_name === '' || mb_strlen($full_name) < 2) {
+            $field_errors['first_name'] = 'Please enter your full name (at least 2 characters).';
+        } elseif (mb_strlen($full_name) > 120) {
+            $field_errors['first_name'] = 'Full name must be 120 characters or fewer.';
         }
 
-        
+        if ($mobile_no !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $mobile_no)) {
+            $field_errors['mobile_no'] = 'Please enter a valid phone number (7–20 digits, optional + or -).';
+        }
 
-       $this->Common_model->updateRecords('customerlist', $update_data, ['email' => $email]);
+        if (mb_strlen($address) > 255) {
+            $field_errors['address'] = 'Street address must be 255 characters or fewer.';
+        }
+        if (mb_strlen($city) > 100) {
+            $field_errors['city'] = 'City must be 100 characters or fewer.';
+        }
+        if (mb_strlen($state) > 100) {
+            $field_errors['state'] = 'State must be 100 characters or fewer.';
+        }
+        if ($zipcode !== '' && !preg_match('/^[A-Za-z0-9\s\-]{3,12}$/', $zipcode)) {
+            $field_errors['zipcode'] = 'Please enter a valid ZIP / postal code (3–12 characters).';
+        }
+        if (mb_strlen($country) > 100) {
+            $field_errors['country'] = 'Country must be 100 characters or fewer.';
+        }
 
-// Refresh session data
-$new_data = $this->Common_model->getSingleRecordById('customerlist', ['email' => $email]);
-$this->session->set_userdata(USER_SESSION, $new_data);
+        if (!empty($field_errors)) {
+            $this->session->set_flashdata('profile_errors', $field_errors);
+            $this->session->set_flashdata('profile_old', [
+                'full_name' => $full_name,
+                'mobile_no' => $mobile_no,
+                'address'   => $address,
+                'state'     => $state,
+                'city'      => $city,
+                'zipcode'   => $zipcode,
+                'country'   => $country,
+            ]);
+            $this->session->set_flashdata('profile_error', 'Please review the highlighted fields and try again.');
+            redirect(base_url('buyerpanel?tab=editprofile'));
+            return;
+        }
 
-$this->session->set_flashdata('success', 'Your profile has been successfully updated!');
+        // Strict allowlisted update (mass-assignment protection: never accepts email, type, status, plan_id, password)
+        $update_data = [
+            'full_name'  => $full_name,
+            'mobile_no'  => $mobile_no,
+            'address'    => $address,
+            'state'      => $state,
+            'city'       => $city,
+            'zipcode'    => $zipcode,
+            'country'    => $country,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
 
-        redirect('https://acquimer.com/buyerpanel');
-    } else {
-        $data['userdata'] = $this->session->userdata(USER_SESSION);
-        $this->load->view('editprofile', $data);
+        $old_avatar = !empty($current['profile_image']) ? (string)$current['profile_image'] : '';
+        $new_avatar = '';
+        // Optional profile picture upload (strict MIME check + orphan cleanup)
+        if (!empty($_FILES['profile_image']['name'])) {
+            $res = $this->_validate_and_store_buyer_avatar('profile_image');
+            if (isset($res['error'])) {
+                $this->session->set_flashdata('profile_old', [
+                    'full_name' => $full_name,
+                    'mobile_no' => $mobile_no,
+                    'address'   => $address,
+                    'state'     => $state,
+                    'city'      => $city,
+                    'zipcode'   => $zipcode,
+                    'country'   => $country,
+                ]);
+                $this->session->set_flashdata('profile_error', $res['error']);
+                redirect(base_url('buyerpanel?tab=editprofile'));
+                return;
+            }
+            $new_avatar = $res['file_name'];
+            $update_data['profile_image'] = $new_avatar;
+        }
+
+        $this->Common_model->updateRecords('customerlist', $update_data, ['id' => $user_id]);
+
+        if ($new_avatar !== '') {
+            $this->_cleanup_old_avatar($old_avatar, $new_avatar);
+        }
+
+        // Refresh session strictly without storing password hashes
+        $new_data = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
+        if (!empty($new_data)) {
+            unset($new_data['password'], $new_data['c_password']);
+            $this->session->set_userdata(USER_SESSION, $new_data);
+        }
+
+        $this->session->set_flashdata('success', 'Your profile has been updated successfully.');
+        redirect(base_url('buyerpanel?tab=editprofile'));
+        return;
     }
+
+    redirect(base_url('buyerpanel?tab=editprofile'));
+}
+
+public function buyer_change_password() {
+    $userdata = $this->session->userdata(USER_SESSION);
+
+    if (empty($userdata) || empty($userdata['id'])) {
+        redirect(base_url('login'));
+        return;
+    }
+
+    $user_id = (int)$userdata['id'];
+
+    if (!$this->input->post()) {
+        redirect(base_url('buyerpanel?tab=editprofile'));
+        return;
+    }
+
+    $current_password = (string)$this->input->post('current_password');
+    $new_password     = (string)$this->input->post('new_password');
+    $confirm_password = (string)$this->input->post('confirm_password');
+
+    $pwd_errors = array();
+    if ($current_password === '') {
+        $pwd_errors['current_password'] = 'Please enter your current password.';
+    }
+    if ($new_password === '') {
+        $pwd_errors['new_password'] = 'Please enter a new password.';
+    } elseif (strlen($new_password) < 8) {
+        $pwd_errors['new_password'] = 'New password must be at least 8 characters long.';
+    } elseif ($current_password !== '' && $new_password === $current_password) {
+        $pwd_errors['new_password'] = 'New password must be different from your current password.';
+    }
+    if ($confirm_password === '') {
+        $pwd_errors['confirm_password'] = 'Please confirm your new password.';
+    } elseif ($new_password !== '' && $new_password !== $confirm_password) {
+        $pwd_errors['confirm_password'] = 'New password and confirmation do not match.';
+    }
+
+    if (!empty($pwd_errors)) {
+        $this->session->set_flashdata('pwd_errors', $pwd_errors);
+        $this->session->set_flashdata('pwd_error', 'Please review the password fields and try again.');
+        redirect(base_url('buyerpanel?tab=editprofile#accountSecurity'));
+        return;
+    }
+
+    $fresh_user = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
+    if (empty($fresh_user) || !$this->_verify_and_migrate_password($fresh_user, $current_password)) {
+        $this->session->set_flashdata('pwd_errors', ['current_password' => 'Current password is incorrect.']);
+        $this->session->set_flashdata('pwd_error', 'Current password is incorrect. If you signed up with Google or LinkedIn and never set a password, use Forgot Password to create one.');
+        redirect(base_url('buyerpanel?tab=editprofile#accountSecurity'));
+        return;
+    }
+
+    $new_hash = password_hash($new_password, PASSWORD_DEFAULT);
+    $this->Common_model->updateRecords(
+        'customerlist',
+        ['password' => $new_hash, 'updated_at' => date('Y-m-d H:i:s')],
+        ['id' => $user_id]
+    );
+
+    // Regenerate session ID after credential change to prevent fixation
+    $this->session->sess_regenerate(TRUE);
+
+    $this->session->set_flashdata('pwd_success', 'Your password has been updated successfully.');
+    redirect(base_url('buyerpanel?tab=editprofile#accountSecurity'));
 }
 
 
@@ -6559,7 +6993,7 @@ function uploadchannelfile($key)
 	{
 		$this->session->unset_userdata(USER_SESSION);
 
-		redirect("https://acquimer.com/",'refresh');
+		redirect(base_url(''), 'refresh');
 
 	}
   public function create_password()
@@ -6591,10 +7025,10 @@ public function save_password()
         $this->db->update('apply_broker', ['password' => $md5_password]);
 
         $this->session->set_flashdata('success', 'Password updated successfully.');
-        redirect('https://acquimer.com/brokerpannel/');
+        redirect(base_url('brokerpannel/'));
     } else {
         $this->session->set_flashdata('error', 'Email not found.');
-        redirect('https://acquimer.com/brokerpannel/');
+        redirect(base_url('brokerpannel/'));
     }
 }
 
@@ -6613,7 +7047,7 @@ public function save_employee_password()
 
     if ($password !== $confirm_password) {
         $this->session->set_flashdata('error', 'Passwords do not match!');
-        redirect('https://acquimer.com/employeepannel/create_password');
+        redirect(base_url('employeepannel/create_password'));
         return;
     }
 
@@ -6629,10 +7063,10 @@ public function save_employee_password()
         $this->db->update('employee', ['password' => $md5_password]);
 
         $this->session->set_flashdata('success', 'Password updated successfully.');
-        redirect('https://acquimer.com/employeepannel/');
+        redirect(base_url('employeepannel/'));
     } else {
         $this->session->set_flashdata('error', 'Email not found.');
-        redirect('https://acquimer.com/employeepannel/');
+        redirect(base_url('employeepannel/'));
     }
 }
     

@@ -1,293 +1,437 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet"/>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css"/>
-    <style> 
-select.form-control,
-select.custom-select2 {
-  appearance: none;                 
+<?php
+$sp_session = $this->session->userdata(USER_SESSION) ?: array();
+$sp_uid = !empty($sp_session['id']) ? (int)$sp_session['id'] : 0;
+$sp_name = !empty($sp_session['full_name']) ? $sp_session['full_name'] : 'Seller';
+$sp_biz = 0; $sp_opps = 0; $sp_bids = 0; $sp_docs = 0;
+$sp_recent = array();
+$sp_activities = array();
+
+if ($sp_uid > 0 && isset($this->db)) {
+  $sp_biz  = (int)$this->db->where('user_id', $sp_uid)->count_all_results('business');
+  $sp_opps = (int)$this->db->where('user_id', $sp_uid)->count_all_results('oppounity');
+  $sp_docs = (int)$this->db->where('user_id', $sp_uid)->count_all_results('doc_upload');
+  $sp_bids = (int)$this->db->where('seller_id', $sp_uid)->count_all_results('deals_interest');
+
+  $sp_recent = $this->db->select('di.id, di.deal_id, di.user_id, di.status, di.accept_status, di.comment, di.created_date, o.opportunity_title, b.company_name, c.full_name AS buyer_name')
+    ->from('deals_interest di')
+    ->join('oppounity o', 'o.id = di.deal_id', 'left')
+    ->join('business b', 'b.id = o.business_id', 'left')
+    ->join('customerlist c', 'c.id = di.user_id', 'left')
+    ->where('di.seller_id', $sp_uid)
+    ->order_by('di.id', 'DESC')
+    ->limit(5)
+    ->get()->result_array();
+
+  // Build Recent Activity strictly from real existing seller records (no invented records)
+  foreach ($sp_recent as $ri) {
+    $ri_buyer = !empty($ri['buyer_name']) ? $ri['buyer_name'] : 'A buyer';
+    $ri_target = !empty($ri['opportunity_title']) ? $ri['opportunity_title'] : (!empty($ri['company_name']) ? $ri['company_name'] : 'Deal #' . $ri['deal_id']);
+    $sp_activities[] = array(
+      'icon'  => 'fa-solid fa-gavel',
+      'tone'  => 'is-gold',
+      'title' => $ri_buyer . ' expressed interest in ' . $ri_target,
+      'date'  => !empty($ri['created_date']) ? $ri['created_date'] : '',
+      'tab'   => 'leads',
+      'label' => 'Buyer Inquiry',
+      'sort'  => !empty($ri['created_date']) ? strtotime($ri['created_date']) : 0,
+    );
+  }
+
+  if (!empty($taxlist21) && is_array($taxlist21)) {
+    foreach (array_slice($taxlist21, 0, 5) as $opp_row) {
+      $opp_title = !empty($opp_row['opportunity_title']) ? $opp_row['opportunity_title'] : 'Proposal #' . ($opp_row['id'] ?? '');
+      $opp_date = !empty($opp_row['created_date']) ? $opp_row['created_date'] : '';
+      $sp_activities[] = array(
+        'icon'  => 'fa-solid fa-briefcase',
+        'tone'  => '',
+        'title' => 'Proposal created: ' . $opp_title,
+        'date'  => $opp_date,
+        'tab'   => 'postoppo',
+        'label' => 'Proposal',
+        'sort'  => $opp_date !== '' ? strtotime($opp_date) : 0,
+      );
+    }
+  }
+
+  if (!empty($taxlist10) && is_array($taxlist10)) {
+    foreach (array_slice($taxlist10, 0, 3) as $fc_row) {
+      $fc_date = !empty($fc_row['closer_date']) ? $fc_row['closer_date'] : '';
+      $sp_activities[] = array(
+        'icon'  => 'fa-solid fa-scale-balanced',
+        'tone'  => 'is-gold',
+        'title' => 'Financial closure recorded for Deal DL' . ($fc_row['deal_id'] ?? ''),
+        'date'  => $fc_date,
+        'tab'   => 'financialclosure',
+        'label' => 'Financial Closure',
+        'sort'  => $fc_date !== '' ? strtotime($fc_date) : 0,
+      );
+    }
+  }
+
+  usort($sp_activities, function ($a, $b) {
+    return ($b['sort'] ?? 0) <=> ($a['sort'] ?? 0);
+  });
+  $sp_activities = array_slice($sp_activities, 0, 6);
+}
+
+$sp_status_map = array(
+  '0' => array('Pending', 'bg-secondary'),
+  '1' => array('Active', 'bg-success'),
+  '2' => array('Rejected', 'bg-danger'),
+  '3' => array('Completed', 'bg-primary'),
+  '4' => array('In Process', 'bg-warning text-dark'),
+);
+
+$sp_doc_title = 'Seller Portal';
+$sp_page_title = 'Dashboard';
+$sp_page_subtitle = 'Overview of your businesses, proposals, buyer inquiries, and deal progress.';
+$sp_header_actions = '';
+$sp_extra_head = '<style>
+.amf-sp-main select.form-control,
+.amf-sp-main select.custom-select2 {
+  appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
   background-color: #fff;
-  background-image: url("https://cdn-icons-png.flaticon.com/512/60/60995.png"); /* down arrow icon */
+  background-image: url("https://cdn-icons-png.flaticon.com/512/60/60995.png");
   background-repeat: no-repeat;
-  background-position: right 12px center; 
-  background-size: 16px;            
-  padding-right: 35px;              
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  height: 38px;
-  font-size: 14px;
-  color: #333;
+  background-position: right 12px center;
+  background-size: 14px;
+  padding-right: 34px;
   cursor: pointer;
 }
-
-/* Optional: on focus or hover */
-select.form-control:focus,
-select.custom-select2:focus {
-  border-color: #007bff;
-  outline: none;
-  box-shadow: 0 0 5px rgba(0, 123, 255, 0.3);
-}
-
-    
-    
-    
-    .add-business-btn {
-        padding: 6px 12px; 
-        font-size: 14px; 
-        width:120px;
-        line-height: 1.5;
-        border-radius: 4px; 
-        background-color: #007bff; 
-        color: white;
-        border: none;
-        transition: background-color 0.3s ease; 
-        position: absolute;
-        top: 1px;
-        right: 10px;
-        
-    }
-    .add-business-btn:hover {
-        background-color: #0056b3; 
-    }
-    .no-data-btn {
-    display: inline-block;
-    margin-top: 15px;
-    position: static; 
-}
-
-    .table-container {
-        position: relative;
-        padding-top: 40px; 
-    }
-
-    .no-data-message {
-        font-size: 16px;
-        color: #6c757d; 
-    }
-   
-    .section-box {
-        padding: 20px;
-        border: 1px solid #dee2e6; 
-        border-radius: 5px;
-        background-color: #fff;
-    }
-    </style>
-</head>
-
-<body>
-<?php
-include('navbar.php');
-?>
-<!-- nav end -->
-<div class="buyercontainer">
-  <h2 class="mb-4 text-center">Seller <span style="color:#fbb800;">Panel</span></h2>
-
-  <!-- Tab Buttons -->
-  <div class="d-flex justify-content-center flex-wrap mb-4">
-      
-  <button class="buyer-tab-btn" onclick="showTab('editprofile')">Profile</button>
-  <button class="buyer-tab-btn" onclick="showTab('documents')">Documents</button>
-  <button class="buyer-tab-btn" onclick="showTab('postdeal')"> Business</button>
-        <button class="buyer-tab-btn active" onclick="showTab('assignedplan')"> Plan</button>
-   <button class="buyer-tab-btn" onclick="showTab('postoppo')"> Proposal</button>
-  <button class="buyer-tab-btn" onclick="showTab('leads')">Bids</button>
- 
- 
-  
-  
-
- <button class="buyer-tab-btn" onclick="showTab('uploadagreement')">Upload Agreement</button>
-   
-   <button class="buyer-tab-btn" onclick="showTab('logout')"> Counter-Sign Agreement</button>
- 
-  <button class="buyer-tab-btn" onclick="showTab('financialclosure')">Financial Closure</button>
-  
-   <button class="buyer-tab-btn" onclick="showTab('assetclosure')">Asset Closure</button>
- <button class="buyer-tab-btn" onclick="showTab('notifications')">Notifications</button>
-
-</div>
-
-  <!-- editprofile -->
-<div id="editprofile" class="buyer-tab-content active">
-  <div class="section-box">
-    <h5 class="text-center mb-4">Edit Full Profile</h5>
-   <?php 
-$userdata = $this->session->userdata(USER_SESSION);
+.no-data-btn { display: inline-block; margin-top: 12px; position: static; }
+.no-data-message { font-size: 14.5px; color: #64748B; padding: 18px 0; }
+</style>';
+include(APPPATH . 'views/layouts/seller_head.php');
 ?>
 
-<form method="post" action="<?= base_url('Welcome/editprofile') ?>" enctype="multipart/form-data">
-  <?php $userdata = $userdata ?? []; ?>
-  <input type="hidden" name="email" value="<?= htmlspecialchars($userdata['email'] ?? '') ?>">
+<!-- Overview / Dashboard Tab -->
+<div id="overview" class="buyer-tab-content active">
+  <!-- 1. Compact Welcome Section -->
+  <section class="amf-sp-welcome" aria-label="Welcome">
+    <div>
+      <h2 class="amf-sp-welcome-title">Welcome back, <?php echo htmlspecialchars($sp_name, ENT_QUOTES, 'UTF-8'); ?>.</h2>
+      <p class="amf-sp-welcome-desc">Manage your businesses, proposals, buyer inquiries and deal closures.</p>
+    </div>
+    <div class="amf-sp-welcome-actions">
+      <button type="button" class="btn-sp-accent" onclick="showTab('postdeal')">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Business
+      </button>
+      <button type="button" class="btn-sp-primary" onclick="showTab('postoppo')">
+        <i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i> New Proposal
+      </button>
+      <button type="button" class="btn-sp-outline" onclick="showTab('leads')">
+        <i class="fa-solid fa-gavel" aria-hidden="true"></i> View Bids
+      </button>
+    </div>
+  </section>
 
-  <div class="row mb-3">
-    <div class="col-md-4">
-      <label class="form-label">Name</label>
-      <input type="text" name="first_name" value="<?= htmlspecialchars($userdata['full_name'] ?? '') ?>" class="form-control form-control-sm">
+  <!-- 2. Dashboard Statistics (Real Backend Counts, Clickable) -->
+  <section class="amf-sp-kpi-grid" aria-label="Seller Statistics">
+    <button type="button" class="amf-sp-kpi-card" onclick="showTab('postdeal')">
+      <span class="amf-sp-kpi-icon"><i class="fa-regular fa-building" aria-hidden="true"></i></span>
+      <span class="amf-sp-kpi-meta">
+        <span class="amf-sp-kpi-value d-block" data-count="<?php echo (int)$sp_biz; ?>"><?php echo $sp_biz; ?></span>
+        <span class="amf-sp-kpi-label d-block">My Businesses</span>
+        <span class="amf-sp-kpi-hint d-block">Registered entities</span>
+      </span>
+      <i class="fa-solid fa-chevron-right amf-sp-kpi-arrow" aria-hidden="true"></i>
+    </button>
+
+    <button type="button" class="amf-sp-kpi-card" onclick="showTab('postoppo')">
+      <span class="amf-sp-kpi-icon"><i class="fa-solid fa-briefcase" aria-hidden="true"></i></span>
+      <span class="amf-sp-kpi-meta">
+        <span class="amf-sp-kpi-value d-block" data-count="<?php echo (int)$sp_opps; ?>"><?php echo $sp_opps; ?></span>
+        <span class="amf-sp-kpi-label d-block">My Proposals</span>
+        <span class="amf-sp-kpi-hint d-block">Submitted listings</span>
+      </span>
+      <i class="fa-solid fa-chevron-right amf-sp-kpi-arrow" aria-hidden="true"></i>
+    </button>
+
+    <button type="button" class="amf-sp-kpi-card" onclick="showTab('leads')">
+      <span class="amf-sp-kpi-icon"><i class="fa-solid fa-gavel" aria-hidden="true"></i></span>
+      <span class="amf-sp-kpi-meta">
+        <span class="amf-sp-kpi-value d-block" data-count="<?php echo (int)$sp_bids; ?>"><?php echo $sp_bids; ?></span>
+        <span class="amf-sp-kpi-label d-block">Buyer Bids</span>
+        <span class="amf-sp-kpi-hint d-block">Inquiries received</span>
+      </span>
+      <i class="fa-solid fa-chevron-right amf-sp-kpi-arrow" aria-hidden="true"></i>
+    </button>
+
+    <button type="button" class="amf-sp-kpi-card" onclick="showTab('documents')">
+      <span class="amf-sp-kpi-icon"><i class="fa-regular fa-folder-open" aria-hidden="true"></i></span>
+      <span class="amf-sp-kpi-meta">
+        <span class="amf-sp-kpi-value d-block" data-count="<?php echo (int)$sp_docs; ?>"><?php echo $sp_docs; ?></span>
+        <span class="amf-sp-kpi-label d-block">Uploaded Documents</span>
+        <span class="amf-sp-kpi-hint d-block">Verification files</span>
+      </span>
+      <i class="fa-solid fa-chevron-right amf-sp-kpi-arrow" aria-hidden="true"></i>
+    </button>
+  </section>
+
+  <!-- 3. Recent Buyer Interest & 4. Recent Activity -->
+  <div class="row g-3">
+    <div class="col-xl-7">
+      <section class="amf-sp-panel h-100 mb-0" aria-label="Recent Buyer Interest">
+        <div class="amf-sp-panel-header">
+          <h2 class="amf-sp-panel-title">Recent Buyer Interest</h2>
+          <button type="button" class="btn-sp-outline py-1 px-3" onclick="showTab('leads')">View All</button>
+        </div>
+
+        <?php if (!empty($sp_recent)): ?>
+          <div class="table-responsive">
+            <table class="table amf-sp-table">
+              <thead>
+                <tr>
+                  <th>Buyer</th>
+                  <th>Business / Proposal</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <?php foreach ($sp_recent as $act):
+                  $st = $sp_status_map[(string)($act['status'] ?? '0')] ?? array('Pending', 'bg-secondary');
+                  $buyer_label = !empty($act['buyer_name']) ? $act['buyer_name'] : 'Buyer #' . (int)($act['user_id'] ?? 0);
+                  $item_label = !empty($act['opportunity_title'])
+                    ? $act['opportunity_title']
+                    : (!empty($act['company_name']) ? $act['company_name'] : 'Deal #' . (int)($act['deal_id'] ?? 0));
+                  $date_label = !empty($act['created_date']) ? $act['created_date'] : '—';
+                ?>
+                  <tr>
+                    <td class="fw-semibold"><?php echo htmlspecialchars($buyer_label, ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td>
+                      <div class="text-truncate" style="max-width:210px;" title="<?php echo htmlspecialchars($item_label, ENT_QUOTES, 'UTF-8'); ?>">
+                        <?php echo htmlspecialchars($item_label, ENT_QUOTES, 'UTF-8'); ?>
+                      </div>
+                    </td>
+                    <td class="text-muted text-nowrap"><?php echo htmlspecialchars($date_label, ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td><span class="badge <?php echo $st[1]; ?>"><?php echo $st[0]; ?></span></td>
+                    <td class="text-end">
+                      <button type="button" class="btn-sp-outline py-1 px-2" style="font-size:12px;" onclick="showTab('leads')">View details</button>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php else: ?>
+          <div class="amf-sp-empty">
+            <div class="amf-sp-empty-icon"><i class="fa-regular fa-envelope-open" aria-hidden="true"></i></div>
+            <h3 class="amf-sp-empty-title">No buyer inquiries yet</h3>
+            <p class="amf-sp-empty-desc">Once buyers express interest in your proposals, their inquiries, dates, and status will appear here.</p>
+          </div>
+        <?php endif; ?>
+      </section>
     </div>
-    <div class="col-md-4">
-      <label class="form-label">Email ID</label>
-      <input type="email" disabled value="<?= htmlspecialchars($userdata['email'] ?? '') ?>" class="form-control form-control-sm" readonly>
-    </div>
-    <div class="col-md-4">
-      <label class="form-label">Password</label>
-      <input type="password" name="password" value="<?= htmlspecialchars($userdata['password'] ?? '') ?>" class="form-control form-control-sm" readonly>
+
+    <div class="col-xl-5">
+      <section class="amf-sp-panel h-100 mb-0" aria-label="Recent Activity">
+        <div class="amf-sp-panel-header">
+          <h2 class="amf-sp-panel-title">Recent Activity</h2>
+          <button type="button" class="btn-sp-outline py-1 px-3" onclick="showTab('notifications')">All Updates</button>
+        </div>
+
+        <?php if (!empty($sp_activities)): ?>
+          <ul class="amf-sp-activity-list">
+            <?php foreach ($sp_activities as $ev): ?>
+              <li class="amf-sp-activity-item">
+                <span class="amf-sp-activity-icon <?php echo $ev['tone']; ?>">
+                  <i class="<?php echo htmlspecialchars($ev['icon'], ENT_QUOTES, 'UTF-8'); ?>" aria-hidden="true"></i>
+                </span>
+                <div class="amf-sp-activity-body">
+                  <div class="amf-sp-activity-text"><?php echo htmlspecialchars($ev['title'], ENT_QUOTES, 'UTF-8'); ?></div>
+                  <div class="amf-sp-activity-meta">
+                    <?php echo htmlspecialchars($ev['label'], ENT_QUOTES, 'UTF-8'); ?>
+                    <?php if (!empty($ev['date'])): ?>
+                      &middot; <?php echo htmlspecialchars($ev['date'], ENT_QUOTES, 'UTF-8'); ?>
+                    <?php endif; ?>
+                  </div>
+                </div>
+                <button type="button" class="btn-sp-outline py-1 px-2 flex-shrink-0" style="font-size:11.5px;" onclick="showTab('<?php echo htmlspecialchars($ev['tab'], ENT_QUOTES, 'UTF-8'); ?>')">Open</button>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+        <?php else: ?>
+          <div class="amf-sp-empty">
+            <div class="amf-sp-empty-icon"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></div>
+            <h3 class="amf-sp-empty-title">No recent activity</h3>
+            <p class="amf-sp-empty-desc">Your proposal submissions, buyer inquiries, and closure updates will be listed here automatically.</p>
+          </div>
+        <?php endif; ?>
+      </section>
     </div>
   </div>
+</div>
 
-  <div class="row mb-3">
-    <div class="col-md-4">
-      <label class="form-label">Profile Picture</label>
-      <input type="file" name="profile_image" class="form-control form-control-sm">
-       <?php if (!empty($userdata['profile_image'])): ?>
-        <br>
-       <img src="<?php echo base_url(); ?>upload/channels/<?php echo $userdata['profile_image']; ?>" 
-     alt="Uploaded Image" 
-     style="width: 100px; height: 100px; object-fit: cover; border-radius: 50%; border: 2px solid #ddd;">
+<!-- My Profile -->
+<div id="editprofile" class="buyer-tab-content">
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Personal &amp; Company Profile</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Keep your account and organization details up to date for buyers and verification.</p>
+      </div>
+    </div>
+    <?php
+    $userdata = $this->session->userdata(USER_SESSION);
+    $userdata = $userdata ?? [];
+    ?>
 
+    <form method="post" action="<?= base_url('Welcome/editprofile') ?>" enctype="multipart/form-data">
+      <input type="hidden" name="email" value="<?= htmlspecialchars($userdata['email'] ?? '') ?>">
+
+      <div class="amf-sp-form-section mt-0 pt-0 border-top-0">
+        <h3 class="amf-sp-form-section-title"><i class="fa-regular fa-user" aria-hidden="true"></i> Account Information</h3>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Name</label>
+            <input type="text" name="first_name" value="<?= htmlspecialchars($userdata['full_name'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Email ID</label>
+            <input type="email" disabled value="<?= htmlspecialchars($userdata['email'] ?? '') ?>" class="form-control" readonly>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Password</label>
+            <input type="password" name="password" value="<?= htmlspecialchars($userdata['password'] ?? '') ?>" class="form-control" readonly>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Profile Picture</label>
+            <input type="file" name="profile_image" class="form-control">
+            <?php if (!empty($userdata['profile_image'])): ?>
+              <div class="amf-sp-media-preview">
+                <img src="<?php echo base_url('upload/channels/' . $userdata['profile_image']); ?>" alt="Profile Picture" onerror="this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
+                <span class="text-muted" style="font-size:12px;">Current profile photo</span>
+              </div>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
+
+      <div class="amf-sp-form-section">
+        <h3 class="amf-sp-form-section-title"><i class="fa-regular fa-building" aria-hidden="true"></i> Company Details</h3>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Company Name</label>
+            <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Business Name (Legal Entity)</label>
+            <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Type (Public, Private, etc.)</label>
+            <input type="text" name="company_type" value="<?= htmlspecialchars($userdata['company_type'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Industry / Sector</label>
+            <input type="text" name="industary" value="<?= htmlspecialchars($userdata['industary'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Company Category</label>
+            <select class="custom-select2 form-control" name="company_category" style="width: 100%;">
+              <?php
+              if (!empty($taxlist)) {
+                foreach ($taxlist as $key => $value) {
+                  $selected = (isset($tax_data['name']) && $value['id'] == $tax_data['name']) ? 'selected' : '';
+              ?>
+                <option value="<?php echo $value['id']; ?>" <?php echo $selected; ?>>
+                  <?php echo htmlspecialchars($value['category_name'], ENT_QUOTES, 'UTF-8'); ?>
+                </option>
+              <?php
+                }
+              }
+              ?>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Founded Date</label>
+            <input type="date" name="founded_date" value="<?= htmlspecialchars($userdata['founded_date'] ?? '') ?>" max="<?= date('Y-m-d'); ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Number of Employees</label>
+            <input type="number" min="0" name="no_employees" value="<?= htmlspecialchars($userdata['no_employees'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Legal Structure</label>
+            <input type="text" name="leger_structure" value="<?= htmlspecialchars($userdata['leger_structure'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Company Registration Number / CIN</label>
+            <input type="text" name="company_register_no" value="<?= htmlspecialchars($userdata['company_register_no'] ?? '') ?>" class="form-control">
+          </div>
+        </div>
+      </div>
+
+      <div class="amf-sp-form-section">
+        <h3 class="amf-sp-form-section-title"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> Location &amp; Contact</h3>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Country / Region</label>
+            <input type="text" name="country" value="<?= htmlspecialchars($userdata['country'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">State</label>
+            <input type="text" name="state" value="<?= htmlspecialchars($userdata['state'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">City</label>
+            <input type="text" name="city" value="<?= htmlspecialchars($userdata['city'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Headquarters Address</label>
+            <input type="text" name="address" value="<?= htmlspecialchars($userdata['address'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Company Address</label>
+            <input type="text" name="company_address" value="<?= htmlspecialchars($userdata['company_address'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Company Email ID</label>
+            <input type="email" name="company_email" value="<?= htmlspecialchars($userdata['company_email'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Company Website</label>
+            <input type="url" name="company_website" value="<?= htmlspecialchars($userdata['company_website'] ?? '') ?>" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Company Logo / Photo</label>
+            <input type="file" name="company_logo" class="form-control">
+            <?php if (!empty($userdata['company_logo'])): ?>
+              <div class="amf-sp-media-preview is-logo">
+                <img src="<?php echo base_url('upload/channels/' . $userdata['company_logo']); ?>" alt="Company Logo" onerror="this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
+                <span class="text-muted" style="font-size:12px;">Current logo</span>
+              </div>
+            <?php endif; ?>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-end mt-4 pt-3 border-top">
+        <button type="submit" class="btn-sp-primary">
+          <i class="fa-solid fa-check" aria-hidden="true"></i> Update Profile
+        </button>
+      </div>
+    </form>
+
+    <?php if ($this->session->flashdata('success')): ?>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      if (typeof Swal !== 'undefined') {
+        Swal.fire({
+          title: 'Success!',
+          text: '<?= addslashes($this->session->flashdata('success')); ?>',
+          icon: 'success',
+          confirmButtonColor: '#091D32',
+          confirmButtonText: 'OK'
+        });
+      }
+    });
+    </script>
     <?php endif; ?>
-    </div>
-  </div>
-
-  <hr>
-  <h5 class="text-center mb-4">Company Details</h5>
-
-  <div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">Company Name</label>
-    <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Business Name (Legal Entity)</label>
-    <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Type (Public, Private, etc.)</label>
-    <input type="text" name="company_type" value="<?= htmlspecialchars($userdata['company_type'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-</div>
-
-<div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">Industry / Sector</label>
-    <input type="text" name="industary" value="<?= htmlspecialchars($userdata['industary'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
- 
-  <div class="col-md-4">
-    <label class="form-label">Company Category</label>
-    <select class="custom-select2 form-control" name="company_category" style="width: 100%;">
-      <?php 
-        if (!empty($taxlist)) {
-          foreach ($taxlist as $key => $value) {
-            $selected = ($value['id'] == $tax_data['name']) ? 'selected' : '';
-      ?>
-        <option value="<?php echo $value['id']; ?>" <?php echo $selected; ?>>
-          <?php echo $value['category_name']; ?>
-        </option>
-      <?php
-          }
-        }
-      ?>
-    </select>
-  </div>
-</div>
-
-<div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">Founded Date</label>
-    <input type="date" name="founded_date" value="<?= htmlspecialchars($userdata['founded_date'] ?? '') ?>"  max="<?= date('Y-m-d'); ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Number of Employees</label>
-    <input type="number" min="0" name="no_employees" value="<?= htmlspecialchars($userdata['no_employees'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Legal Structure</label>
-    <input type="text" name="leger_structure" value="<?= htmlspecialchars($userdata['leger_structure'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-</div>
-
-<div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">Company Registration Number / CIN</label>
-    <input type="text" name="company_register_no" value="<?= htmlspecialchars($userdata['company_register_no'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Country / Region</label>
-    <input type="text" name="country" value="<?= htmlspecialchars($userdata['country'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Headquarters Address</label>
-    <input type="text" name="address" value="<?= htmlspecialchars($userdata['address'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-</div>
-
-<div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">State</label>
-    <input type="text" name="state" value="<?= htmlspecialchars($userdata['state'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">City</label>
-    <input type="text" name="city" value="<?= htmlspecialchars($userdata['city'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Company Address</label>
-    <input type="text" name="company_address" value="<?= htmlspecialchars($userdata['company_address'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-</div>
-
-<div class="row mb-3">
-  <div class="col-md-4">
-    <label class="form-label">Company Email ID</label>
-    <input type="email" name="company_email" value="<?= htmlspecialchars($userdata['company_email'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Company Website</label>
-    <input type="url" name="company_website" value="<?= htmlspecialchars($userdata['company_website'] ?? '') ?>" class="form-control form-control-sm">
-  </div>
-  <div class="col-md-4">
-    <label class="form-label">Company Logo / Photo</label>
-    <input type="file" name="company_logo" class="form-control form-control-sm">
-    <?php if (!empty($userdata['company_logo'])): ?>
-      <br>
-      <img src="<?php echo base_url(); ?>upload/channels/<?php echo ($userdata['company_logo']); ?>" alt="Uploaded Image" style="width: 100px; height: auto;">
-    <?php endif; ?>
-  </div>
-</div>
-
-<div class="text-center mt-4">
-  <button type="submit" class="buyer-submite-btn">Update Profile</button>
-</div>
-
-</form>
-
-
-<!-- SweetAlert CDN -->
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-<?php if ($this->session->flashdata('success')): ?>
-<script>
-Swal.fire({
-  title: 'Success!',
-  text: '<?= $this->session->flashdata('success'); ?>',
-  icon: 'success',
-  confirmButtonColor: '#3085d6',
-  confirmButtonText: 'OK'
-});
-</script>
-<?php endif; ?>
-
   </div>
 </div>
 
@@ -298,23 +442,27 @@ Swal.fire({
 
 
 <div id="postdeal" class="buyer-tab-content">
-    <div class="section-box">
+    <div class="amf-sp-panel" id="businessListPanel">
 
         <div id="tableSection" class="table-container" style="<?php echo empty($taxlist22) ? 'display: none;' : 'display: block;'; ?>">
+            <div class="amf-sp-panel-header">
+              <div>
+                <h2 class="amf-sp-panel-title">Registered Businesses</h2>
+                <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Manage your business entities and supporting due-diligence files.</p>
+              </div>
+              <button type="button" class="btn-sp-primary" id="addBusinessButton" onclick="toggleForm()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Business</button>
+            </div>
             <div class="table-responsive">
-           
-            <h5 class="text-center mb-4">  Business List</h5>
-            <button type="button" class="btn add-business-btn" id="addBusinessButton" onclick="toggleForm()">Add Business</button>
-                <table class="table table-bordered table-striped">
-                   <thead class="table-header-custom">
+                <table class="table amf-sp-table mb-0">
+                    <thead>
                         <tr>
-                            <th> ID</th>
+                            <th>ID</th>
                             <th>Company Name</th>
                             <th>Type</th>
                             <th>Industry</th>
                             <th>Country</th>
                             <th>Address</th>
-                            <th>Action</th>
+                            <th class="text-end">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -324,21 +472,21 @@ Swal.fire({
                             foreach ($taxlist22 as $getdata) {
                         ?>
                             <tr>
-                                <td><?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-                                <td><?php echo (!empty($getdata['company_name']) ? $getdata['company_name'] : 'none'); ?></td>
-                                <td><?php echo (!empty($getdata['type']) ? $getdata['type'] : 'none'); ?></td>
-                                <td><?php echo (!empty($getdata['industry']) ? $getdata['industry'] : 'none'); ?></td>
-                                <td><?php echo (!empty($getdata['country']) ? $getdata['country'] : 'none'); ?></td>
-                                <td><?php echo (!empty($getdata['headquater']) ? $getdata['headquater'] : 'none'); ?></td>
-                                <td>
-                                    <!-- Edit Icon -->
-                                    <a href="<?php echo base_url('Welcome/editbusiness/' . $getdata['id']); ?>" title="Edit">
-                                        <i class="fas fa-edit" style="color:#007bff; font-size:18px; margin-right:8px;"></i>
-                                    </a>
-                                    <!-- Delete Icon -->
-                                    <a href="<?php echo base_url('Welcome/delete/' . $getdata['id']); ?>" title="Delete" onclick="return confirm('Are you sure you want to delete this record?');">
-                                        <i class="fas fa-trash" style="color:#dc3545; font-size:18px;"></i>
-                                    </a>
+                                <td class="fw-semibold">#<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+                                <td class="fw-semibold"><?php echo htmlspecialchars(!empty($getdata['company_name']) ? $getdata['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars(!empty($getdata['type']) ? $getdata['type'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars(!empty($getdata['industry']) ? $getdata['industry'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars(!empty($getdata['country']) ? $getdata['country'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td><?php echo htmlspecialchars(!empty($getdata['headquater']) ? $getdata['headquater'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td class="text-end text-nowrap">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                      <a href="<?php echo base_url('Welcome/editbusiness/' . $getdata['id']); ?>" class="amf-sp-icon-btn" title="Edit Business" aria-label="Edit Business">
+                                          <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+                                      </a>
+                                      <a href="<?php echo base_url('Welcome/delete/' . $getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Business" aria-label="Delete Business" onclick="return confirm('Are you sure you want to delete this record?');">
+                                          <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+                                      </a>
+                                    </div>
                                 </td>
                             </tr>
                         <?php
@@ -352,25 +500,47 @@ Swal.fire({
         </div>
 
         <!-- No Data Message -->
-       <!-- No Data Message -->
-<div id="noDataMessage" class="text-center no-data-message" style="<?php echo !empty($taxlist22) ? 'display: none;' : 'display: block;'; ?>">
-    <p>You don’t have any business. Please add a business first.</p>
-    <button type="button" class="btn add-business-btn no-data-btn" onclick="toggleForm()">Add Business</button>
-</div>
+        <div id="noDataMessage" class="amf-sp-empty" style="<?php echo !empty($taxlist22) ? 'display: none;' : 'display: block;'; ?>">
+            <div class="amf-sp-empty-icon"><i class="fa-regular fa-building" aria-hidden="true"></i></div>
+            <h3 class="amf-sp-empty-title">No businesses registered yet</h3>
+            <p class="amf-sp-empty-desc mb-3">Add your first business entity to publish proposals and share due-diligence files with buyers.</p>
+            <button type="button" class="btn-sp-accent" onclick="toggleForm()"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add Business</button>
+        </div>
 
     </div>
 
     <!-- 5-Step Form (Initially Hidden) -->
-    <div class="section-box" id="businessFormContainer" style="display: none;">
-        <h5 class="text-center mb-4">Add Business</h5>
+    <div class="amf-sp-panel mb-0" id="businessFormContainer" style="display: none;">
+        <div class="amf-sp-panel-header">
+          <div>
+            <h2 class="amf-sp-panel-title">Add Business</h2>
+            <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Complete the 5-step onboarding wizard to register a new business entity.</p>
+          </div>
+          <button type="button" class="btn-sp-outline py-1 px-3" onclick="toggleForm()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to List</button>
+        </div>
         <form method="post" action="<?= base_url('Welcome/sellerpanel') ?>" enctype="multipart/form-data" onsubmit="return handleFormSubmit()">
             <!-- Step Indicator -->
-            <div class="step-indicators mb-4 text-center">
-                <span class="step-circle active">1</span>
-                <span class="step-circle">2</span>
-                <span class="step-circle">3</span>
-                <span class="step-circle">4</span>
-                <span class="step-circle">5</span>
+            <div class="amf-sp-stepper" role="list" aria-label="Business onboarding steps">
+                <div class="amf-sp-step-item" role="listitem">
+                  <span class="step-circle active">1</span>
+                  <span class="amf-sp-step-label">Company Info</span>
+                </div>
+                <div class="amf-sp-step-item" role="listitem">
+                  <span class="step-circle">2</span>
+                  <span class="amf-sp-step-label">Basic Docs</span>
+                </div>
+                <div class="amf-sp-step-item" role="listitem">
+                  <span class="step-circle">3</span>
+                  <span class="amf-sp-step-label">Financial</span>
+                </div>
+                <div class="amf-sp-step-item" role="listitem">
+                  <span class="step-circle">4</span>
+                  <span class="amf-sp-step-label">Commercial</span>
+                </div>
+                <div class="amf-sp-step-item" role="listitem">
+                  <span class="step-circle">5</span>
+                  <span class="amf-sp-step-label">Operational</span>
+                </div>
             </div>
 
             <!-- Step 1: Company Info -->
@@ -600,87 +770,101 @@ Swal.fire({
 </script>
 
 
-  <!-- Opportunity-->
-  
+<!-- My Proposals -->
 <div id="postoppo" class="buyer-tab-content">
-   <div class="section-box" > 
+  <div class="amf-sp-panel">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Submitted Proposals</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Track active, pending, and assigned opportunities.</p>
+      </div>
+      <span class="amf-sp-count-pill"><?php echo !empty($taxlist21) ? count($taxlist21) : 0; ?> Proposals</span>
+    </div>
+
+    <?php if (!empty($taxlist21)): ?>
       <div class="table-responsive">
-<table class="table table-bordered table-striped">
-   <thead class="table-header-custom">
-    <tr>
-      <th>DEL ID</th>
-      <th>Opportunity Title</th>
-      <th>Opportunity Category</th>
-      <th>Business Name</th>
-      <th>Description</th>
-      <th>Price</th>
-      <th>Status</th>
-      <th>Action</th>
-    </tr>
-  </thead>
-  <tbody>
-    <?php
-    $count = 1;
-    if (!empty($taxlist21)) {
-        foreach ($taxlist21 as $getdata) {
-            $category1 = $this->Common_model->getSingleRecordById('category', array('id' => $getdata['category']));
-            $category2 = $this->Common_model->getSingleRecordById('business', array('id' => $getdata['business_id']));
-    ?>
-    <tr>
-      <td>DL<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : 'none'); ?></td>
-      <td><?php echo (!empty($category1['category_name']) ? $category1['category_name'] : 'none'); ?></td>
-      <td><?php echo (!empty($category2['company_name']) ? $category2['company_name'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_description']) ? $getdata['opportunity_description'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : 'none'); ?></td>
-
-         <td>
-  <?php 
-    if (isset($getdata['status'])) {
-        if ($getdata['status'] == 1) {
-            echo '<span class="badge bg-success">Active</span>';
-        } elseif ($getdata['status'] == 0) {
-            echo '<span class="badge bg-danger">Inactive</span>';
-        } elseif ($getdata['status'] == 4) {
-            echo '<span class="badge bg-primary">Assigned</span>';
-        } else {
-            echo '<span class="badge bg-secondary">Unknown</span>';
-        }
-    } else {
-        echo '<span class="badge bg-secondary">N/A</span>';
-    }
-  ?>
-</td>
-
-
-      <!-- Actions -->
-      <td>
-        <a href="<?php echo base_url('Welcome/editoppounity/'.$getdata['id']); ?>" 
-           title="Edit" style="text-decoration:none;">
-           <i class="fa fa-edit" style="color:#007bff; font-size:18px; margin-right:8px;"></i>
-        </a>
-
-        <a href="<?php echo base_url('Welcome/deleteoppounity/'.$getdata['id']); ?>" 
-           title="Delete"
-           onclick="return confirm('Are you sure you want to delete this opportunity?');"
-           style="text-decoration:none;">
-           <i class="fa fa-trash" style="color:#dc3545; font-size:18px;"></i>
-        </a>
-      </td>
-    </tr>
-    <?php 
-        $count++;
-        }
-    }
-    ?>
-  </tbody>
-</table>
+        <table class="table amf-sp-table mb-0">
+          <thead>
+            <tr>
+              <th>Deal ID</th>
+              <th>Proposal Title</th>
+              <th>Category</th>
+              <th>Business</th>
+              <th>Description</th>
+              <th>Price</th>
+              <th>Status</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php
+            foreach ($taxlist21 as $getdata) {
+                $category1 = $this->Common_model->getSingleRecordById('category', array('id' => $getdata['category']));
+                $category2 = $this->Common_model->getSingleRecordById('business', array('id' => $getdata['business_id']));
+            ?>
+            <tr>
+              <td class="fw-semibold text-nowrap">DL<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+              <td class="fw-semibold"><?php echo htmlspecialchars(!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category1['category_name']) ? $category1['category_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category2['company_name']) ? $category2['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td>
+                <div class="text-truncate" style="max-width:200px;" title="<?php echo htmlspecialchars(!empty($getdata['opportunity_description']) ? $getdata['opportunity_description'] : '', ENT_QUOTES, 'UTF-8'); ?>">
+                  <?php echo htmlspecialchars(!empty($getdata['opportunity_description']) ? $getdata['opportunity_description'] : '—', ENT_QUOTES, 'UTF-8'); ?>
+                </div>
+              </td>
+              <td class="text-nowrap fw-medium"><?php echo htmlspecialchars(!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td>
+                <?php
+                  if (isset($getdata['status'])) {
+                      if ($getdata['status'] == 1) {
+                          echo '<span class="amf-sp-badge is-success">Active</span>';
+                      } elseif ($getdata['status'] == 0) {
+                          echo '<span class="amf-sp-badge is-warning">Inactive</span>';
+                      } elseif ($getdata['status'] == 4) {
+                          echo '<span class="amf-sp-badge is-info">Assigned</span>';
+                      } else {
+                          echo '<span class="amf-sp-badge is-neutral">Unknown</span>';
+                      }
+                  } else {
+                      echo '<span class="amf-sp-badge is-neutral">N/A</span>';
+                  }
+                ?>
+              </td>
+              <td class="text-end text-nowrap">
+                <div class="d-inline-flex align-items-center gap-1">
+                  <a href="<?php echo base_url('Welcome/editoppounity/'.$getdata['id']); ?>" class="amf-sp-icon-btn" title="Edit Proposal" aria-label="Edit Proposal">
+                    <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+                  </a>
+                  <a href="<?php echo base_url('Welcome/deleteoppounity/'.$getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Proposal" aria-label="Delete Proposal" onclick="return confirm('Are you sure you want to delete this opportunity?');">
+                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+                  </a>
+                </div>
+              </td>
+            </tr>
+            <?php } ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="amf-sp-empty">
+        <div class="amf-sp-empty-icon"><i class="fa-solid fa-briefcase" aria-hidden="true"></i></div>
+        <h3 class="amf-sp-empty-title">No proposals submitted yet</h3>
+        <p class="amf-sp-empty-desc">Use the form below to publish your first acquisition, merger, or equity proposal.</p>
+      </div>
+    <?php endif; ?>
   </div>
-</div>
-  <div class="section-box" >
-        <h6 style="text-align:center;">NOTE:-If a Seller hasn’t purchased a plan on the website, Proposal won’t be posted.</h6>
 
-  <h6 style="text-align:center;">Add Proposal</h6>
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Add Proposal</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Complete the details below to submit a new opportunity.</p>
+      </div>
+    </div>
+    <div class="alert alert-light border d-flex align-items-center gap-2 py-2 px-3 mb-3" style="font-size:13px;color:#475569;">
+      <i class="fa-solid fa-circle-info" style="color:var(--sp-accent);" aria-hidden="true"></i>
+      <span>An active seller plan is required before a proposal can be published.</span>
+    </div>
  <form id="proposalForm" action="<?= base_url('Welcome/saveoppounity') ?>" method="POST" enctype="multipart/form-data">
 
   <div class="row mb-3">
@@ -1047,303 +1231,244 @@ function addImage() {
 </div>
 </div>
 
-<!-- Bids -->
+<!-- Buyer Bids & Interest -->
 <div id="leads" class="buyer-tab-content">
-  <div class="table-responsive">
-  
-  <div class="section-box">
-    <h5>All Bids</h5>
+  <?php
+  $sp_all_bids_cnt = !empty($taxlist5) ? count($taxlist5) : 0;
+  $sp_open_bids_cnt = !empty($taxlist4) ? count($taxlist4) : 0;
+  $sp_rej_bids_cnt = !empty($taxlist3) ? count($taxlist3) : 0;
+  ?>
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Buyer Bids &amp; Interest</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Review incoming inquiries and accept or reject buyer bids.</p>
+      </div>
+      <div class="amf-sp-subtabs" role="tablist" aria-label="Filter buyer bids">
+        <button type="button" class="amf-sp-subtab-btn is-active" data-bid-pane="spBidsAll">
+          All Bids <span class="amf-sp-subtab-count"><?= $sp_all_bids_cnt ?></span>
+        </button>
+        <button type="button" class="amf-sp-subtab-btn" data-bid-pane="spBidsOpen">
+          Open <span class="amf-sp-subtab-count"><?= $sp_open_bids_cnt ?></span>
+        </button>
+        <button type="button" class="amf-sp-subtab-btn" data-bid-pane="spBidsRejected">
+          Rejected <span class="amf-sp-subtab-count"><?= $sp_rej_bids_cnt ?></span>
+        </button>
+      </div>
+    </div>
 
-    <!-- Original All Leads Table -->
-     <table class="table table-bordered">
-      <thead>
-        <tr>
-          <th>Deal ID</th>
-          <th>Company Name</th>
-                    <th>Oppounity Tittle</th>
-          <th>Status</th>
-          <th>Buyer Name</th>
-            <th>Price</th>
-            <th>Created Date</th>
-            <th>Accept & Reject</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-           <?php
-$count = 1; 
-if (!empty($taxlist5)) {
-    foreach ($taxlist5 as $getdata) { 
-        
-      $category1 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-      
-      $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
-      
-       $category3 = $this->Common_model->getSingleRecordById('category', array('id' => $category2['category']));
-        
-        $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-        
-         $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id']));
-        
-        // Status mapping
-        $statusText = 'none';
-        if (isset($getdata['status'])) {
-            switch ($getdata['status']) {
-                case 0:
-                    $statusText = 'Inactive';
-                    break;
-                case 1:
-                    $statusText = 'Active';
-                    break;
-                case 2:
-                    $statusText = 'Rejected';
-                    break;
-                case 3:
-                    $statusText = 'Complete';
-                    break;
-                default:
-                    $statusText = 'Unknown';
-                    break;
-            }
-        }
-?> 
-        <tr>
-          <td>DL<?php echo (!empty($getdata['deal_id']) ? $getdata['deal_id'] : 'none'); ?></td>
-          <td><?php echo (!empty($category5['company_name']) ? $category5['company_name'] : 'none'); ?></td>
-            <td><?php echo (!empty($category2['opportunity_title']) ? $category2['opportunity_title'] : 'none'); ?></td>
-          <td>Open</td>
-          <td><?php echo (!empty($category4['full_name']) ? $category4['full_name'] : 'none'); ?></td>
-          
-           <td><?php echo (!empty($getdata['comment']) ? $getdata['comment'] : 'none'); ?></td>
-           <td><?php echo (!empty($getdata['created_date']) ? $getdata['created_date'] : 'none'); ?></td>
-          <td>
-          <button type="button" class="buyer-submite-btn" 
-        data-userid="<?php echo $getdata['id']; ?>" 
-        data-status="1">
-    Accept
-</button>
+    <!-- All Bids Pane -->
+    <div id="spBidsAll" class="js-sp-bid-pane">
+      <?php if (!empty($taxlist5)): ?>
+        <div class="table-responsive">
+          <table class="table amf-sp-table mb-0">
+            <thead>
+              <tr>
+                <th>Deal ID</th>
+                <th>Company Name</th>
+                <th>Proposal Title</th>
+                <th>Status</th>
+                <th>Buyer Name</th>
+                <th>Bid Amount</th>
+                <th>Created Date</th>
+                <th class="text-end">Response</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php
+              foreach ($taxlist5 as $getdata):
+                $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
+                $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
+                $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id'] ?? 0));
+                $stCode = isset($getdata['status']) ? (int)$getdata['status'] : 0;
+                $stBadgeMap = array(
+                  0 => array('Open', 'is-warning'),
+                  1 => array('Active', 'is-success'),
+                  2 => array('Rejected', 'is-danger'),
+                  3 => array('Complete', 'is-info'),
+                );
+                $stBadge = $stBadgeMap[$stCode] ?? array('Unknown', 'is-neutral');
+              ?>
+                <tr>
+                  <td class="fw-semibold text-nowrap">DL<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'); ?></td>
+                  <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-medium"><?php echo htmlspecialchars(!empty($category2['opportunity_title']) ? $category2['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td><span class="amf-sp-badge <?= $stBadge[1] ?>"><?= $stBadge[0] ?></span></td>
+                  <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-end text-nowrap">
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <button type="button" class="amf-sp-btn-accept js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="1">
+                        <i class="fa-solid fa-check" aria-hidden="true"></i> Accept
+                      </button>
+                      <button type="button" class="amf-sp-btn-reject js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="2">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i> Reject
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php else: ?>
+        <div class="amf-sp-empty">
+          <div class="amf-sp-empty-icon"><i class="fa-solid fa-gavel" aria-hidden="true"></i></div>
+          <h3 class="amf-sp-empty-title">No buyer bids received yet</h3>
+          <p class="amf-sp-empty-desc">When buyers express interest or place bids on your proposals, they will appear here.</p>
+        </div>
+      <?php endif; ?>
+    </div>
 
-<button type="button" class="buyer-submite-btn" 
-        data-userid="<?php echo $getdata['id']; ?>" 
-        data-status="2">
-    Reject
-</button>
+    <!-- Open Bids Pane -->
+    <div id="spBidsOpen" class="js-sp-bid-pane d-none">
+      <?php if (!empty($taxlist4)): ?>
+        <div class="table-responsive">
+          <table class="table amf-sp-table mb-0">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Company Name</th>
+                <th>Status</th>
+                <th>Buyer Name</th>
+                <th>Bid Amount</th>
+                <th>Created Date</th>
+                <th class="text-end">Response</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php
+              foreach ($taxlist4 as $getdata):
+                $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
+                $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
+                $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id'] ?? 0));
+              ?>
+                <tr>
+                  <td class="fw-semibold text-nowrap">#<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+                  <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td><span class="amf-sp-badge is-warning">Open</span></td>
+                  <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-end text-nowrap">
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <button type="button" class="amf-sp-btn-accept js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="1">
+                        <i class="fa-solid fa-check" aria-hidden="true"></i> Accept
+                      </button>
+                      <button type="button" class="amf-sp-btn-reject js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="2">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i> Reject
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php else: ?>
+        <div class="amf-sp-empty">
+          <div class="amf-sp-empty-icon"><i class="fa-regular fa-clock" aria-hidden="true"></i></div>
+          <h3 class="amf-sp-empty-title">No open bids</h3>
+          <p class="amf-sp-empty-desc">All pending buyer inquiries have been reviewed.</p>
+        </div>
+      <?php endif; ?>
+    </div>
 
+    <!-- Rejected Bids Pane -->
+    <div id="spBidsRejected" class="js-sp-bid-pane d-none">
+      <?php if (!empty($taxlist3)): ?>
+        <div class="table-responsive">
+          <table class="table amf-sp-table mb-0">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Company Name</th>
+                <th>Status</th>
+                <th>Buyer Name</th>
+                <th>Bid Amount</th>
+                <th>Created Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php
+              foreach ($taxlist3 as $getdata):
+                $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
+                $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
+                $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id'] ?? 0));
+              ?>
+                <tr>
+                  <td class="fw-semibold text-nowrap">#<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+                  <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td><span class="amf-sp-badge is-danger">Rejected</span></td>
+                  <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php else: ?>
+        <div class="amf-sp-empty">
+          <div class="amf-sp-empty-icon"><i class="fa-regular fa-circle-xmark" aria-hidden="true"></i></div>
+          <h3 class="amf-sp-empty-title">No rejected bids</h3>
+          <p class="amf-sp-empty-desc">There are no rejected buyer inquiries on your account.</p>
+        </div>
+      <?php endif; ?>
+    </div>
+  </div>
+</div>
 
 <script>
 document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll(".buyer-submite-btn").forEach(btn => {
-        btn.addEventListener("click", function() {
-            let userId = this.getAttribute("data-userid");
-            let status = this.getAttribute("data-status");
-
-            fetch("<?php echo base_url('Welcome/acceptstatus'); ?>", {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: "id=" + userId + "&accept_status=" + status
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.status === "success") {
-                    alert("Status updated ✅");
-                    location.reload();
-                } else {
-                    alert("Error: " + data.message);
-                }
-            })
-            .catch(err => {
-                alert("Request failed ❌");
-                console.error(err);
-            });
-        });
+  // Sub-tab switching inside Buyer Bids & Interest
+  document.querySelectorAll('#leads .amf-sp-subtab-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var targetId = btn.getAttribute('data-bid-pane');
+      document.querySelectorAll('#leads .amf-sp-subtab-btn').forEach(function(b) { b.classList.remove('is-active'); });
+      btn.classList.add('is-active');
+      document.querySelectorAll('#leads .js-sp-bid-pane').forEach(function(pane) {
+        pane.classList.toggle('d-none', pane.id !== targetId);
+      });
     });
+  });
+
+  // Scoped Accept/Reject listener (prevents firing on unrelated buttons like Update Profile)
+  document.querySelectorAll('#leads .js-bid-status-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var userId = this.getAttribute('data-userid');
+      var status = this.getAttribute('data-status');
+      if (!userId || !status) return;
+
+      fetch("<?php echo base_url('Welcome/acceptstatus'); ?>", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "id=" + encodeURIComponent(userId) + "&accept_status=" + encodeURIComponent(status)
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === "success") {
+          if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: 'Updated', text: 'Bid status updated successfully.', icon: 'success', confirmButtonColor: '#091D32' })
+              .then(function() { location.reload(); });
+          } else {
+            alert("Status updated");
+            location.reload();
+          }
+        } else {
+          alert("Error: " + (data.message || "Failed to update"));
+        }
+      })
+      .catch(function(err) {
+        alert("Request failed");
+        console.error(err);
+      });
+    });
+  });
 });
 </script>
 
-
-        </td>
-          <td>
-      
-
-            <button class="action-btn btn-sm btn-outline-danger"><i class="fas fa-trash-alt"></i></button>
-          </td>
-        </tr>
-        <?php 
-        $count++;
-    }
-}
-?>
-        
-      </tbody>
-    </table>
-</div>
-    <!-- Open Leads Table -->
-  <div class="section-box">
-    <h5>Open Bids</h5>
-    <table class="table table-bordered">
-      <thead>
-        <tr>
-          <th>Deal ID</th>
-          <th>Company Name</th>
-          <th>Status</th>
-          <th>Buyer Name</th>
-            <th>Price</th>
-            <th>Created Date</th>
-             <th>Accept & Reject</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-           <?php
-$count = 1; 
-if (!empty($taxlist4)) {
-    foreach ($taxlist4 as $getdata) { 
-        
-      $category1 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-      
-      $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
-      
-       $category3 = $this->Common_model->getSingleRecordById('category', array('id' => $category2['category']));
-        
-        $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-        
-         $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id']));
-        
-        // Status mapping
-        $statusText = 'none';
-        if (isset($getdata['status'])) {
-            switch ($getdata['status']) {
-                case 0:
-                    $statusText = 'Inactive';
-                    break;
-                case 1:
-                    $statusText = 'Active';
-                    break;
-                case 2:
-                    $statusText = 'Rejected';
-                    break;
-                case 3:
-                    $statusText = 'Complete';
-                    break;
-                default:
-                    $statusText = 'Unknown';
-                    break;
-            }
-        }
-?> 
-        <tr>
-          <td><?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-          <td><?php echo (!empty($category5['company_name']) ? $category5['company_name'] : 'none'); ?></td>
-          <td>Open</td>
-          <td><?php echo (!empty($category4['full_name']) ? $category4['full_name'] : 'none'); ?></td>
-          
-           <td><?php echo (!empty($getdata['comment']) ? $getdata['comment'] : 'none'); ?></td>
-           <td><?php echo (!empty($getdata['created_date']) ? $getdata['created_date'] : 'none'); ?></td>
-          
-            <td>
-            <button type="submit" class="buyer-submite-btn" data-id="<?php echo $getdata['id']; ?>">
-          Accept
-        </button>
-
-             <button type="submit" class="buyer-submite-btn" data-id="<?php echo $getdata['id']; ?>">
-          Reject
-        </button>
-        </td>
-          <td>
-     
-            <button class="action-btn btn-sm btn-outline-danger"><i class="fas fa-trash-alt"></i></button>
-          </td>
-        </tr>
-        <?php 
-        $count++;
-    }
-}
-?>
-        
-      </tbody>
-    </table>
-    </div>
-</div>
-    <!--Rejected Leads Table -->
-    <div class="section-box">
-    <h5>Rejected Bids</h5>
-   <table class="table table-bordered">
-      <thead>
-        <tr>
-          <th>Deal ID</th>
-          <th>Company Name</th>
-          <th>Status</th>
-          <th>Buyer Name</th>
-            <th>Price</th>
-            <th>Created Date</th>
-              
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-           <?php
-$count = 1; 
-if (!empty($taxlist3)) {
-    foreach ($taxlist3 as $getdata) { 
-        
-      $category1 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-      
-      $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
-      
-       $category3 = $this->Common_model->getSingleRecordById('category', array('id' => $category2['category']));
-        
-        $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-        
-         $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id']));
-        
-        // Status mapping
-        $statusText = 'none';
-        if (isset($getdata['status'])) {
-            switch ($getdata['status']) {
-                case 0:
-                    $statusText = 'Inactive';
-                    break;
-                case 1:
-                    $statusText = 'Active';
-                    break;
-                case 2:
-                    $statusText = 'Rejected';
-                    break;
-                case 3:
-                    $statusText = 'Complete';
-                    break;
-                default:
-                    $statusText = 'Unknown';
-                    break;
-            }
-        }
-?> 
-        <tr>
-          <td><?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-          <td><?php echo (!empty($category5['company_name']) ? $category5['company_name'] : 'none'); ?></td>
-          <td>Open</td>
-          <td><?php echo (!empty($category4['full_name']) ? $category4['full_name'] : 'none'); ?></td>
-          
-           <td><?php echo (!empty($getdata['comment']) ? $getdata['comment'] : 'none'); ?></td>
-           <td><?php echo (!empty($getdata['created_date']) ? $getdata['created_date'] : 'none'); ?></td>
-          
-          <td>
-    
-
-            <button class="action-btn btn-sm btn-outline-danger"><i class="fas fa-trash-alt"></i></button>
-          </td>
-        </tr>
-        <?php 
-        $count++;
-    }
-}
-?>
-        
-      </tbody>
-    </table>
-    </div>
-   
-</div>
 <!-- Edit/Action Modal -->
 <div class="modal fade" id="bidActionModal" tabindex="-1" aria-labelledby="bidActionModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
@@ -1364,187 +1489,183 @@ if (!empty($taxlist3)) {
   </div>
 </div>
 
-</div>
-<!--plan-->
+<!-- My Plan -->
 <div id="assignedplan" class="buyer-tab-content" style="display: none;">
-  <div class="section-box mt-4 text-center">
-    <h3 class="mb-4 fw-bold">Flexible <span class="text-warning">Pricing Plan</span></h3>
-    
-    
-   
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Subscription Plans</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Choose a plan to publish and manage your proposals on AcquiMerge.</p>
+      </div>
+    </div>
 
-    <div class="row justify-content-center">
-  <?php
-  if (!empty($taxlist12)) {
-      // session से current user का id
-      $user_id = $this->session->userdata(USER_SESSION)['id'] ?? 0;
+    <div class="row g-3">
+      <?php
+      if (!empty($taxlist12)) {
+          $user_id = $this->session->userdata(USER_SESSION)['id'] ?? 0;
+          $currentUser = $this->db->get_where('customerlist', ['id' => $user_id])->row_array();
+          $activePlanId = $currentUser['plan_id'] ?? 0;
 
-      // current user की details (customerlist से)
-      $currentUser = $this->db->get_where('customerlist', ['id' => $user_id])->row_array();
-      $activePlanId = $currentUser['plan_id'] ?? 0;
-
-      foreach ($taxlist12 as $getdata) {
-          // Assign card background color based on plan
-          $cardClass = "basic-card";
-          if (stripos($getdata['plan_name'], 'Premium') !== false) {
-              $cardClass = "premium-card";
-          } elseif (stripos($getdata['plan_name'], 'Platinum') !== false) {
-              $cardClass = "enterprise-card";
-          }
-          ?>
-          
-          <div class="col-md-4 mb-4 d-flex">
-            <div class="pricing-card <?= $cardClass; ?> shadow-sm p-4 rounded flex-fill d-flex flex-column">
-
-              <h2 class="fw-bold text-dark mb-3">
-                <?= $getdata['plan_name'] ?? '0'; ?> 
-              </h2>
-
-              <!-- Price -->
-              <h2 class="fw-bold text-dark mb-3">
-                ₹ <?= $getdata['price'] ?? '0'; ?> 
-                <small class="text-muted fs-6">/ plan</small>
-              </h2>
-
-              <!-- Features -->
-              <ul class="list-unstyled text-start mb-4 flex-grow-1">
-                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Opportunity Limit: <?= $getdata['oppounity_limit'] ?? 'N/A'; ?></li>
-                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Priority Support</li>
-                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Access to Premium Deals</li>
-                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Dashboard Reports</li>
-              </ul>
-
-              <!-- Action -->
-              <div>
-                <?php if ($getdata['id'] == $activePlanId) { ?>
-                    <!-- Already Active -->
-                    <button class="btn btn-success w-100 fw-bold" disabled>
-                      Activated
-                    </button>
-                <?php } else { ?>
-                    <!-- Not Active -->
-                    <form method="post" action="<?= base_url('Welcome/planpost'); ?>">
-                      <input type="hidden" name="plan_id" value="<?= $getdata['id']; ?>">
-                      <button type="submit" class="btn btn-warning w-100 fw-bold">
-                        Pay & Activate Plan
-                      </button>
-                    </form>
-                <?php } ?>
+          foreach ($taxlist12 as $getdata) {
+              $is_active_plan = ($getdata['id'] == $activePlanId);
+      ?>
+          <div class="col-md-6 col-xl-4">
+            <div class="amf-sp-plan-card <?= $is_active_plan ? 'is-active-plan' : ''; ?>">
+              <div class="d-flex align-items-center justify-content-between gap-2">
+                <h3 class="amf-sp-plan-name"><?= htmlspecialchars($getdata['plan_name'] ?? 'Plan', ENT_QUOTES, 'UTF-8'); ?></h3>
+                <?php if ($is_active_plan): ?>
+                  <span class="amf-sp-badge is-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Active</span>
+                <?php endif; ?>
               </div>
 
+              <div class="amf-sp-plan-price">
+                &#8377; <?= htmlspecialchars($getdata['price'] ?? '0', ENT_QUOTES, 'UTF-8'); ?>
+                <small>/ plan</small>
+              </div>
+
+              <ul class="amf-sp-plan-features">
+                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Opportunity Limit: <strong><?= htmlspecialchars($getdata['oppounity_limit'] ?? 'N/A', ENT_QUOTES, 'UTF-8'); ?></strong></li>
+                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Priority Support</li>
+                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Access to Premium Deals</li>
+                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Dashboard Reports</li>
+              </ul>
+
+              <div class="mt-auto">
+                <?php if ($is_active_plan): ?>
+                  <button type="button" class="btn-sp-outline w-100 justify-content-center" disabled style="opacity:0.75;cursor:default;">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i> Activated
+                  </button>
+                <?php else: ?>
+                  <form method="post" action="<?= base_url('Welcome/planpost'); ?>">
+                    <input type="hidden" name="plan_id" value="<?= (int)$getdata['id']; ?>">
+                    <button type="submit" class="btn-sp-accent w-100 justify-content-center">
+                      Pay &amp; Activate Plan
+                    </button>
+                  </form>
+                <?php endif; ?>
+              </div>
             </div>
           </div>
-          
-          <?php
-      }
-  } else {
-      echo '<p class="text-muted">No plan assigned yet.</p>';
-  }
-  ?>
-</div>
-
+      <?php
+          }
+      } else {
+      ?>
+          <div class="col-12">
+            <div class="amf-sp-empty">
+              <div class="amf-sp-empty-icon"><i class="fa-regular fa-credit-card" aria-hidden="true"></i></div>
+              <h3 class="amf-sp-empty-title">No plans available</h3>
+              <p class="amf-sp-empty-desc">No subscription plans are currently assigned or available.</p>
+            </div>
+          </div>
+      <?php } ?>
+    </div>
   </div>
 </div>
 
-<!-- Bootstrap Icons -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css" />
-
-
-
-
-<!-- asset closure -->
+<!-- Asset Closure -->
 <div id="assetclosure" class="buyer-tab-content">
-  <div class="section-box">
-    <h5>Asset Closure</h5>
-    <table class="table table-bordered">
-      <thead>
-        <tr>
-          <th>Deal ID</th>
-          <th>Asset Name</th>
-          <th>Buyer Name</th>
-          <th>Seller Name</th>
-          <th>Deal Amount</th>
-          <th>Asset Value</th>
-          <th>Closure Status</th>
-          <th>Closure File(s)</th>
-          <th>Closure Date</th>
-          <th>Comment</th>
-          <th>Asset File(s)</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php
-        $count = 1; 
-        if (!empty($taxlist10)) {
-          foreach ($taxlist10 as $getdata) { 
-            $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
-            $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['buyer_id']));
-            $category4 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
-            $category5 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id']));
-           
-           
-        ?>
-        <tr>
-          <td>DL<?php echo (!empty($category4['id']) ? $category4['id'] : 'none'); ?></td>
-          <td><?php echo (!empty($category4['opportunity_title']) ? $category4['opportunity_title'] : 'none'); ?></td>
-          <td><?php echo (!empty($category3['full_name']) ? $category3['full_name'] : 'none'); ?></td>
-          <td><?php echo (!empty($category2['full_name']) ? $category2['full_name'] : 'none'); ?></td>
-          <td><?php echo (!empty($category5['comment']) ? $category5['comment'] : 'none'); ?></td>
-           <td><?php echo (!empty($getdata['transation_value']) ? $getdata['transation_value'] : 'none'); ?></td>
-          <td id="closureStatus">Complete</td>
-          <td>
-            <!-- Show existing closure files if available -->
-            <?php if (!empty($getdata['agreement_file'])) { ?>
-              <a href="<?php echo base_url('upload/channels/'.$getdata['agreement_file']); ?>" target="_blank" class="action-btn btn-sm btn-secondary">View</a>
-            <?php } else { echo "No File"; } ?>
-          </td>
-          <td><?php echo (!empty($getdata['closer_date']) ? $getdata['closer_date'] : 'none'); ?></td>
-          
-          <!-- Comment input -->
-          <td>
-            <form role="form" enctype="multipart/form-data" method="post" action="<?php echo base_url();?>/Welcome/assetscloser">
-                
-             <textarea name="comment" class="form-control" rows="4" placeholder="Enter comment..." required></textarea>
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Asset Closure</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Submit handover comments and final asset closure files for completed deals.</p>
+      </div>
+      <span class="amf-sp-count-pill"><?php echo !empty($taxlist10) ? count($taxlist10) : 0; ?> Deals</span>
+    </div>
 
-          </td>
-          
-          <!-- File Upload + Add More -->
-          <td>
-              <div id="fileUploadsContainer">
-                <input type="file" name="closer_file[]" class="form-control mb-2" required>
-              </div>
-             <button type="button" class="action-btn btn-sm btn-secondary" onclick="addMoreFiles(this)">Add More</button>
-
-
-              <input type="hidden" name="deal_id" value="<?php echo !empty($getdata['deal_id']) ? $getdata['deal_id'] : ''; ?>">
-              <input type="hidden" name="buyer_id" value="<?php echo !empty($getdata['user_id']) ? $getdata['user_id'] : ''; ?>">
-              <input type="hidden" name="seller_id" value="<?php echo !empty($getdata['seller_id']) ? $getdata['seller_id'] : ''; ?>">
-              <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
+    <?php if (!empty($taxlist10)): ?>
+      <div class="table-responsive">
+        <table class="table amf-sp-table mb-0">
+          <thead>
+            <tr>
+              <th>Deal ID</th>
+              <th>Asset Name</th>
+              <th>Buyer</th>
+              <th>Seller</th>
+              <th>Deal Amount</th>
+              <th>Asset Value</th>
+              <th>Status</th>
+              <th>Closure File</th>
+              <th>Closure Date</th>
+              <th>Comment</th>
+              <th>Asset File(s)</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php
+            $count = 1;
+            foreach ($taxlist10 as $getdata) {
+              $ac_form_id = 'spAssetClosureForm_' . (int)$count;
+              $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
+              $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['buyer_id']));
+              $category4 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
+              $category5 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id']));
+            ?>
+            <tr>
+              <td class="fw-semibold text-nowrap">DL<?php echo (!empty($category4['id']) ? (int)$category4['id'] : '—'); ?></td>
+              <td class="fw-medium"><?php echo htmlspecialchars(!empty($category4['opportunity_title']) ? $category4['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category3['full_name']) ? $category3['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category2['full_name']) ? $category2['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td class="text-nowrap"><?php echo htmlspecialchars(!empty($category5['comment']) ? $category5['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td class="text-nowrap fw-semibold"><?php echo htmlspecialchars(!empty($getdata['transation_value']) ? $getdata['transation_value'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><span class="amf-sp-badge is-success">Complete</span></td>
+              <td class="text-nowrap">
+                <?php if (!empty($getdata['agreement_file'])) { ?>
+                  <a href="<?php echo base_url('upload/channels/'.$getdata['agreement_file']); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View Closure File">
+                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                  </a>
+                <?php } else { echo '<span class="text-muted">No file</span>'; } ?>
               </td>
-              
-               <td><button type="submit" class="btn btn-success" style="width:144px;">Send</button></td>
-            </form>
-          
-         
-        </tr>
-        <?php
-            $count++;
-          }
-        }
-        ?>
-      </tbody>
-    </table>
+              <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['closer_date']) ? $getdata['closer_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td style="min-width:190px;">
+                <form id="<?php echo $ac_form_id; ?>" enctype="multipart/form-data" method="post" action="<?php echo base_url('Welcome/assetscloser'); ?>">
+                  <input type="hidden" name="deal_id" value="<?php echo !empty($getdata['deal_id']) ? htmlspecialchars($getdata['deal_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="buyer_id" value="<?php echo !empty($getdata['user_id']) ? htmlspecialchars($getdata['user_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="seller_id" value="<?php echo !empty($getdata['seller_id']) ? htmlspecialchars($getdata['seller_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? htmlspecialchars($tax_data['id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                </form>
+                <textarea form="<?php echo $ac_form_id; ?>" name="comment" class="form-control form-control-sm" rows="2" placeholder="Enter comment..." required></textarea>
+              </td>
+              <td style="min-width:200px;">
+                <div class="js-ac-files-container">
+                  <input form="<?php echo $ac_form_id; ?>" type="file" name="closer_file[]" class="form-control form-control-sm mb-2" required>
+                </div>
+                <button type="button" class="btn-sp-outline py-1 px-2" style="font-size:11.5px;" data-form-id="<?php echo $ac_form_id; ?>" onclick="addMoreFiles(this)">+ Add File</button>
+              </td>
+              <td class="text-end text-nowrap">
+                <button form="<?php echo $ac_form_id; ?>" type="submit" class="btn-sp-primary py-1 px-3">
+                  <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send
+                </button>
+              </td>
+            </tr>
+            <?php
+              $count++;
+            }
+            ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="amf-sp-empty">
+        <div class="amf-sp-empty-icon"><i class="fa-regular fa-circle-check" aria-hidden="true"></i></div>
+        <h3 class="amf-sp-empty-title">No asset closures ready</h3>
+        <p class="amf-sp-empty-desc">Deals that complete financial closure will appear here for final asset handover.</p>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
 <script>
-  function addMoreFiles() {
-    var container = document.getElementById("fileUploadsContainer");
+  function addMoreFiles(btn) {
+    var container = btn && btn.parentElement ? btn.parentElement.querySelector('.js-ac-files-container') : null;
+    if (!container) return;
     var input = document.createElement("input");
     input.type = "file";
     input.name = "closer_file[]";
-    input.className = "form-control mb-2";
+    input.className = "form-control form-control-sm mb-2";
+    var formId = btn.getAttribute('data-form-id');
+    if (formId) input.setAttribute('form', formId);
     container.appendChild(input);
   }
 </script>
@@ -1603,156 +1724,164 @@ if (!empty($taxlist3)) {
 
   <!-- Notifications -->
   <div id="notifications" class="buyer-tab-content">
-    <div class="section-box">
-      <h5>Notifications</h5>
-<table class="table table-bordered table-striped">
-  <thead>
-    <tr>
-      <th>DEL ID</th>
-      <th>Opportunity Title</th>
-      <th>Opportunity Category</th>
-      <th>Business Name</th>
-      <th>Description</th>
-      <th>Price</th>
-      <th>Status</th>
-    </tr>
-  </thead>
-  <tbody>
-    <?php
-    $count = 1;
-    if (!empty($taxlist21)) {
-        foreach ($taxlist21 as $getdata) {
-            $category1 = $this->Common_model->getSingleRecordById('category', array('id' => $getdata['category']));
-            $category2 = $this->Common_model->getSingleRecordById('business', array('id' => $getdata['business_id']));
-    ?>
-    <tr>
-      <td>DEL<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : 'none'); ?></td>
-      <td><?php echo (!empty($category1['category_name']) ? $category1['category_name'] : 'none'); ?></td>
-      <td><?php echo (!empty($category2['company_name']) ? $category2['company_name'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_description']) ? $getdata['opportunity_description'] : 'none'); ?></td>
-      <td><?php echo (!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : 'none'); ?></td>
-
-         <td>
-  <?php 
-    if (isset($getdata['status'])) {
-        if ($getdata['status'] == 1) {
-            echo '<span class="badge bg-success">Active</span>';
-        } elseif ($getdata['status'] == 0) {
-            echo '<span class="badge bg-danger">Inactive</span>';
-        } elseif ($getdata['status'] == 4) {
-            echo '<span class="badge bg-primary">Assigned</span>';
-        } else {
-            echo '<span class="badge bg-secondary">Unknown</span>';
-        }
-    } else {
-        echo '<span class="badge bg-secondary">N/A</span>';
-    }
-  ?>
-</td>
-
-    </tr>
-    <?php 
-        $count++;
-        }
-    }
-    ?>
-  </tbody>
-</table>
-
+    <div class="amf-sp-panel mb-0">
+      <div class="amf-sp-panel-header">
+        <div>
+          <h2 class="amf-sp-panel-title">Proposal Status Updates</h2>
+          <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Current status across your submitted opportunities.</p>
+        </div>
+        <span class="amf-sp-count-pill"><?php echo !empty($taxlist21) ? count($taxlist21) : 0; ?> Updates</span>
+      </div>
+      <?php if (!empty($taxlist21)): ?>
+        <div class="table-responsive">
+          <table class="table amf-sp-table mb-0">
+            <thead>
+              <tr>
+                <th>Deal ID</th>
+                <th>Proposal Title</th>
+                <th>Category</th>
+                <th>Business Name</th>
+                <th>Description</th>
+                <th>Price</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <?php
+              foreach ($taxlist21 as $getdata) {
+                  $category1 = $this->Common_model->getSingleRecordById('category', array('id' => $getdata['category']));
+                  $category2 = $this->Common_model->getSingleRecordById('business', array('id' => $getdata['business_id']));
+              ?>
+              <tr>
+                <td class="fw-semibold text-nowrap">DEL<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+                <td class="fw-medium"><?php echo htmlspecialchars(!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><?php echo htmlspecialchars(!empty($category1['category_name']) ? $category1['category_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><?php echo htmlspecialchars(!empty($category2['company_name']) ? $category2['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><div class="text-truncate" style="max-width:200px;"><?php echo htmlspecialchars(!empty($getdata['opportunity_description']) ? $getdata['opportunity_description'] : '—', ENT_QUOTES, 'UTF-8'); ?></div></td>
+                <td class="text-nowrap"><?php echo htmlspecialchars(!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td>
+                  <?php
+                    if (isset($getdata['status'])) {
+                        if ($getdata['status'] == 1) {
+                            echo '<span class="amf-sp-badge is-success">Active</span>';
+                        } elseif ($getdata['status'] == 0) {
+                            echo '<span class="amf-sp-badge is-warning">Inactive</span>';
+                        } elseif ($getdata['status'] == 4) {
+                            echo '<span class="amf-sp-badge is-info">Assigned</span>';
+                        } else {
+                            echo '<span class="amf-sp-badge is-neutral">Unknown</span>';
+                        }
+                    } else {
+                        echo '<span class="amf-sp-badge is-neutral">N/A</span>';
+                    }
+                  ?>
+                </td>
+              </tr>
+              <?php } ?>
+            </tbody>
+          </table>
+        </div>
+      <?php else: ?>
+        <div class="amf-sp-empty">
+          <div class="amf-sp-empty-icon"><i class="fa-regular fa-bell" aria-hidden="true"></i></div>
+          <h3 class="amf-sp-empty-title">No updates yet</h3>
+          <p class="amf-sp-empty-desc">Proposal status changes will appear here.</p>
+        </div>
+      <?php endif; ?>
     </div>
   </div>
 
- <!-- Assign Agreeement-->
+ <!-- Counter-Sign Agreement (existing DOM ID #logout preserved) -->
  <div id="logout" class="buyer-tab-content">
-  <div class="section-box">
-    <h5>Counter-Sign Agreement</h5>
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Counter-Sign Agreement</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Review buyer-signed agreements and upload your counter-signed copy.</p>
+      </div>
+      <span class="amf-sp-count-pill"><?php echo !empty($taxlist7) ? count($taxlist7) : 0; ?> Agreements</span>
+    </div>
 
-    <table class="table table-bordered align-middle">
-      <thead class="table-light">
-        <tr>
-          <th>#</th>
-          <th>Agreement</th>
-          <th>Admin File</th>
-          <th>Buyer Signed Status</th>
-          <th>Seller Signed File</th>
-          <th>Comment</th>
-          <th>Upload Signed</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <?php
-        $count = 1;
-        if (!empty($taxlist7)) {
-          foreach ($taxlist7 as $getdata) {
-        ?>
+    <?php if (!empty($taxlist7)): ?>
+      <div class="table-responsive">
+        <table class="table amf-sp-table mb-0">
+          <thead>
             <tr>
-              <td><?php echo $count; ?></td>
-
-              <!-- Agreement ID -->
-              <td>DEL<?php echo (!empty($getdata['deal_id']) ? $getdata['deal_id'] : 'none'); ?></td>
-
-              <!-- Admin File -->
-              <td>
-                <?php if (!empty($getdata['buyer_assign'])): ?>
-                  <a href="<?php echo (base_url('upload/channels/') . $getdata['buyer_assign']); ?>" target="_blank">
-                    <img src="<?php echo base_url(); ?>upload/channels/download.png" 
-                         style="width:45px; height:45px; object-fit:cover;" title="View File">
-                  </a>
-                  <div>
-                    <a href="<?php echo (base_url('upload/channels/') . $getdata['buyer_assign']); ?>" 
-                       download class="btn btn-sm btn-outline-primary mt-2">Download</a>
-                  </div>
-                <?php else: ?>
-                  <span class="text-muted">No File</span>
-                <?php endif; ?>
-              </td>
-
-              <!-- Buyer Status -->
-              <td>
-                <?php if (!empty($getdata['buyer_status']) && $getdata['buyer_status'] == 1): ?>
-                  <span class="badge bg-success">Complete</span>
-                <?php else: ?>
-                  <span class="badge bg-warning text-dark">Pending</span>
-                <?php endif; ?>
-              </td>
-
-              <!-- Seller Status -->
-              <td>
-                <?php if (!empty($getdata['seller_status']) && $getdata['seller_status'] == 1): ?>
-                  <span class="badge bg-success">Complete</span>
-                <?php else: ?>
-                  <span class="badge bg-warning text-dark">Pending</span>
-                <?php endif; ?>
-              </td>
-
-              <!-- Comment Column -->
-              <td>
-                <form role="form" enctype="multipart/form-data" method="post" 
-                      action="<?php echo base_url(); ?>Welcome/assignselleragreement">
-                  <input type="hidden" name="deal_id" value="<?php echo $getdata['deal_id']; ?>">
-                  <input type="hidden" name="buyer_id" value="<?php echo $getdata['buyer_id']; ?>">
-                  <input type="hidden" name="seller_id" value="<?php echo $getdata['seller_id']; ?>">
-
-                  <!-- Larger Comment Box -->
-                  <textarea class="form-control" name="comment" rows="3" placeholder="Enter your comment..."><?php echo !empty($getdata['comment']) ? htmlspecialchars($getdata['comment']) : ''; ?></textarea>
-              </td>
-
-              <!-- Upload Column -->
-              <td>
-                  <input type="file" class="form-control mb-2" name="seller_assign" required>
-                  <button type="submit" name="submit" class="btn btn-primary btn-sm">Upload</button>
-                </form>
-              </td>
+              <th>#</th>
+              <th>Agreement</th>
+              <th>Buyer Signed File</th>
+              <th>Buyer Status</th>
+              <th>Seller Status</th>
+              <th>Comment</th>
+              <th>Upload Counter-Signed</th>
             </tr>
-        <?php
-            $count++;
-          }
-        }
-        ?>
-      </tbody>
-    </table>
+          </thead>
+          <tbody>
+            <?php
+            $count = 1;
+            foreach ($taxlist7 as $getdata) {
+              $cs_form_id = 'spCounterSignForm_' . (int)$count;
+            ?>
+              <tr>
+                <td><?php echo $count; ?></td>
+                <td class="fw-semibold text-nowrap">DEL<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'); ?></td>
+                <td class="text-nowrap">
+                  <?php if (!empty($getdata['buyer_assign'])): ?>
+                    <div class="d-inline-flex align-items-center gap-1">
+                      <a href="<?php echo base_url('upload/channels/' . $getdata['buyer_assign']); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View File">
+                        <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                      </a>
+                      <a href="<?php echo base_url('upload/channels/' . $getdata['buyer_assign']); ?>" download class="amf-sp-icon-btn" title="Download File">
+                        <i class="fa-solid fa-download" aria-hidden="true"></i>
+                      </a>
+                    </div>
+                  <?php else: ?>
+                    <span class="text-muted">No file</span>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <?php if (!empty($getdata['buyer_status']) && $getdata['buyer_status'] == 1): ?>
+                    <span class="amf-sp-badge is-success">Complete</span>
+                  <?php else: ?>
+                    <span class="amf-sp-badge is-warning">Pending</span>
+                  <?php endif; ?>
+                </td>
+                <td>
+                  <?php if (!empty($getdata['seller_status']) && $getdata['seller_status'] == 1): ?>
+                    <span class="amf-sp-badge is-success">Complete</span>
+                  <?php else: ?>
+                    <span class="amf-sp-badge is-warning">Pending</span>
+                  <?php endif; ?>
+                </td>
+                <td style="min-width:190px;">
+                  <form id="<?php echo $cs_form_id; ?>" enctype="multipart/form-data" method="post" action="<?php echo base_url('Welcome/assignselleragreement'); ?>">
+                    <input type="hidden" name="deal_id" value="<?php echo htmlspecialchars($getdata['deal_id'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="buyer_id" value="<?php echo htmlspecialchars($getdata['buyer_id'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="seller_id" value="<?php echo htmlspecialchars($getdata['seller_id'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                  </form>
+                  <textarea form="<?php echo $cs_form_id; ?>" class="form-control form-control-sm" name="comment" rows="2" placeholder="Enter your comment..."><?php echo !empty($getdata['comment']) ? htmlspecialchars($getdata['comment'], ENT_QUOTES, 'UTF-8') : ''; ?></textarea>
+                </td>
+                <td style="min-width:210px;">
+                  <input form="<?php echo $cs_form_id; ?>" type="file" class="form-control form-control-sm mb-2" name="seller_assign" required>
+                  <button form="<?php echo $cs_form_id; ?>" type="submit" name="submit" class="btn-sp-primary py-1 px-3 w-100 justify-content-center">
+                    <i class="fa-solid fa-upload" aria-hidden="true"></i> Upload
+                  </button>
+                </td>
+              </tr>
+            <?php
+              $count++;
+            }
+            ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="amf-sp-empty">
+        <div class="amf-sp-empty-icon"><i class="fa-solid fa-file-signature" aria-hidden="true"></i></div>
+        <h3 class="amf-sp-empty-title">No agreements awaiting counter-signature</h3>
+        <p class="amf-sp-empty-desc">Once buyers sign an uploaded agreement, it will appear here for your counter-signature.</p>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -1761,63 +1890,12 @@ if (!empty($taxlist3)) {
 <?php 
 $userdata = $this->session->userdata(USER_SESSION);
 ?>
- <!-- Documents -->
+<!-- Documents & Verification -->
 <div id="documents" class="buyer-tab-content">
-  <div class="section-box">
-    <h5 class="text-center mb-3">Document Verification</h5>
-    <p class="text-center mb-4">Select document type, upload, and submit for verification.</p>
-
-<a href="<?= base_url('Welcome/view_document') ?>" 
-   class="btn btn-primary" 
-   style="margin-left:1340px;width:110px;">
-   View Document
-</a>
-
-
-    <form method="post" action="<?= base_url('Welcome/document') ?>" enctype="multipart/form-data" class="p-4">
-      <div class="row g-3">
-
-        <!-- Document Type Dropdown -->
-        <div class="col-md-6 offset-md-3">
-          <label class="form-label">Select Document Type</label>
-          <select name="document_type" class="form-control" required>
-            <option value="" disabled selected>Choose document</option>
-            <option value="pan">PAN Card</option>
-            <option value="aadhaar">Aadhaar Card</option>
-            <option value="voter_id">Voter ID</option>
-            <option value="driving_license">Driving License</option>
-            <option value="passport">Passport</option>
-            <option value="ration_card">Ration Card</option>
-            <option value="birth_certificate">Birth Certificate</option>
-
-            <!-- Business / Tax Documents -->
-            <option value="gst">GST Certificate</option>
-            <option value="msme">MSME Certificate</option>
-            <option value="udyog_aadhaar">Udyog Aadhaar</option>
-            <option value="company_incorporation">Company Incorporation Certificate</option>
-            <option value="tan">TAN Certificate</option>
-
-   
-
-            <!-- Other -->
-            <option value="other">Other</option>
-          </select>
-        </div>
-
-        <!-- File Upload -->
-        <div class="col-md-6 offset-md-3">
-          <label class="form-label">Upload Document</label>
-          <input type="file" name="pan_card" class="form-control" required />
-        </div>
-
-      </div>
-
-      <!-- Submit Button -->
-      <div class="text-center mt-4">
-        <button type="submit" class="btn btn-success" style="width:160px;">Submit</button>
-      </div>
-    </form>
-  </div>
+  <?php
+  $sp_doc_show_view_btn = true;
+  include(APPPATH . 'views/partials/seller_documents_section.php');
+  ?>
 </div>
 
 
@@ -1835,200 +1913,227 @@ $userdata = $this->session->userdata(USER_SESSION);
   </div>
 </div>
 
-<!-- financial Closure Tab -->
+<!-- Financial Closure Tab -->
 <div id="financialclosure" class="buyer-tab-content">
-  <!-- ================= Table ================= -->
-<div class="section-box">
-  <h5>Financial Closure List</h5>
-  <div class="table-responsive">
-    <table class="table table-bordered table-striped">
-      <thead>
-        <tr>
-          <th>Deal ID</th>
-           <th>Deal Amount</th>
-          <th>Buyer Name</th>
-          <th>Seller Name</th>
-          <th>Paid Amount</th>
-          <th>Due Amount</th>
-          <th>Payment Status</th>
-          <th>Payment File</th>
-          <th>Date Created</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
-       
-   <?php
-if (!empty($taxlist7)) {
-    foreach ($taxlist7 as $getdata) {
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Financial Closure Ledger</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Review deal amounts, recorded payments, due balances, and closure status.</p>
+      </div>
+      <span class="amf-sp-count-pill"><?php echo !empty($taxlist7) ? count($taxlist7) : 0; ?> Deals</span>
+    </div>
 
-        $category1 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['seller_id']]);
-        $category2 = $this->Common_model->getSingleRecordById('oppounity', ['id' => $getdata['deal_id']]);
-        $category3 = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $getdata['deal_id']]);
-        $category4 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['buyer_id']]);
-        $dealAmount = !empty($category3['comment']) ? $category3['comment'] : 0;
+    <?php if (!empty($taxlist7)): ?>
+      <div class="table-responsive">
+        <table class="table amf-sp-table mb-0">
+          <thead>
+            <tr>
+              <th>Deal ID</th>
+              <th>Deal Amount</th>
+              <th>Seller Name</th>
+              <th>Buyer Name</th>
+              <th>Paid Amount</th>
+              <th>Due Amount</th>
+              <th>Payment Status</th>
+              <th>Payment File</th>
+              <th>Date Created</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+          <?php
+          foreach ($taxlist7 as $getdata) {
+              $category1 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['seller_id']]);
+              $category2 = $this->Common_model->getSingleRecordById('oppounity', ['id' => $getdata['deal_id']]);
+              $category3 = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $getdata['deal_id']]);
+              $category4 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['buyer_id']]);
+              $dealAmount = !empty($category3['comment']) ? $category3['comment'] : 0;
 
-        //  Get all payments of this deal
-        $this->db->where('deal_id', $getdata['deal_id']);
-        $payments = $this->db->get('deal_payment')->result_array();
+              $this->db->where('deal_id', $getdata['deal_id']);
+              $payments = $this->db->get('deal_payment')->result_array();
 
-        //  Calculate total paid
-        $this->db->select("COALESCE(SUM(payment_amount),0) as total_paid");
-        $this->db->from("deal_payment");
-        $this->db->where("deal_id", $getdata['deal_id']);
-        $totalPayment = $this->db->get()->row_array();
-        $totalPaid = $totalPayment['total_paid'];
-        $dueAmount = $dealAmount - $totalPaid;
+              $this->db->select("COALESCE(SUM(payment_amount),0) as total_paid");
+              $this->db->from("deal_payment");
+              $this->db->where("deal_id", $getdata['deal_id']);
+              $totalPayment = $this->db->get()->row_array();
+              $totalPaid = $totalPayment['total_paid'];
+              $dueAmount = $dealAmount - $totalPaid;
 
-        // Closure Status
-        if ($totalPaid == 0) {
-            $closureStatus = "Incomplete";
-        } elseif ($totalPaid < $dealAmount) {
-            $closureStatus = "Partial";
-        } else {
-            $closureStatus = "Completed";
-        }
-?>
-    <!-- Loop payments -->
-    <?php foreach ($payments as $index => $pay): ?>
-        <tr>
-            <?php if ($index == 0): ?>
-                <!-- Deal info ek hi baar show karo -->
-                <td rowspan="<?= count($payments) ?>"><?= "DL".$getdata['deal_id']; ?></td>
-                <td rowspan="<?= count($payments) ?>"><?= $dealAmount; ?></td>
-                <td rowspan="<?= count($payments) ?>"><?= (!empty($category1['full_name']) ? $category1['full_name'] : ''); ?></td>
-                <td rowspan="<?= count($payments) ?>"><?= (!empty($category4['full_name']) ? $category4['full_name'] : ''); ?></td>
-            <?php endif; ?>
+              if ($totalPaid == 0) {
+                  $closureStatus = "Incomplete";
+                  $closureClass = "is-warning";
+              } elseif ($totalPaid < $dealAmount) {
+                  $closureStatus = "Partial";
+                  $closureClass = "is-info";
+              } else {
+                  $closureStatus = "Completed";
+                  $closureClass = "is-success";
+              }
+          ?>
+            <?php if (!empty($payments)): ?>
+              <?php foreach ($payments as $index => $pay): ?>
+                <tr>
+                  <?php if ($index == 0): ?>
+                    <td rowspan="<?= count($payments) ?>" class="fw-semibold text-nowrap"><?= "DL" . (int)$getdata['deal_id']; ?></td>
+                    <td rowspan="<?= count($payments) ?>" class="text-nowrap fw-medium"><?= htmlspecialchars((string)$dealAmount, ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td rowspan="<?= count($payments) ?>"><?= htmlspecialchars(!empty($category1['full_name']) ? $category1['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                    <td rowspan="<?= count($payments) ?>"><?= htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <?php endif; ?>
 
-            <!-- Payment specific data -->
-            <td><?= $pay['payment_amount']; ?></td>
-            <td><?= ($dealAmount - $totalPaid); ?></td>
-            <td><?= ($pay['payment_status'] == 1) ? 'Received' : 'Complete'; ?></td>
-            <td>
-                <?php 
-                $files = json_decode($pay['payment_proof'], true);
-                if (!empty($files[0])) {
-                    $fileUrl = base_url("upload/channels/".$files[0]);
-                    echo "<a href='{$fileUrl}' target='_blank'><img src='".base_url("upload/channels/download.png")."' style='width:40px;height:40px;'></a>";
-                } else {
-                    echo "No File";
-                }
-                ?>
-            </td>
-            <td><?= $pay['payment_date']; ?></td>
+                  <td class="text-nowrap"><?= htmlspecialchars((string)$pay['payment_amount'], ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-nowrap"><?= htmlspecialchars((string)$dueAmount, ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td>
+                    <span class="amf-sp-badge <?= ($pay['payment_status'] == 1) ? 'is-info' : 'is-success'; ?>">
+                      <?= ($pay['payment_status'] == 1) ? 'Received' : 'Complete'; ?>
+                    </span>
+                  </td>
+                  <td>
+                    <?php
+                    $files = json_decode($pay['payment_proof'], true);
+                    if (!empty($files[0])) {
+                        $fileUrl = base_url("upload/channels/" . $files[0]);
+                        echo "<a href='{$fileUrl}' target='_blank' rel='noopener' class='amf-sp-icon-btn' title='View Payment Proof'><i class='fa-regular fa-eye' aria-hidden='true'></i></a>";
+                    } else {
+                        echo "<span class='text-muted'>No file</span>";
+                    }
+                    ?>
+                  </td>
+                  <td class="text-muted text-nowrap"><?= htmlspecialchars((string)$pay['payment_date'], ENT_QUOTES, 'UTF-8'); ?></td>
 
-            <?php if ($index == 0): ?>
-                <td rowspan="<?= count($payments) ?>">
-                    <a href="<?= base_url("welcome/financialclosureedit/".$getdata['deal_id']); ?>" title="Edit">Edit</a>
+                  <?php if ($index == 0): ?>
+                    <td rowspan="<?= count($payments) ?>" class="text-end text-nowrap">
+                      <a href="<?= base_url("welcome/financialclosureedit/" . $getdata['deal_id']); ?>" class="btn-sp-outline py-1 px-2" style="font-size:12px;" title="Edit Financial Closure">
+                        <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i> Edit
+                      </a>
+                    </td>
+                  <?php endif; ?>
+                </tr>
+              <?php endforeach; ?>
+            <?php else: ?>
+              <tr>
+                <td class="fw-semibold text-nowrap"><?= "DL" . (int)$getdata['deal_id']; ?></td>
+                <td class="text-nowrap fw-medium"><?= htmlspecialchars((string)$dealAmount, ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><?= htmlspecialchars(!empty($category1['full_name']) ? $category1['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><?= htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td>0</td>
+                <td><?= htmlspecialchars((string)$dueAmount, ENT_QUOTES, 'UTF-8'); ?></td>
+                <td><span class="amf-sp-badge is-neutral">No payments</span></td>
+                <td><span class="text-muted">—</span></td>
+                <td><span class="text-muted">—</span></td>
+                <td class="text-end text-nowrap">
+                  <a href="<?= base_url("welcome/financialclosureedit/" . $getdata['deal_id']); ?>" class="btn-sp-outline py-1 px-2" style="font-size:12px;">
+                    <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i> Edit
+                  </a>
                 </td>
+              </tr>
             <?php endif; ?>
-        </tr>
-    <?php endforeach; ?>
 
-    <!-- Total row -->
-    <tr>
-        <td colspan="4" style="text-align:right;"><strong>Total</strong></td>
-        <td><strong><?= $totalPaid; ?></strong></td>
-        <td colspan="5"></td>
-    </tr>
-
-    <tr>
-        <td colspan="10" style="text-align:right;"><strong>Closure Status: <?= $closureStatus; ?></strong></td>
-    </tr>
-<?php
-    }
-}
-?>
-    
-      </tbody>
-    </table>
+            <tr class="amf-sp-row-summary amf-sp-row-group-end">
+              <td colspan="4" class="text-end">Deal DL<?= (int)$getdata['deal_id']; ?> Total Paid</td>
+              <td><?= htmlspecialchars((string)$totalPaid, ENT_QUOTES, 'UTF-8'); ?></td>
+              <td colspan="5" class="text-end">
+                Closure Status: <span class="amf-sp-badge <?= $closureClass; ?> ms-1"><?= $closureStatus; ?></span>
+              </td>
+            </tr>
+          <?php } ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="amf-sp-empty">
+        <div class="amf-sp-empty-icon"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i></div>
+        <h3 class="amf-sp-empty-title">No financial closures yet</h3>
+        <p class="amf-sp-empty-desc">Accepted deals with signed agreements will appear here to track financial completion.</p>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
-
-</div>
-
-
-<!-- ✅ Upload Agreement Tab -->
+<!-- Upload Agreement Tab -->
 <div id="uploadagreement" class="buyer-tab-content">
-  <div class="section-box">
-    <h5>Assign Agreement</h5>
-    <table class="table table-bordered">
-     <thead>
-        <tr>
-          <th>S.No</th>
-          <th>Deal Id</th>
-          <th>Seller Name</th>
-          <th>Buyer Name</th>
-          <th>Bid Amount</th>
-          <th>Status</th>
-          <th>Upload Agreement</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody>
+  <div class="amf-sp-panel mb-0">
+    <div class="amf-sp-panel-header">
+      <div>
+        <h2 class="amf-sp-panel-title">Upload Agreement</h2>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Assign and send deal agreements for accepted buyer bids.</p>
+      </div>
+      <span class="amf-sp-count-pill"><?php echo !empty($taxlist6) ? count($taxlist6) : 0; ?> Accepted Bids</span>
+    </div>
+
+    <?php if (!empty($taxlist6)): ?>
+      <div class="table-responsive">
+        <table class="table amf-sp-table mb-0">
+          <thead>
+            <tr>
+              <th>S.No</th>
+              <th>Deal ID</th>
+              <th>Seller Name</th>
+              <th>Buyer Name</th>
+              <th>Bid Amount</th>
+              <th>Status</th>
+              <th>Agreement File</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody>
           <?php
-$count = 1; 
-if (!empty($taxlist6)) {
-    foreach ($taxlist6 as $getdata) { 
-        
-        $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
-        $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-?>
-        <tr>
-          <td><?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-          <td>DEL<?php echo (!empty($getdata['deal_id']) ? $getdata['deal_id'] : 'none'); ?></td>
-          <td><?php echo (!empty($category2['full_name']) ? $category2['full_name'] : 'none'); ?></td>
-            <td><?php echo (!empty($category3['full_name']) ? $category3['full_name'] : 'none'); ?></td>
-            <td><?php echo (!empty($getdata['comment']) ? $getdata['comment'] : 'none'); ?></td>
-          <td>
-                <?php 
-                    if (isset($getdata['accept_status'])) {
-                        if ($getdata['accept_status'] == 1) {
-                            echo "Accepted";
-                        } elseif ($getdata['accept_status'] == 0) {
-                            echo "Rejected";
-                        } else {
-                            echo "Pending";
-                        }
-                    } else {
-                        echo "N/A";
-                    }
+          $count = 1;
+          foreach ($taxlist6 as $getdata) {
+              $ua_form_id = 'spUploadAgreementForm_' . (int)$count;
+              $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
+              $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
+          ?>
+            <tr>
+              <td><?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
+              <td class="fw-semibold text-nowrap">DEL<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category2['full_name']) ? $category2['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td><?php echo htmlspecialchars(!empty($category3['full_name']) ? $category3['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td class="fw-medium text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+              <td>
+                <?php
+                  if (isset($getdata['accept_status'])) {
+                      if ($getdata['accept_status'] == 1) {
+                          echo '<span class="amf-sp-badge is-success">Accepted</span>';
+                      } elseif ($getdata['accept_status'] == 0) {
+                          echo '<span class="amf-sp-badge is-danger">Rejected</span>';
+                      } else {
+                          echo '<span class="amf-sp-badge is-warning">Pending</span>';
+                      }
+                  } else {
+                      echo '<span class="amf-sp-badge is-neutral">N/A</span>';
+                  }
                 ?>
-            </td>
-          <td>
-             <form role="form" enctype="multipart/form-data" method="post" action="<?php echo base_url();?>/Welcome/assignagreement">
-
-                                              <input type="file" class="form-control" id="exampleInputEmail1" value="<?php echo !empty($tax_data['document']) ? $tax_data['document'] : ''; ?>" name="document" aria-describedby="emailHelp" placeholder="Enter  Document Name" required>  
-                                                    
-                                                
-                                            </td>
-
-                                            <!-- Send Agreement -->
-                                            <td>
-                                                
-                                                 <input type="hidden" name="deal_id" value="<?php echo !empty($getdata['deal_id']) ? $getdata['deal_id'] : ''; ?>">
-                                                 <input type="hidden" name="buyer_id" value="<?php echo !empty($getdata['user_id']) ? $getdata['user_id'] : ''; ?>">
-                                                
-                                           <input type="hidden" name="seller_id" value="<?php echo !empty($getdata['seller_id']) ? $getdata['seller_id'] : ''; ?>">      
-                                                
-                                                <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
-    <button type="submit" name="submit" class="btn btn-primary mt-5">Send</button> 
-                                                
-                                            </td>
-                                            </form>
-          <td>
-           
-          </td>
-        </tr>
-        <?php 
-        $count++;
-    }
-}
-?>
-      </tbody>
-    </table>
-    
+              </td>
+              <td style="min-width:220px;">
+                <form id="<?php echo $ua_form_id; ?>" enctype="multipart/form-data" method="post" action="<?php echo base_url('Welcome/assignagreement'); ?>">
+                  <input type="hidden" name="deal_id" value="<?php echo !empty($getdata['deal_id']) ? htmlspecialchars($getdata['deal_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="buyer_id" value="<?php echo !empty($getdata['user_id']) ? htmlspecialchars($getdata['user_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="seller_id" value="<?php echo !empty($getdata['seller_id']) ? htmlspecialchars($getdata['seller_id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                  <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? htmlspecialchars($tax_data['id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+                </form>
+                <input form="<?php echo $ua_form_id; ?>" type="file" class="form-control form-control-sm" value="<?php echo !empty($tax_data['document']) ? htmlspecialchars($tax_data['document'], ENT_QUOTES, 'UTF-8') : ''; ?>" name="document" required>
+              </td>
+              <td class="text-end text-nowrap">
+                <button form="<?php echo $ua_form_id; ?>" type="submit" name="submit" class="btn-sp-primary py-1 px-3">
+                  <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send
+                </button>
+              </td>
+            </tr>
+          <?php
+              $count++;
+          }
+          ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <div class="amf-sp-empty">
+        <div class="amf-sp-empty-icon"><i class="fa-solid fa-file-arrow-up" aria-hidden="true"></i></div>
+        <h3 class="amf-sp-empty-title">No accepted bids ready for agreement</h3>
+        <p class="amf-sp-empty-desc">Accept a buyer bid from Buyer Bids &amp; Interest to upload and send a deal agreement.</p>
+      </div>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -2057,177 +2162,27 @@ if (!empty($taxlist6)) {
 
 
 
-<!-- Footer -->
-    <?php
-include('footer.php');
-?>
-
-<!-- Mobile Footer (Icons only) -->
-<footer class="mobile-footer">
-  <a href="#"><i class="fas fa-home"></i></a>
-  <a href="#"><i class="fas fa-search"></i></a>
-  <a href="#"><i class="fas fa-plus-circle"></i></a>
-  <a href="#"><i class="fas fa-user"></i></a>
-</footer>
-
-
-       
-    </footer>
-
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-  function showTab(tabId) {
-    const tabs = document.querySelectorAll(".buyer-tab-content");
-    tabs.forEach(tab => tab.style.display = "none");
-
-    document.getElementById(tabId).style.display = "block";
-
-    const buttons = document.querySelectorAll(".buyer-tab-btn");
-    buttons.forEach(btn => btn.classList.remove("active"));
-
-    const clickedBtn = [...buttons].find(btn => btn.getAttribute("onclick").includes(tabId));
-    if (clickedBtn) clickedBtn.classList.add("active");
-  }
-
-  document.addEventListener("DOMContentLoaded", function() {
-    // Default Tab: Show Plan Tab ('assignedplan') first
-    showTab('assignedplan');
-    
-    // Accept Bid
-    document.querySelectorAll(".acceptBidBtn").forEach(btn => {
-      btn.addEventListener("click", function() {
-        let bidId = this.getAttribute("data-id");
-        alert("Bid " + bidId + " Accepted ✅");
-        // AJAX to backend
-        // $.post("update_status.php", {id: bidId, status: 1});
-      });
-    });
-
-    // Reject Bid
-    document.querySelectorAll(".rejectBidBtn").forEach(btn => {
-      btn.addEventListener("click", function() {
-        let bidId = this.getAttribute("data-id");
-        alert("Bid " + bidId + " Rejected ❌");
-      });
-    });
-  });
-</script>
-
-
-<script>
-  let currentStep = 1;
-  const totalSteps = 5;
-
-  function showStep(step) {
-    // Loop through all steps and toggle display and active class on step circles
-    for (let i = 1; i <= totalSteps; i++) {
-      const stepDiv = document.getElementById(`step${i}`);
-      if (stepDiv) {
-        stepDiv.style.display = i === step ? 'block' : 'none';
-      }
-
-      const circle = document.querySelectorAll('.step-circle')[i - 1];
-      if (circle) {
-        circle.classList.toggle('active', i === step);
-      }
-    }
-
-    // Show/hide prev, next, submit buttons accordingly
-    const prevBtn = document.querySelector('[onclick="prevStep()"]');
-    const nextBtn = document.querySelector('[onclick="nextStep()"]');
-    const submitBtn = document.getElementById('submitBtn');
-
-    if (prevBtn) prevBtn.style.display = step === 1 ? 'none' : 'inline-block';
-    if (nextBtn) nextBtn.style.display = step === totalSteps ? 'none' : 'inline-block';
-    if (submitBtn) submitBtn.classList.toggle('d-none', step !== totalSteps);
-  }
-
-  function nextStep() {
-    if (currentStep < totalSteps) {
-      currentStep++;
-      showStep(currentStep);
-    }
-  }
-
-  function prevStep() {
-    if (currentStep > 1) {
-      currentStep--;
-      showStep(currentStep);
-    }
-  }
-
-  // Initialize on DOM ready
-  document.addEventListener("DOMContentLoaded", function () {
-    showStep(currentStep);
-
-    // Attach submit handler for form with id 'stepperForm'
-    const form = document.getElementById("stepperForm");
-    if (form) {
-      form.addEventListener("submit", function (e) {
-        e.preventDefault();
-        alert("Form submitted successfully!");
-        // You can add real submission logic here
-      });
-    }
-  });
-</script>
-
-
-<script>
-  function showTab(tabId) {
-    const tabs = document.querySelectorAll(".buyer-tab-content");
-    tabs.forEach(tab => tab.style.display = "none");
-
-    document.getElementById(tabId).style.display = "block";
-
-    const buttons = document.querySelectorAll(".buyer-tab-btn");
-    buttons.forEach(btn => btn.classList.remove("active"));
-
-    const clickedBtn = [...buttons].find(btn => btn.getAttribute("onclick").includes(tabId));
-    if (clickedBtn) clickedBtn.classList.add("active");
-  }
-</script>
-
-
-
+<?php
+$sp_extra_scripts = <<<'SPEJS'
 <script>
 document.addEventListener("DOMContentLoaded", function() {
-  // Accept Bid
-  document.querySelectorAll(".acceptBidBtn").forEach(btn => {
+  // Accept Bid (legacy modal buttons)
+  document.querySelectorAll(".acceptBidBtn").forEach(function(btn) {
     btn.addEventListener("click", function() {
       let bidId = this.getAttribute("data-id");
       alert("Bid " + bidId + " Accepted ✅");
-      // AJAX to backend
-      // $.post("update_status.php", {id: bidId, status: 1});
     });
   });
 
-  // Reject Bid
-  document.querySelectorAll(".rejectBidBtn").forEach(btn => {
+  // Reject Bid (legacy modal buttons)
+  document.querySelectorAll(".rejectBidBtn").forEach(function(btn) {
     btn.addEventListener("click", function() {
       let bidId = this.getAttribute("data-id");
       alert("Bid " + bidId + " Rejected ❌");
- 
     });
   });
 });
 </script>
-
-<!-- Script for hide form business-->
-<script>
-function toggleBusinessForm(checkbox) {
-  const form = document.getElementById("businessForm");
-  if (checkbox.checked) {
-    form.style.display = "none"; // Hide
-  } else {
-    form.style.display = "block"; // Show
-  }
-}
-</script>
-    <!-- jQuery 2.1.3 -->
-   
-
-   
-</body>
-</html>
+SPEJS;
+include(APPPATH . 'views/layouts/seller_footer.php');
+?>

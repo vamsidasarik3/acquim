@@ -1,155 +1,48 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet" />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css" />
-  <style>/* Save Changes button */
-.modal-footer button[type="submit"] {
-  background-color: #FFD700; /* Yellow */
-  color: #000;
-  border: none;
-  padding: 8px 18px;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.3s ease;
-}
-
-.modal-footer button[type="submit"]:hover {
-  background-color: #e6c200;
-}
-
-/* Close button */
-.modal-footer button[data-bs-dismiss="modal"] {
-  background-color: transparent;
-  color: #000;
-  border: 2px solid #FFD700;
-  padding: 8px 18px;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.modal-footer button[data-bs-dismiss="modal"]:hover {
-  background-color: #FFD700;
-  color: #000;
-}
-</style>
-  </head>
-  <body>
-
-  <!-- nav start -->
 <?php
-include('navbar.php');
+$bp_doc_title = 'Asset Closure — Buyer Portal';
+$bp_active_nav = 'assetclosure';
+$bp_page_title = 'Update Asset Closure';
+$bp_page_desc = 'Track closure milestones and add comments for your assigned transaction.';
+$bp_breadcrumbs = array(
+  array('label' => 'Buyer Portal', 'url' => base_url('buyerpanel')),
+  array('label' => 'Asset Closure', 'url' => base_url('buyerpanel?tab=assetclosure')),
+  array('label' => 'Update Closure', 'url' => null),
+);
+$bp_sub_actions = '<a href="' . base_url('buyerpanel?tab=assetclosure') . '" class="btn-bp-outline"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Asset Closure</a>';
+include(APPPATH . 'views/layouts/buyer_head.php');
 ?>
-<!-- nav end -->
-    
-   <div class="privacy-container" style="margin-top:100px;">
- <form method="post" action=""enctype="multipart/form-data">
-        <div class="modal-header">
-  <h5 class="modal-title text-center" id="editClosureLabel">Edit Asset Closure</h5>
 
-   <button type="button" class="btn-close" aria-label="Close" id="goBuyerPanel"></button>
+<section class="amf-bp-card" aria-label="Edit Asset Closure">
+  <div class="amf-bp-card-head">
+    <div>
+      <h2 class="amf-bp-card-title">Closure Confirmation<?php if (!empty($tax_data['deal_id'])): ?> &middot; DL<?php echo (int)$tax_data['deal_id']; ?><?php endif; ?></h2>
+      <p class="amf-bp-card-sub">Update the current closure status and record your buyer confirmation comment.</p>
+    </div>
+  </div>
 
-<script>
-document.getElementById("goBuyerPanel").addEventListener("click", function() {
-    window.location.href = "<?php echo base_url('buyerpanel'); ?>";
-});
-</script>
+  <form method="post" action="" enctype="multipart/form-data">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label for="modalStatus" class="form-label">Closure Status</label>
+        <select name="closure_status" id="modalStatus" class="form-select">
+          <option value="0" <?php echo (isset($tax_data['closure_status']) && $tax_data['closure_status'] == 0) ? 'selected' : ''; ?>>Pending</option>
+          <option value="1" <?php echo (isset($tax_data['closure_status']) && $tax_data['closure_status'] == 1) ? 'selected' : ''; ?>>In-Progress</option>
+          <option value="2" <?php echo (isset($tax_data['closure_status']) && $tax_data['closure_status'] == 2) ? 'selected' : ''; ?>>Completed</option>
+          <option value="3" <?php echo (isset($tax_data['closure_status']) && $tax_data['closure_status'] == 3) ? 'selected' : ''; ?>>Cancelled</option>
+        </select>
+      </div>
+      <div class="col-12">
+        <label for="closureComment" class="form-label">Comment</label>
+        <textarea name="buyer_comment" id="closureComment" class="form-control" rows="3" placeholder="Enter your comment"><?php echo !empty($tax_data['buyer_comment']) ? htmlspecialchars($tax_data['buyer_comment'], ENT_QUOTES, 'UTF-8') : ''; ?></textarea>
+      </div>
+    </div>
 
-        </div>
-        <div class="modal-body">
+    <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top flex-wrap">
+      <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? htmlspecialchars($tax_data['id'], ENT_QUOTES, 'UTF-8') : ''; ?>">
+      <a href="<?php echo base_url('buyerpanel?tab=assetclosure'); ?>" class="btn-bp-outline">Cancel</a>
+      <button type="submit" class="btn-bp-primary"><i class="fa-solid fa-check" aria-hidden="true"></i> Save Changes</button>
+    </div>
+  </form>
+</section>
 
-          <div class="mb-3">
-            <label for="closureStatus" class="form-label">Closure Status</label>
-            <select name="closure_status" id="modalStatus" class="form-control">
-              <option value="0">Pending</option>
-              <option value="1">In-Progress</option>
-              <option value="2">Completed</option>
-              <option value="3">Cancelled</option>
-            </select>
-          </div>
-
-          <div class="mb-3">
-            <label for="closureComment" class="form-label">Comment</label>
-            <textarea name="buyer_comment" class="form-control" rows="2" placeholder="Enter your comment"><?php echo !empty($tax_data['buyer_comment']) ? $tax_data['buyer_comment'] : ''; ?></textarea>
-          </div>
-
-        </div>
-        <div class="modal-footer">
-             <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
-
-
-          <button type="submit">Save Changes</button>
-        
-         
-        </div>
-      </form>  </div>
-
-
-
- <?php include('footer.php'); ?>
-
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script>
-const cardImages = document.querySelectorAll(".card-image");
-const cardTitles = document.querySelectorAll(".card-title");
-const cardDescriptions = document.querySelectorAll(".card-description");
-const cardMediaIcons = document.querySelectorAll(".card-mediaIcons a");
-const cardImgs = document.querySelectorAll(".card-image img");
-const cardTitleSpans = document.querySelectorAll(".card-title span");
-const cardDescSpans = document.querySelectorAll(".card-description span");
-const mediaIcons = document.querySelectorAll(".card-mediaIcons a i");
-
-const renderCard = () => {
-  //Remove the skeleton loading effect
-  cardImages.forEach((cardImage) => {
-    cardImage.classList.remove("loading");
-  });
-  cardTitles.forEach((cardTitle) => {
-    cardTitle.classList.remove("loading");
-  });
-  cardDescriptions.forEach((cardDescription) => {
-    cardDescription.classList.remove("loading");
-  });
-  cardMediaIcons.forEach((cardMediaIcon) => {
-    cardMediaIcon.classList.remove("loading");
-  });
-
-  //Show the hidden html elements
-  cardImgs.forEach((cardImg) => {
-    cardImg.style.visibility = "visible";
-  });
-  cardTitleSpans.forEach((cardTitleSpan) => {
-    cardTitleSpan.style.visibility = "visible";
-  });
-  cardDescSpans.forEach((cardDescSpan) => {
-    cardDescSpan.style.visibility = "visible";
-  });
-  mediaIcons.forEach((mediaIcon) => {
-    mediaIcon.style.visibility = "visible";
-  });
-}
-
-//Execute renderCard on setTimeout
-setTimeout(() => {
-  renderCard();
-}, 1000);
-
-//Execute renderCard after the page loaded
-//window.addEventListener("load", () => {
-  //renderCard();
-//});
-</script>
-  </body>
-</html>
+<?php include(APPPATH . 'views/layouts/buyer_footer.php'); ?>

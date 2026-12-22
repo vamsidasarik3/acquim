@@ -1,0 +1,268 @@
+/* ==========================================================================
+   AcquiMerge — Executive Motion Design System
+   Zero-dependency, 60fps GPU-composited (transform + opacity only)
+   Respects prefers-reduced-motion. Safe with dynamic/AJAX content.
+   ========================================================================== */
+
+:root {
+  --am-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --am-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 1. Global subtle page entrance */
+@keyframes amfPageEnter {
+  from { opacity: 0.92; transform: translateY(8px); }
+  to   { opacity: 1;    transform: translateY(0); }
+}
+body.amf-has-nav {
+  animation: amfPageEnter 0.38s var(--am-ease-out) both;
+}
+
+/* 2. Hero architectural background layer (GPU zoom + scroll parallax) */
+.amf-hero {
+  background-image: none !important;
+}
+.amf-hero-bg {
+  position: absolute;
+  inset: -6% 0;
+  background-image: url('../img/theme/hero-skyline.jpg');
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+  transform: translate3d(0, var(--am-hero-py, 0px), 0) scale(1.05);
+  animation: amfHeroZoom 1.4s var(--am-ease-out) forwards;
+  will-change: transform;
+  z-index: 0;
+}
+.amf-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgba(7, 27, 48, 0.96) 0%, rgba(7, 27, 48, 0.87) 42%, rgba(7, 27, 48, 0.40) 68%, rgba(7, 27, 48, 0.16) 100%);
+  z-index: 1;
+  pointer-events: none;
+}
+.amf-hero > .container {
+  position: relative;
+  z-index: 2;
+}
+@keyframes amfHeroZoom {
+  from { transform: translate3d(0, var(--am-hero-py, 0px), 0) scale(1.08); }
+  to   { transform: translate3d(0, var(--am-hero-py, 0px), 0) scale(1.02); }
+}
+
+/* Subtle gold hairline accent draw beneath hero eyebrow */
+.amf-hero-eyebrow {
+  position: relative;
+  padding-bottom: 10px;
+}
+.amf-hero-eyebrow::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 64px;
+  height: 1.5px;
+  background: linear-gradient(90deg, var(--am-gold), rgba(216, 173, 99, 0.15));
+  transform-origin: left center;
+  animation: amfLineDraw 0.9s var(--am-ease-out) 0.25s both;
+}
+@keyframes amfLineDraw {
+  from { transform: scaleX(0); opacity: 0; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+
+/* 3. Scroll reveal states (progressive enhancement via .amf-motion-ready) */
+.amf-motion-ready [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 0.62s var(--am-ease-out), transform 0.62s var(--am-ease-out);
+  will-change: opacity, transform;
+}
+.amf-motion-ready [data-reveal="left"] {
+  transform: translate3d(-22px, 0, 0);
+}
+.amf-motion-ready [data-reveal="right"] {
+  transform: translate3d(22px, 0, 0);
+}
+.amf-motion-ready [data-reveal="scale"] {
+  transform: scale(0.965);
+}
+.amf-motion-ready [data-reveal].is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* Subtle heading gold line expansion when revealed */
+.amf-heading-line {
+  transform-origin: center;
+  transition: transform 0.7s var(--am-ease-out) 0.15s;
+}
+.amf-motion-ready .amf-heading-center:not(.is-revealed) .amf-heading-line {
+  transform: scaleX(0);
+}
+.amf-motion-ready .amf-heading-center.is-revealed .amf-heading-line {
+  transform: scaleX(1);
+}
+
+/* 4. Auth shell entrance, ambient gold sheen & staggered field reveal */
+@keyframes amfAuthEnter {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.amf-auth-shell {
+  animation: amfAuthEnter 0.48s var(--am-ease-out) both;
+}
+
+.amf-auth-side {
+  overflow: hidden;
+}
+.amf-auth-side::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(circle at 25% 25%, rgba(216, 173, 99, 0.16) 0%, rgba(216, 173, 99, 0) 48%);
+  animation: amfAuthAmbient 14s ease-in-out infinite alternate;
+  pointer-events: none;
+  z-index: 0;
+}
+.amf-auth-side > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes amfAuthAmbient {
+  from { transform: translate3d(-4%, -4%, 0) scale(1); }
+  to   { transform: translate3d(8%, 10%, 0) scale(1.1); }
+}
+
+@keyframes amfFieldReveal {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.amf-auth-main form .amf-auth-field,
+.amf-auth-main form .row > div {
+  animation: amfFieldReveal 0.42s var(--am-ease-out) both;
+}
+.amf-auth-main form .amf-auth-field:nth-of-type(1) { animation-delay: 0.06s; }
+.amf-auth-main form .amf-auth-field:nth-of-type(2) { animation-delay: 0.12s; }
+.amf-auth-main form .amf-auth-field:nth-of-type(3) { animation-delay: 0.18s; }
+.amf-auth-main form .amf-auth-field:nth-of-type(4) { animation-delay: 0.24s; }
+.amf-auth-main form .row > div:nth-child(1) { animation-delay: 0.05s; }
+.amf-auth-main form .row > div:nth-child(2) { animation-delay: 0.09s; }
+.amf-auth-main form .row > div:nth-child(3) { animation-delay: 0.13s; }
+.amf-auth-main form .row > div:nth-child(4) { animation-delay: 0.17s; }
+.amf-auth-main form .row > div:nth-child(5) { animation-delay: 0.21s; }
+.amf-auth-main form .row > div:nth-child(6) { animation-delay: 0.25s; }
+
+/* Focus icon highlight & password toggle micro-animation */
+.amf-auth-field .amf-field-icon {
+  transition: color 0.22s ease, transform 0.22s var(--am-ease-out);
+}
+.amf-auth-field:focus-within .amf-field-icon {
+  color: #B8862D;
+  transform: translateY(-50%) scale(1.06);
+}
+.amf-auth-field .toggler-eye {
+  transition: color 0.2s ease, transform 0.18s var(--am-ease-out);
+}
+.amf-auth-field .toggler-eye:hover {
+  color: var(--am-navy);
+}
+.amf-auth-field .toggler-eye.is-pop {
+  transform: translateY(-50%) scale(0.84);
+}
+
+/* Smooth alert / validation message entrance */
+@keyframes amfAlertIn {
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.amf-auth-main .alert,
+.contact-form-box .alert,
+.section-box .alert {
+  animation: amfAlertIn 0.32s var(--am-ease-out) both;
+}
+
+/* Non-blocking submit button loading state (preserves POST name="submit") */
+@keyframes amfSpin {
+  to { transform: rotate(360deg); }
+}
+button.is-submitting,
+input[type="submit"].is-submitting {
+  pointer-events: none;
+  opacity: 0.85;
+  position: relative;
+}
+button.is-submitting::after {
+  content: '';
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-left: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: amfSpin 0.65s linear infinite;
+  vertical-align: middle;
+}
+
+/* 5. Executive button micro-interactions & focus rings */
+.amf-btn,
+.buyer-tab-btn,
+.amf-pill-btn,
+.amf-search-tab {
+  transition: transform 0.2s var(--am-ease-out), box-shadow 0.25s var(--am-ease-smooth), background 0.22s var(--am-ease-smooth), color 0.22s var(--am-ease-smooth), border-color 0.22s var(--am-ease-smooth);
+}
+.amf-btn:active,
+.buyer-tab-btn:active,
+.amf-pill-btn:active {
+  transform: scale(0.98);
+}
+.amf-btn:focus-visible,
+.buyer-tab-btn:focus-visible,
+.amf-pill-btn:focus-visible,
+.amf-search-tab:focus-visible,
+.amf-opp-bookmark:focus-visible {
+  outline: 2px solid var(--am-gold);
+  outline-offset: 2px;
+}
+
+/* 6. Refined hover elevation on service / opportunity / vertical / why cards */
+.service-card,
+.amf-why-card,
+.amf-vertical-card,
+.amf-opp-card {
+  transition: transform 0.3s var(--am-ease-out), box-shadow 0.32s var(--am-ease-smooth), border-color 0.28s var(--am-ease-smooth);
+}
+.service-card:hover,
+.amf-why-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(216, 173, 99, 0.7) !important;
+  box-shadow: 0 16px 34px rgba(7, 27, 48, 0.1) !important;
+}
+
+/* Featured opportunity filter switch smooth fade */
+@keyframes amfCardFilterIn {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.amf-featured-col.is-filtered-in {
+  animation: amfCardFilterIn 0.34s var(--am-ease-out) both;
+}
+
+/* 7. Accessibility: honor prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .amf-motion-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .amf-hero-bg {
+    transform: none !important;
+  }
+}

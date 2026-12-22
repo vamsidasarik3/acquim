@@ -1,104 +1,25 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet"/>
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css"/>
+<?php
+$sp_doc_title = 'Edit Proposal — Seller Portal';
+$sp_page_title = 'Edit Opportunity Proposal';
+$sp_page_subtitle = 'Update financial details, timelines, deal manager contacts, and supporting documents.';
+$sp_active_nav = 'postoppo';
+$sp_breadcrumbs = array(
+  array('label' => 'Seller Portal', 'url' => base_url('sellerpanel')),
+  array('label' => 'Deal Management', 'url' => base_url('sellerpanel?tab=postoppo')),
+  array('label' => 'My Proposals', 'url' => base_url('sellerpanel?tab=postoppo')),
+  array('label' => 'Edit Proposal', 'url' => null),
+);
+$sp_header_actions = '<a href="' . base_url('sellerpanel?tab=postoppo') . '" class="btn-sp-outline"><i class="fa-solid fa-arrow-left"></i> Back to Proposals</a>';
+include(APPPATH . 'views/layouts/seller_head.php');
+?>
 
-       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<style>/* Add spacing after navbar */
-select.form-control,
-select.custom-select2 {
-  appearance: none;                 
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background-color: #fff;
-  background-image: url("https://cdn-icons-png.flaticon.com/512/60/60995.png"); /* down arrow icon */
-  background-repeat: no-repeat;
-  background-position: right 12px center; 
-  background-size: 16px;            
-  padding-right: 35px;              
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  height: 38px;
-  font-size: 14px;
-  color: #333;
-  cursor: pointer;
-}
-
-/* Optional: on focus or hover */
-select.form-control:focus,
-select.custom-select2:focus {
-  border-color: #007bff;
-  outline: none;
-  box-shadow: 0 0 5px rgba(0, 123, 255, 0.3);
-}
-
-    
-    
-    
-    .add-business-btn {
-        padding: 6px 12px; 
-        font-size: 14px; 
-        width:120px;
-        line-height: 1.5;
-        border-radius: 4px; 
-        background-color: #007bff; 
-        color: white;
-        border: none;
-        transition: background-color 0.3s ease; 
-        position: absolute;
-        top: 1px;
-        right: 10px;
-        
-    }
-    .add-business-btn:hover {
-        background-color: #0056b3; 
-    }
-    .no-data-btn {
-    display: inline-block;
-    margin-top: 15px;
-    position: static; 
-}
-
-    .table-container {
-        position: relative;
-        padding-top: 40px; 
-    }
-
-    .no-data-message {
-        font-size: 16px;
-        color: #6c757d; 
-    }
-   
-    .section-box {
-        padding: 20px;
-        border: 1px solid #dee2e6; 
-        border-radius: 5px;
-        background-color: #fff;
-    }
-body {
-  padding-top: 80px; /* adjust if navbar height is different */
-}
-
-/* Or apply directly to form */
-#proposalForm {
-  margin-top: 40px; /* adds gap from top */
-}
-</style>
-
-</head>
-<body>
-     <div class="section-box" style="margin-top:20px;">
-         <h5 class="text-center mb-4">Edit Proposal</h5>
+<div class="amf-sp-panel mb-0">
+  <div class="amf-sp-panel-header">
+    <div>
+      <h2 class="amf-sp-panel-title">Proposal Details</h2>
+      <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Update pricing, deal manager contact details, documents, and description.</p>
+    </div>
+  </div>
 <form id="proposalForm" action="<?= base_url('Welcome/saveoppounity') ?>" method="POST" enctype="multipart/form-data">
   <div class="row mb-3">
     <!-- Proposal Title -->
@@ -400,20 +321,13 @@ body {
   </div>
 
   <!-- Hidden ID & Submit -->
-  <div class="text-center mt-4">
+  <div class="d-flex justify-content-end gap-2 mt-4 pt-3 border-top flex-wrap">
     <input type="hidden" name="id" value="<?= !empty($tax_data['id']) ? $tax_data['id'] : '' ?>">
-    <button type="submit" class="btn step-btn-yellow">Submit</button>
+    <a href="<?php echo base_url('sellerpanel?tab=postoppo'); ?>" class="btn-sp-outline"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Cancel</a>
+    <button type="submit" class="btn-sp-primary"><i class="fa-solid fa-check" aria-hidden="true"></i> Save Proposal</button>
   </div>
 </form>
 
 </div>
-    <!-- nav start -->
-<!-- nav start -->
-<?php
-include('navbar.php');
-?>
 
-<?php include('footer.php'); ?>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+<?php include(APPPATH . 'views/layouts/seller_footer.php'); ?>

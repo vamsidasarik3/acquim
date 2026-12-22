@@ -1,605 +1,626 @@
+<?php
+// Live platform stats from database
+$stat_opps  = isset($taxlist5) ? count($taxlist5) : 0;
+$stat_cats  = isset($taxlist) ? count($taxlist) : 0;
+$stat_users = 0;
+$stat_deals = 0;
+if (isset($this->db)) {
+  $stat_users = (int)$this->db->count_all('customerlist');
+  $stat_deals = (int)$this->db->where_in('status', array(1, 3, 4))->count_all_results('oppounity');
+}
+
+// Separate live opportunity arrays by category (filter out obvious garbage test titles in spotlight)
+$acq_list = $taxlist2 ?? array();
+$mrg_list = array_values(array_filter($taxlist3 ?? array(), function ($o) {
+  $t = strtolower(trim((string)($o['opportunity_title'] ?? '')));
+  return ($t !== 'testing test' && $t !== 'test' && $t !== '');
+}));
+$inv_list = $taxlist4 ?? array();
+
+// Map industry names to clean Font Awesome line icons (no clip-art!)
+function amf_vertical_icon($name) {
+  $n = strtolower((string)$name);
+  if (strpos($n, 'it') !== false || strpos($n, 'tech') !== false) return 'fa-microchip';
+  if (strpos($n, 'manufact') !== false) return 'fa-industry';
+  if (strpos($n, 'financ') !== false) return 'fa-landmark';
+  if (strpos($n, 'real') !== false) return 'fa-city';
+  if (strpos($n, 'engineer') !== false) return 'fa-gears';
+  if (strpos($n, 'health') !== false) return 'fa-heart-pulse';
+  if (strpos($n, 'bio') !== false) return 'fa-dna';
+  if (strpos($n, 'educat') !== false) return 'fa-graduation-cap';
+  if (strpos($n, 'retail') !== false) return 'fa-bag-shopping';
+  return 'fa-building';
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
-      rel="stylesheet" />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css" />
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AcquiMerge&reg; &mdash; Buy, Sell or Invest in Businesses</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="<?php echo base_url('home/assets/css/style.css'); ?>" />
+</head>
+<body>
+  <?php include('navbar.php'); ?>
 
-    
-
-
-    
-    
-  </head>
-
-  <body>
-    <!-- navbar include -->
-    <?php include('navbar.php'); ?>
-
-    <main class="container-fluid px-3">
-    <section class="hero">
-  <div class="container text-center">
-    <div class="row justify-content-center">
-      <div class="col-lg-10 col-md-12">
-
-        <!-- Headline -->
-        <div class="headline mb-3">
-          Welcome to <br>
-    <span style="color: black !important;">Mergers, Acquisitions and Investments</span>
+  <!-- 1. HERO SECTION (V2) -->
+  <section class="amf-hero amf-hero-v2">
+    <div class="amf-hero-bg" aria-hidden="true"></div>
+    <div class="amf-hero-grid-overlay" aria-hidden="true"></div>
+    <div class="container">
+      <div class="row align-items-center g-4">
+        <div class="col-lg-7">
+          <span class="amf-hero-eyebrow amf-anim amf-anim-1">Mergers &bull; Acquisitions &bull; Investments</span>
+          <h1 class="amf-hero-title amf-anim amf-anim-2">Buy, Sell or Invest<br>in Businesses</h1>
+          <p class="amf-hero-subtitle amf-anim amf-anim-3">
+            A confidential marketplace connecting business owners, acquirers, strategic merger partners, and investors across diverse industries.
+          </p>
+          <div class="amf-hero-cta amf-anim amf-anim-4">
+            <a href="#businessesForSale" class="amf-btn amf-btn-gold">
+              Explore Opportunities <i class="fa-solid fa-arrow-right"></i>
+            </a>
+            <a href="<?php echo base_url('sellerpanel'); ?>" class="amf-btn amf-btn-outline-light">
+              List Your Business
+            </a>
+          </div>
+          <div class="amf-hero-trust amf-anim amf-anim-4">
+            <span class="amf-hero-trust-item"><i class="fa-solid fa-circle-check"></i> Verified Sellers</span>
+            <span class="amf-hero-trust-item"><i class="fa-solid fa-lock"></i> Confidential Listings</span>
+            <span class="amf-hero-trust-item"><i class="fa-solid fa-file-shield"></i> Structured Deal Docs</span>
+          </div>
         </div>
 
-        <p style="color:var(--muted); margin-top:.8rem; font-size:1rem;">
-          Discover  opportunities — equity,investment, mergers,acquisitions. 
-          Connect securely with buyers, sellers, and advisors.
-        </p>
-
-        <!-- Search Form -->
-        <form action="<?php echo base_url('welcome/filterpage1'); ?>" method="get" id="proposalForm">
-          <div class="search-card mt-4 justify-content-center flex-nowrap">
-
-            <!-- Category Dropdown -->
-            <div class="dropdown-1001">
-              <button type="button" id="categoryBtn" class="dropdown-btn-1002">
-                Categories ▾
-              </button>
-              <div class="dropdown-menu-1003">
-                <?php if (!empty($taxlist)) { foreach ($taxlist as $getdata) { ?>
-                  <a href="#" class="dropdown-item-1004"
-                     onclick="selectCategory('<?php echo $getdata['category_name']; ?>'); return false;">
-                     <?php echo (!empty($getdata['category_name']) ? $getdata['category_name'] : 'none'); ?>
-                  </a>
-                <?php } } ?>
-              </div>
+        <div class="col-lg-5 d-none d-lg-block amf-anim amf-anim-4">
+          <div class="amf-floating-deal">
+            <div class="amf-floating-live"><span class="amf-live-dot"></span> Live Marketplace</div>
+            <div class="amf-floating-row">
+              <span>Businesses for Sale</span>
+              <strong><?php echo count($acq_list); ?> Live</strong>
             </div>
-
-            <input type="hidden" name="categories[]" id="selectedCategory">
-
-            <!-- Search Input -->
-            <div style="display: flex; gap: 10px; width: 100%;">
-
-    <!-- Deal Type Dropdown -->
-    <div style="flex: 1; min-width: 150px;">
-        <select class="form-control" name="deal_type" id="deal_type">
-    <option value="">Select Deal Type</option>
-    <option value="1">Acquisitions</option>
-    <option value="2">Mergers</option>
-    <option value="3">Equity Investers</option>
-</select>
-
-    </div>
-
-    <!-- Location Input -->
-    <div style="position: relative; flex: 2; min-width: 200px;">
-        <input class="form-control" 
-               type="text" 
-               name="location" 
-               id="location"
-               placeholder="Location"
-               autocomplete="off" />
-
-        <div id="suggestions" 
-             style="position:absolute; background:#fff; border:1px solid #ccc; width:100%; 
-                    max-height:200px; overflow-y:auto; display:none; z-index:9999;">
-        </div>
-    </div>
-
-</div>
-
-            <!-- Price Range -->
-            <input class="form-control" type="number" min="0" name="min_price" placeholder="Min Deal Size" 
-                   value="<?php echo $this->input->get('min_price'); ?>" style="max-width:130px;" />
-            <input class="form-control" type="number" min="0" name="max_price" placeholder="Max Deal Size" 
-                   value="<?php echo $this->input->get('max_price'); ?>" style="max-width:130px;" />
-
-            <!-- Submit Button -->
-            <button type="submit" class="btn btn-primary-cta d-flex align-items-center justify-content-center">
-              <i class="fas fa-search"></i>
-            </button>
+            <div class="amf-floating-row">
+              <span>Merger Opportunities</span>
+              <strong style="color:#5EEAD4;"><?php echo count($mrg_list); ?> Live</strong>
+            </div>
+            <div class="amf-floating-row">
+              <span>Investment Deals</span>
+              <strong style="color:#93C5FD;"><?php echo count($inv_list); ?> Live</strong>
+            </div>
+            <div class="amf-floating-row">
+              <span>Industry Verticals</span>
+              <strong><?php echo (int)$stat_cats; ?> Sectors</strong>
+            </div>
           </div>
-        </form>
-
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- JS -->
-  <script>
-    function selectCategory(catName) {
-        var selectedCategory = document.getElementById("selectedCategory");
-        if (catName) {
-            selectedCategory.disabled = false;
-            selectedCategory.value = catName;
-        } else {
-            selectedCategory.disabled = true;
-            selectedCategory.value = '';
-        }
-        document.getElementById("categoryBtn").textContent = catName || 'Categories ▾';
-    }
+  <!-- 2. ELEVATED OPPORTUNITY SEARCH (Default: All Opportunities) -->
+  <div class="amf-search-wrap">
+    <div class="container">
+      <form action="<?php echo base_url('welcome/filterpage1'); ?>" method="get" id="proposalForm" class="amf-search-card">
+        <input type="hidden" name="deal_type" id="deal_type" value="">
 
-    document.getElementById("proposalForm").addEventListener("submit", function(e) {
-        var selectedCategory = document.getElementById("selectedCategory").value.trim();
-        if (!selectedCategory) {
-            e.preventDefault();
-            alert("Please select a category before searching.");
-        }
-    });
-  </script>
-</section>
+        <div class="amf-search-tabs" role="tablist" aria-label="Opportunity Type">
+          <button type="button" class="amf-search-tab is-active" data-deal="">
+            <i class="fa-solid fa-layer-group"></i><span>All Opportunities</span>
+          </button>
+          <button type="button" class="amf-search-tab" data-deal="1">
+            <i class="fa-solid fa-bullseye"></i><span>Acquisition</span>
+          </button>
+          <button type="button" class="amf-search-tab" data-deal="2">
+            <i class="fa-regular fa-handshake"></i><span>Merger</span>
+          </button>
+          <button type="button" class="amf-search-tab" data-deal="3">
+            <i class="fa-solid fa-chart-column"></i><span>Investment</span>
+          </button>
+        </div>
 
+        <div class="amf-search-row">
+          <div class="amf-input-wrap">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="text" class="form-control" name="search" id="search" placeholder="Keyword, business or industry" autocomplete="off">
+            <div id="suggestions" class="amf-suggestions-box"></div>
+          </div>
 
+          <div class="amf-input-wrap">
+            <i class="fa-solid fa-location-dot"></i>
+            <input type="text" class="form-control" name="location" id="location" placeholder="Location (Any)" autocomplete="off">
+          </div>
 
-<!-- Dropdown Script -->
-<script>
-function selectCategory(category) {
-  document.getElementById("selectedCategory").value = category;
-  document.querySelector(".dropdown-btn-1002").innerText = category + " ▾";
-  document.querySelector(".dropdown-1001").classList.remove("show");
-}
+          <div class="amf-input-wrap">
+            <i class="fa-solid fa-building"></i>
+            <select class="form-select" name="categories[]" id="selectedCategory">
+              <option value="">Industry (Any)</option>
+              <?php if (!empty($taxlist)): foreach ($taxlist as $getdata): ?>
+                <option value="<?php echo htmlspecialchars($getdata['category_name'], ENT_QUOTES, 'UTF-8'); ?>">
+                  <?php echo htmlspecialchars($getdata['category_name'], ENT_QUOTES, 'UTF-8'); ?>
+                </option>
+              <?php endforeach; endif; ?>
+            </select>
+          </div>
 
-// Toggle dropdown
-document.querySelector(".dropdown-btn-1002").addEventListener("click", function() {
-  this.parentElement.classList.toggle("show");
-});
-
-// Close dropdown when clicking outside
-document.addEventListener("click", function(e) {
-  if (!e.target.closest(".dropdown-1001")) {
-    document.querySelector(".dropdown-1001").classList.remove("show");
-  }
-});
-</script>
-
-
-      <!-- CATEGORY SLIDER -->
-<section class="section-block">
-  <div class="section-title">
-    <div>
-<h3 style="text-transform: capitalize !important;">Top Verticals</h3>
+          <button type="submit" class="amf-btn amf-btn-gold" style="height:48px; padding:0 28px;">
+            <i class="fa-solid fa-magnifying-glass"></i> Search
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
-  <div class="category-wrap">
-    <!-- Slider Buttons Left/Right -->
-    <button class="slider-btn left prev-cat"><i class="fa-solid fa-chevron-left"></i></button>
-    <div class="cat-scroll" id="categoryScroll">
-      <?php
-        if (!empty($taxlist)) {
-          foreach ($taxlist as $getdata) {
-      ?>
-        <a class="cat-card" href="<?php echo base_url();?>Welcome/listingpage/<?php echo $getdata['id']; ?>">
-          <img src="<?php echo (!empty($getdata['images']) ? base_url('acquimerger_admin/upload/channels/').$getdata['images'] : 'https://via.placeholder.com/150'); ?>" alt="<?php echo $getdata['category_name']; ?>" />
-          <h6><?php echo (!empty($getdata['category_name']) ? $getdata['category_name'] : 'none'); ?></h6>
+  <!-- 3. PLATFORM STATISTICS (Live DB Values) -->
+  <section class="amf-stats-section">
+    <div class="container">
+      <div class="amf-stats-grid">
+        <div class="amf-stat-item">
+          <div class="amf-stat-icon-line" aria-hidden="true">
+            <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9v.01"/><path d="M9 12v.01"/><path d="M9 15v.01"/></svg>
+          </div>
+          <div>
+            <div class="amf-stat-num" data-count="<?php echo (int)$stat_opps; ?>"><?php echo number_format($stat_opps); ?></div>
+            <div class="amf-stat-label">Business Opportunities</div>
+          </div>
+        </div>
+        <div class="amf-stat-item">
+          <div class="amf-stat-icon-line" aria-hidden="true">
+            <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
+          <div>
+            <div class="amf-stat-num" data-count="<?php echo (int)$stat_users; ?>"><?php echo number_format($stat_users); ?></div>
+            <div class="amf-stat-label">Registered Investors &amp; Users</div>
+          </div>
+        </div>
+        <div class="amf-stat-item">
+          <div class="amf-stat-icon-line" aria-hidden="true">
+            <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+          </div>
+          <div>
+            <div class="amf-stat-num" data-count="<?php echo (int)$stat_deals; ?>"><?php echo number_format($stat_deals); ?></div>
+            <div class="amf-stat-label">Active &amp; Closed Deals</div>
+          </div>
+        </div>
+        <div class="amf-stat-item">
+          <div class="amf-stat-icon-line" aria-hidden="true">
+            <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <div>
+            <div class="amf-stat-num" data-count="<?php echo (int)$stat_cats; ?>"><?php echo number_format($stat_cats); ?></div>
+            <div class="amf-stat-label">Industry Verticals</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. BROWSE OPPORTUNITIES BY INDUSTRY (Moved immediately after stats) -->
+  <?php if (!empty($taxlist)): ?>
+  <section class="amf-section amf-section-light">
+    <div class="container">
+      <div class="amf-heading-center">
+        <div class="amf-heading-line-wrap">
+          <span class="amf-heading-line"></span>
+          <h2 class="amf-heading-title">Browse Opportunities by Industry</h2>
+          <span class="amf-heading-line"></span>
+        </div>
+        <p class="amf-heading-sub">Explore curated deals across all <?php echo (int)$stat_cats; ?> active industry verticals</p>
+      </div>
+
+      <div class="amf-vertical-grid">
+        <?php foreach ($taxlist as $cat_item):
+          $v_cnt = isset($this->db) ? (int)$this->db->where('category', (int)$cat_item['id'])->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+          $v_icon = amf_vertical_icon($cat_item['category_name']);
+        ?>
+          <a class="amf-v2-vertical" href="<?php echo base_url('Welcome/listingpage/' . (int)$cat_item['id']); ?>">
+            <span class="amf-v2-vertical-icon"><i class="fa-solid <?php echo $v_icon; ?>"></i></span>
+            <div>
+              <div class="amf-v2-vertical-name"><?php echo htmlspecialchars($cat_item['category_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+              <div class="amf-v2-vertical-count"><?php echo $v_cnt; ?> <?php echo ($v_cnt === 1) ? 'Opportunity' : 'Opportunities'; ?></div>
+            </div>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </section>
+  <?php endif; ?>
+
+  <!-- 5A. SECTION A: BUSINESSES FOR SALE (Gold Theme) -->
+  <section class="amf-section amf-section-white" id="businessesForSale">
+    <div class="container">
+      <div class="amf-cat-head">
+        <div>
+          <span class="amf-cat-tag is-gold"><i class="fa-solid fa-building-columns"></i> Acquisitions &middot; <?php echo count($acq_list); ?> Live</span>
+          <h2 class="amf-heading-title">Businesses for Sale</h2>
+          <p class="amf-heading-sub mb-0">Discover established businesses and acquisition opportunities.</p>
+        </div>
+        <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="amf-btn amf-btn-outline-gold">
+          View All <i class="fa-solid fa-arrow-right"></i>
         </a>
-      <?php
-          }
-        }
-      ?>
-    </div>
-    <button class="slider-btn right next-cat"><i class="fa-solid fa-chevron-right"></i></button>
-  </div>
-</section>
+      </div>
 
-
-     
-      
-
-
-      <!-- Top Acquiring Companies -->
-<section class="section-block">
-  <div class="section-title flex items-center justify-between">
-    <div>
-              <h3 style="text-transform: capitalize !important;">Top Acquisition Proposals</h3>
-
-  <!--    <h3>TOP ACQUISITION PROPOSALS</h3>-->
-      <div class="section-sub" style="text-transform: capitalize !important;">Recent acquisitions & opportunities</div>
-    </div>
-
-    <!-- 🔹 Arrow link -->
-    <a href="<?php echo base_url(); ?>Welcome/pagelisting/1" class="view-all-link" title="View All">
-      <i class="fa-solid fa-arrow-right-long"></i>
-    </a>
-  </div>
-
-  <div class="cards-grid">
-    <?php
-      if (!empty($taxlist2)) {
-        foreach ($taxlist2 as $getdata) {
-          $category2 = $this->Common_model->getSingleRecordById('business', array('id'=> $getdata['business_id']));
-    ?>
-      <div class="market-card">
-        <a href="<?php echo base_url();?>/Welcome/viewlisting/<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?>">
-          <div class="card-image-wrap">
-            <?php
-$images = json_decode($getdata['image'], true);
-
-if (!empty($images) && !empty($images[0])) {
-    $imageFile = $images[0];
-
-    $main_path = FCPATH . "upload/channels/" . $imageFile;
-    $admin_path = FCPATH . "acquimerger_admin/upload/channels/" . $imageFile;
-
-    if (file_exists($main_path)) {
-        $image_url = base_url("upload/channels/") . $imageFile;
-    } elseif (file_exists($admin_path)) {
-        $image_url = base_url("acquimerger_admin/upload/channels/") . $imageFile;
-    } else {
-        $image_url = base_url("acquimerger_admin/dummy223.jpg");
-    }
-} else {
-    $image_url = base_url("acquimerger_admin/dummy223.jpg");
-}
-?>
-
-<img class="media" src="<?= $image_url ?>" alt="listing">
-
+      <div class="row g-4">
+        <?php if (!empty($acq_list)):
+          foreach (array_slice($acq_list, 0, 3) as $i => $opp): ?>
+            <div class="col-md-6 col-lg-4 amf-featured-col">
+              <?php $this->load->view('partials/opportunity_card', array('opp' => $opp, 'variant' => 'acquisition', 'card_idx' => $i)); ?>
+            </div>
+        <?php endforeach; endif; ?>
+        <?php if (count($acq_list) < 3): ?>
+          <div class="col-md-6 col-lg-4">
+            <div class="amf-cta-slot" style="background:linear-gradient(145deg,#071B30 0%,#1A2F49 100%);border-color:rgba(216,173,99,0.4);">
+              <span class="amf-cat-tag is-gold mb-3" style="width:fit-content;">For Sellers</span>
+              <h3>Ready to Sell Your Business?</h3>
+              <p>Connect confidentially with vetted acquirers looking for established businesses in your sector.</p>
+              <a href="<?php echo base_url('sellerpanel'); ?>" class="amf-btn amf-btn-gold" style="width:fit-content;">List Your Business <i class="fa-solid fa-arrow-right"></i></a>
+            </div>
           </div>
+        <?php endif; ?>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5B. SECTION B: MERGER OPPORTUNITIES (Teal Theme) -->
+  <section class="amf-section amf-section-light" id="mergerOpportunities">
+    <div class="container">
+      <div class="amf-cat-head">
+        <div>
+          <span class="amf-cat-tag is-teal"><i class="fa-regular fa-handshake"></i> Strategic Mergers &middot; <?php echo count($mrg_list); ?> Live</span>
+          <h2 class="amf-heading-title">Merger Opportunities</h2>
+          <p class="amf-heading-sub mb-0">Find strategic merger partners and build stronger, scalable businesses.</p>
+        </div>
+        <a href="<?php echo base_url('Welcome/pagelisting/2'); ?>" class="amf-btn-teal-outline">
+          View All <i class="fa-solid fa-arrow-right ms-1"></i>
         </a>
-        <div class="meta">
-          <h5><?php echo (!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : 'none'); ?></h5>
-          <p>Price <strong><?php echo (!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : 'none'); ?> <?php echo (!empty($getdata['opportunity_currency']) ? $getdata['opportunity_currency'] : 'none'); ?>.</strong></p>
-          <p><i class="fa-solid fa-location-dot"></i> <?php echo (!empty($category2['headquater']) ? $category2['headquater'] : 'none'); ?></p>
-        </div>
       </div>
-    <?php
-        }
-      }
-    ?>
-  </div>
-</section>
 
-      <!-- TOP MERGERS PROPOSALS -->
-      <style>
-.section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.view-all-link {
-  font-size: 20px;
-  color: #007bff;
-  text-decoration: none;
-  transition: 0.3s;
-}
-
-.view-all-link:hover {
-  color: #0056b3;
-  transform: translateX(3px);
-}
-</style>
-
-      
-<section class="section-block">
-  <div class="section-title flex items-center justify-between">
-    <div>
-        <h3 style="text-transform: none;">
-    <?= ucwords(strtolower("TOP MERGERS PROPOSALS")); ?>
-</h3>
-
-
-      
-      <div class="section-sub"style="text-transform: capitalize !important;">Trending merger opportunities</div>
-    </div>
-
-    <!-- 🔹 Arrow link to full page -->
-    <a href="<?php echo base_url(); ?>Welcome/pagelisting/2" class="view-all-link" title="View All">
-      <i class="fa-solid fa-arrow-right-long"></i>
-    </a>
-  </div>
-
-  <div class="cards-grid">
-    <?php
-      if (!empty($taxlist3)) {
-        foreach ($taxlist3 as $getdata) {
-          $category2 = $this->Common_model->getSingleRecordById('business',array('id'=> $getdata['business_id']));
-    ?>
-      <div class="market-card">
-         <a href="<?php echo base_url();?>/Welcome/viewlisting/<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?>" >
-           <div class="card-image-wrap">
-            <?php
-$images = json_decode($getdata['image'], true);
-
-if (!empty($images) && !empty($images[0])) {
-    $imageFile = $images[0];
-
-    $main_path = FCPATH . "upload/channels/" . $imageFile;
-    $admin_path = FCPATH . "acquimerger_admin/upload/channels/" . $imageFile;
-
-    if (file_exists($main_path)) {
-        $image_url = base_url("upload/channels/") . $imageFile;
-    } elseif (file_exists($admin_path)) {
-        $image_url = base_url("acquimerger_admin/upload/channels/") . $imageFile;
-    } else {
-        $image_url = base_url("acquimerger_admin/dummy223.jpg");
-    }
-} else {
-    $image_url = base_url("acquimerger_admin/dummy223.jpg");
-}
-?>
-
-
-<img class="media" src="<?= $image_url ?>" alt="listing">
-
+      <div class="row g-4">
+        <?php if (!empty($mrg_list)):
+          foreach (array_slice($mrg_list, 0, 6) as $i => $opp): ?>
+            <div class="col-md-6 col-lg-4 amf-featured-col">
+              <?php $this->load->view('partials/opportunity_card', array('opp' => $opp, 'variant' => 'merger', 'card_idx' => $i)); ?>
+            </div>
+        <?php endforeach; else: ?>
+          <div class="col-12">
+            <div class="amf-empty">
+              <i class="fa-regular fa-handshake" style="color:var(--am-teal);"></i>
+              <h5>No Active Merger Proposals</h5>
+              <p class="text-muted mb-3">Submit your company to connect with strategic merger partners.</p>
+              <a href="<?php echo base_url('sellerpanel'); ?>" class="amf-btn-teal-outline">Propose a Merger</a>
+            </div>
           </div>
+        <?php endif; ?>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5C. SECTION C: INVESTMENT OPPORTUNITIES (Blue / Emerald Theme + CTA Slot) -->
+  <section class="amf-section amf-section-white" id="investmentOpportunities">
+    <div class="container">
+      <div class="amf-cat-head">
+        <div>
+          <span class="amf-cat-tag is-invest"><i class="fa-solid fa-chart-line"></i> Equity &amp; Growth &middot; <?php echo count($inv_list); ?> Live</span>
+          <h2 class="amf-heading-title">Investment Opportunities</h2>
+          <p class="amf-heading-sub mb-0">Explore promising equity and growth capital opportunities across emerging sectors.</p>
+        </div>
+        <a href="<?php echo base_url('Welcome/pagelisting/3'); ?>" class="amf-btn-blue-outline">
+          View All <i class="fa-solid fa-arrow-right ms-1"></i>
         </a>
-        <div class="meta">
-          <h5><?php echo (!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : 'none'); ?></h5>
-          <p>Price <strong><?php echo (!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : 'none'); ?> <?php echo (!empty($getdata['opportunity_currency']) ? $getdata['opportunity_currency'] : 'none'); ?></strong></p>
-          <p><i class="fa-solid fa-location-dot"></i> <?php echo (!empty($category2['headquater']) ? $category2['headquater'] : 'none'); ?></p>
-        </div>
-      </div>
-    <?php
-        }
-      }
-    ?>
-  </div>
-</section>
-
- 
-      <div class="referral-banner">
-        <div style="flex:1;">
-          <h2>Build Your Income With Acquimerge!</h2>
-          <p>Join our referral program and earn <strong>20%</strong> from every deposit made by the customers you introduce.</p>
-          <button class="get-started-btn" onclick="window.location.href='<?php echo base_url(); ?>contactus'">
-    Get Started »
-</button>
-
-        </div>
-        <div style="width:160px;">
-          <img src="<?php echo base_url();?>/home/assets/img/me.jpg" alt="referral" style="width:100%; border-radius:10px; object-fit:cover;" />
-        </div>
       </div>
 
-      
-<section class="section-block">
-  <div class="section-title flex items-center justify-between">
-    <div>
-        <h3 style="text-transform: none;"><?= ucfirst(strtolower('TOP INVESTMENT OPPORTUNITIES')); ?></h3>
-
-        
-  
-      <div class="section-sub" style="text-transform: capitalize !important;">Selected equity offerings</div>
+      <div class="row g-4">
+        <?php foreach (array_slice($inv_list, 0, 3) as $i => $opp): ?>
+          <div class="col-md-6 col-lg-4 amf-featured-col">
+            <?php $this->load->view('partials/opportunity_card', array('opp' => $opp, 'variant' => 'investment', 'card_idx' => $i)); ?>
+          </div>
+        <?php endforeach; ?>
+        <?php if (count($inv_list) < 3): ?>
+          <div class="col-md-6 <?php echo (count($inv_list) === 1) ? 'col-lg-8' : 'col-lg-4'; ?>">
+            <div class="amf-cta-slot">
+              <span class="amf-cat-tag is-invest mb-3" style="width:fit-content;background:rgba(21,150,107,0.22);color:#6EE7B7;">Capital Raising</span>
+              <h3>Have an Investment Opportunity?</h3>
+              <p>Connect directly with registered investors and institutional buyers seeking high-potential growth businesses and equity partnerships.</p>
+              <a href="<?php echo base_url('sellerpanel'); ?>" class="amf-btn amf-btn-gold" style="width:fit-content;">
+                List Your Investment Opportunity <i class="fa-solid fa-arrow-right"></i>
+              </a>
+            </div>
+          </div>
+        <?php endif; ?>
+      </div>
     </div>
+  </section>
 
-   
-    <a href="<?php echo base_url(); ?>Welcome/pagelisting/3" class="view-all-link" title="View All">
-      <i class="fa-solid fa-arrow-right-long"></i>
-    </a>
-  </div>
+  <!-- 6. HOW ACQUIMERGE WORKS -->
+  <section class="amf-section amf-section-light">
+    <div class="container">
+      <div class="amf-heading-center">
+        <div class="amf-heading-line-wrap">
+          <span class="amf-heading-line"></span>
+          <h2 class="amf-heading-title">How AcquiMerge Works</h2>
+          <span class="amf-heading-line"></span>
+        </div>
+        <p class="amf-heading-sub">A structured four-step workflow designed for confidentiality and clarity</p>
+      </div>
 
-  <div class="cards-grid">
-    <?php
-      if (!empty($taxlist4)) {
-        foreach ($taxlist4 as $getdata) {
-          $category2 = $this->Common_model->getSingleRecordById('business', array('id'=> $getdata['business_id']));
-    ?>
-      <a href="<?php echo base_url();?>/Welcome/viewlisting/<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?>"> 
-        <div class="market-card">
-          <div class="card-image-wrap">
-            <?php
-$images = json_decode($getdata['image'], true);
-
-if (!empty($images) && !empty($images[0])) {
-    // 🧠 Image filename
-    $imageFile = $images[0];
-
-    // 🧭 Define possible file paths
-    $main_path = FCPATH . "upload/channels/" . $imageFile;
-    $admin_path = FCPATH . "acquimerger_admin/upload/channels/" . $imageFile;
-
-    // 🔍 Check where the image exists
-    if (file_exists($main_path)) {
-        $image_url = base_url("upload/channels/") . $imageFile;
-    } elseif (file_exists($admin_path)) {
-        $image_url = base_url("acquimerger_admin/upload/channels/") . $imageFile;
-    } else {
-        $image_url = base_url("acquimerger_admin/dummy223.jpg");
-    }
-} else {
-    // ⚙️ Fallback dummy image if image not set or empty
-    $image_url = base_url("acquimerger_admin/dummy223.jpg");
-}
-?>
-
-<!-- 🖼 Display the image -->
-<img class="media" src="<?= $image_url ?>" alt="listing">
-
-          </div>
-          <div class="meta">
-            <h5><?php echo (!empty($getdata['opportunity_title']) ? $getdata['opportunity_title'] : 'none'); ?></h5>
-            <p>Price <strong><?php echo (!empty($getdata['opportunity_offer_price']) ? $getdata['opportunity_offer_price'] : 'none'); ?> <?php echo (!empty($getdata['opportunity_currency']) ? $getdata['opportunity_currency'] : 'none'); ?></strong></p>
-            <p><i class="fa-solid fa-location-dot"></i> <?php echo (!empty($category2['headquater']) ? $category2['headquater'] : 'none'); ?></p>
+      <div class="amf-timeline">
+        <div class="amf-step">
+          <div class="amf-step-num">1</div>
+          <div>
+            <h5>List Your Business</h5>
+            <p>Submit business details, financials, and deal goals through your private Seller Portal.</p>
           </div>
         </div>
-      </a>
-    <?php
-        }
-      }
-    ?>
-  </div>
-</section>
-
-      <!-- WHY CHOOSE US -->
-      <section class="section-block">
-        <div class="section-title flex items-center justify-between" >
-          <h3 style="text-transform: capitalize !important;">Why Choose Us?</h3>
-
-          <div class="section-sub" style="color:#000;text-transform: capitalize !important;">Experience, scale and cross-industry expertise</div>
-
+        <div class="amf-step">
+          <div class="amf-step-num">2</div>
+          <div>
+            <h5>Verify Your Opportunity</h5>
+            <p>Our team reviews submitted records and approves qualified listings before going live.</p>
+          </div>
         </div>
+        <div class="amf-step">
+          <div class="amf-step-num">3</div>
+          <div>
+            <h5>Connect With Buyers</h5>
+            <p>Engage interested buyers, merger partners, or investors under structured oversight.</p>
+          </div>
+        </div>
+        <div class="amf-step">
+          <div class="amf-step-num">4</div>
+          <div>
+            <h5>Complete Your Transaction</h5>
+            <p>Manage agreements, financial closure, and asset handover inside one workspace.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-        <div class="why-grid">
-          <div class="why-card">
-            <div class="icon-circle"><img src="<?php echo base_url();?>/home/assets/img/realstate (1).png" alt="" style="width:48px;height:48px;"></div>
+  <!-- 7. WHY CHOOSE ACQUIMERGE -->
+  <section class="amf-section amf-section-white">
+    <div class="container">
+      <div class="amf-heading-center">
+        <div class="amf-heading-line-wrap">
+          <span class="amf-heading-line"></span>
+          <h2 class="amf-heading-title">Why Choose AcquiMerge</h2>
+          <span class="amf-heading-line"></span>
+        </div>
+        <p class="amf-heading-sub">Built for serious business owners, corporate buyers, and investors</p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-why-card">
+            <div class="amf-why-icon"><i class="fa-solid fa-layer-group"></i></div>
             <h5>More Deal Choices</h5>
-            <p>Successful buyouts, mergers & acquisitions across various sectors.</p>
-          </div>
-
-          <div class="why-card">
-            <div class="icon-circle"><img src="<?php echo base_url();?>/home/assets/img/3213279_arrow_business_computer_solution_technology_icon.png" alt="" style="width:48px;height:48px;"></div>
-            <h5>Quick Deal Closing</h5>
-            <p>High-value transactions delivered through precision and trust.</p>
-          </div>
-
-          <div class="why-card">
-            <div class="icon-circle"><img src="<?php echo base_url();?>/home/assets/img/12568686_lean_manufacturing_efficiency_production_optimization_icon.png" alt="" style="width:48px;height:48px;"></div>
-            <h5>Cross-Industry Expertise</h5>
-            <p>From tech to manufacturing — we understand diverse business ecosystems.</p>
+            <p class="text-muted mb-0 small">Curated acquisitions, mergers, and equity opportunities across diverse verticals.</p>
           </div>
         </div>
-      </section>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-why-card">
+            <div class="amf-why-icon"><i class="fa-solid fa-bolt"></i></div>
+            <h5>Streamlined Closing</h5>
+            <p class="text-muted mb-0 small">Structured agreements, payment tracking, and closure milestones in one portal.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-why-card">
+            <div class="amf-why-icon"><i class="fa-solid fa-globe"></i></div>
+            <h5>Cross-Industry Reach</h5>
+            <p class="text-muted mb-0 small">From IT &amp; SaaS to manufacturing, healthcare, education, and retail.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-why-card">
+            <div class="amf-why-icon"><i class="fa-solid fa-shield-halved"></i></div>
+            <h5>Confidential Process</h5>
+            <p class="text-muted mb-0 small">Controlled document access and admin-approved onboarding for every member.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    </main>
+  <!-- 8. HOW WE VERIFY (Trust Band) -->
+  <section class="amf-trust-band">
+    <div class="container">
+      <div class="amf-heading-center mb-4">
+        <span class="amf-hero-eyebrow mb-2">Trust &amp; Governance</span>
+        <h2 class="amf-heading-title">A More Trusted Way to Discover Opportunities</h2>
+        <p class="mb-0" style="color:rgba(255,255,255,0.74);">Every listing and account moves through structured administrative checks.</p>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-trust-item">
+            <i class="fa-solid fa-user-check"></i>
+            <h6>Account Verification</h6>
+            <p>Email OTP verification and manual admin approval before portal activation.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-trust-item">
+            <i class="fa-solid fa-clipboard-check"></i>
+            <h6>Listing Review</h6>
+            <p>Proposals are reviewed by the AcquiMerge team prior to public visibility.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-trust-item">
+            <i class="fa-solid fa-lock"></i>
+            <h6>Confidential Handling</h6>
+            <p>Sensitive documents are uploaded directly inside secured user workspaces.</p>
+          </div>
+        </div>
+        <div class="col-md-6 col-lg-3">
+          <div class="amf-trust-item">
+            <i class="fa-solid fa-file-signature"></i>
+            <h6>Structured Agreements</h6>
+            <p>Digital assignment, agreement uploads, and counter-sign tracking built in.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    <!-- footer include -->
-    <?php include('footer.php'); ?>
+  <!-- 9. REDESIGNED REFERRAL BANNER (No cartoon megaphone clip-art) -->
+  <section class="amf-section amf-section-white">
+    <div class="container">
+      <div class="amf-cta-banner">
+        <div>
+          <span class="amf-hero-eyebrow mb-2">Partner Referral Programme</span>
+          <h2>Build Your Income With AcquiMerge</h2>
+          <p>Introduce buyers, sellers, or business owners to AcquiMerge and earn <strong style="color:var(--am-gold);">20%</strong> commission on qualifying deposits from referred clients.</p>
+          <a href="<?php echo base_url('contactus'); ?>" class="amf-btn amf-btn-gold">Get Started <i class="fa-solid fa-arrow-right"></i></a>
+        </div>
+        <div class="d-none d-md-flex align-items-center justify-content-center" style="width:180px;height:150px;border-radius:14px;background:rgba(216,173,99,0.1);border:1px solid rgba(216,173,99,0.35);flex-shrink:0;">
+          <svg viewBox="0 0 64 64" width="84" height="84" fill="none" stroke="#D8AD63" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 52h40"/>
+            <path d="M18 44v-10M30 44V24M42 44V16"/>
+            <polyline points="14 26 28 16 36 22 50 10"/>
+            <polyline points="42 10 50 10 50 18"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    <!-- Scripts -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
+  <!-- 10. TESTIMONIALS & PARTNERS (Reusable Institutional Placeholder — No Fake Reviews) -->
+  <section class="amf-section amf-section-light">
+    <div class="container">
+      <div class="amf-heading-center">
+        <div class="amf-heading-line-wrap">
+          <span class="amf-heading-line"></span>
+          <h2 class="amf-heading-title">Advisory &amp; Partner Network</h2>
+          <span class="amf-heading-line"></span>
+        </div>
+        <p class="amf-heading-sub">Connecting business leaders, advisors, and investment stakeholders across India</p>
+      </div>
+      <div class="row g-4 text-center">
+        <div class="col-md-4">
+          <div class="amf-why-card py-4">
+            <i class="fa-solid fa-briefcase fa-2x mb-3" style="color:var(--am-gold-dark);"></i>
+            <h6>M&amp;A Advisors</h6>
+            <p class="small text-muted mb-0">Independent dealmakers supporting valuations, structuring, and buyer outreach.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="amf-why-card py-4">
+            <i class="fa-solid fa-building-columns fa-2x mb-3" style="color:var(--am-teal);"></i>
+            <h6>Corporate Acquirers</h6>
+            <p class="small text-muted mb-0">Growing enterprises seeking bolt-on acquisitions and strategic market entry.</p>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="amf-why-card py-4">
+            <i class="fa-solid fa-chart-pie fa-2x mb-3" style="color:var(--am-blue);"></i>
+            <h6>Private Investors</h6>
+            <p class="small text-muted mb-0">Qualified investors evaluating equity opportunities across core growth sectors.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-    <script>
-      // category scroll buttons
-      (function(){
-        const scrollWrap = document.getElementById('categoryScroll');
-        document.querySelector('.next-cat').addEventListener('click', ()=> scrollWrap.scrollBy({ left: 220, behavior:'smooth' }));
-        document.querySelector('.prev-cat').addEventListener('click', ()=> scrollWrap.scrollBy({ left: -220, behavior:'smooth' }));
-      })();
+  <!-- 11. FAQ SECTION (Accordion) -->
+  <section class="amf-section amf-section-white">
+    <div class="container" style="max-width:920px;">
+      <div class="amf-heading-center">
+        <div class="amf-heading-line-wrap">
+          <span class="amf-heading-line"></span>
+          <h2 class="amf-heading-title">Frequently Asked Questions</h2>
+          <span class="amf-heading-line"></span>
+        </div>
+        <p class="amf-heading-sub">Clear answers on listing, verification, and closing deals on AcquiMerge</p>
+      </div>
 
-      // Owl: premium carousel
-      $(document).ready(function(){
-        $(".premium-carousel").owlCarousel({
-          loop:true,
-          margin:16,
-          nav:true,
-          dots:false,
-          autoplay:false,
-          navText:['<i class="fa-solid fa-chevron-left"></i>','<i class="fa-solid fa-chevron-right"></i>'],
-          responsive:{
-            0:{ items:1 },
-            600:{ items:2 },
-            1000:{ items:3 }
-          }
+      <div class="accordion amf-faq" id="amfFaqAccordion">
+        <?php
+        $faqs = array(
+          array('q' => 'How do I list my business on AcquiMerge?', 'a' => 'Register as a Seller, verify your email via OTP, and wait for account approval. Inside your Seller Portal, add your business profile, upload supporting documents, and publish your acquisition, merger, or investment proposal.'),
+          array('q' => 'How are accounts and opportunities verified?', 'a' => 'All newly registered members complete email OTP verification and remain inactive until approved by the AcquiMerge administration team. Submitted listings are reviewed before appearing live on the marketplace.'),
+          array('q' => 'How do buyers contact sellers?', 'a' => 'Buyers can express interest directly from any Opportunity Details page. Interested inquiries appear inside the Seller Portal where bids, assignments, and next-step agreements are managed centrally.'),
+          array('q' => 'What types of businesses can be listed?', 'a' => 'AcquiMerge supports opportunities across IT Companies, Manufacturing, Finance, Real Estate, Engineering, Health Care, Biotech, Education, Retail, and related industries.'),
+          array('q' => 'How do investment opportunities work?', 'a' => 'Founders seeking equity or strategic capital can list under Investment Opportunities. Prospective investors browse available deals, review high-level metrics, and submit inquiries through their Buyer Portal.'),
+          array('q' => 'How is confidentiality maintained?', 'a' => 'Sensitive business records and agreements are handled exclusively inside authenticated Seller and Buyer portals rather than exposed publicly, with controlled document upload and assignment workflows.'),
+        );
+        foreach ($faqs as $idx => $faq):
+          $open = ($idx === 0);
+        ?>
+          <div class="accordion-item">
+            <h3 class="accordion-header" id="faqH<?php echo $idx; ?>">
+              <button class="accordion-button <?php echo $open ? '' : 'collapsed'; ?>" type="button" data-bs-toggle="collapse" data-bs-target="#faqC<?php echo $idx; ?>" aria-expanded="<?php echo $open ? 'true' : 'false'; ?>" aria-controls="faqC<?php echo $idx; ?>">
+                <?php echo htmlspecialchars($faq['q'], ENT_QUOTES, 'UTF-8'); ?>
+              </button>
+            </h3>
+            <div id="faqC<?php echo $idx; ?>" class="accordion-collapse collapse <?php echo $open ? 'show' : ''; ?>" aria-labelledby="faqH<?php echo $idx; ?>" data-bs-parent="#amfFaqAccordion">
+              <div class="accordion-body"><?php echo htmlspecialchars($faq['a'], ENT_QUOTES, 'UTF-8'); ?></div>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    </div>
+  </section>
+
+  <?php include('footer.php'); ?>
+
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (function () {
+      // Search type tabs — default is All Opportunities (empty deal_type)
+      document.querySelectorAll('.amf-search-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          document.querySelectorAll('.amf-search-tab').forEach(function (t) { t.classList.remove('is-active'); });
+          tab.classList.add('is-active');
+          document.getElementById('deal_type').value = tab.getAttribute('data-deal') || '';
         });
       });
+    })();
 
-      // Simple navbar shrink
-      window.addEventListener('scroll', function(){
-        const nav = document.querySelector('.navbar');
-        if(!nav) return;
-        if(window.scrollY>50){ nav.style.padding = '.45rem 1rem'; nav.style.boxShadow = '0 6px 20px rgba(17,24,39,0.06)'; }
-        else { nav.style.padding = '.9rem 1rem'; nav.style.boxShadow = 'none'; }
-      });
-    </script>
-    <script>
-  function toggleCategoryButtons() {
-    const scroll = document.getElementById("categoryScroll");
-    const prevBtn = document.querySelector(".prev-cat");
-    const nextBtn = document.querySelector(".next-cat");
-
-    if (scroll.scrollWidth > scroll.clientWidth) {
-      // ✅ Agar scrollable data hai
-      prevBtn.style.display = "flex";
-      nextBtn.style.display = "flex";
-    } else {
-      // ❌ Agar scrollable data nahi hai
-      prevBtn.style.display = "none";
-      nextBtn.style.display = "none";
-    }
-  }
-
-  // Run on page load
-  window.addEventListener("load", toggleCategoryButtons);
-  // Run on resize (responsive case)
-  window.addEventListener("resize", toggleCategoryButtons);
-</script>
-
-
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.carousel.min.css" />
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.theme.default.min.css" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
-<script>
-  $(document).ready(function(){
-    $(".premium-carousel").owlCarousel({
-      loop: true,
-      margin: 20,
-      nav: true,
-      dots: false,
-      autoplay: false,
-      smartSpeed: 600,
-      navText: ['<i class="fa fa-chevron-left"></i>', '<i class="fa fa-chevron-right"></i>'],
-      responsive: {
-        0: { items: 1 },
-        600: { items: 2 },
-        1000: { items: 3 }
-      }
-    });
-  });
-</script>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
-<script>
-$(document).ready(function() {
-    // 🔍 Live Suggestion Feature
-    $("#search").keyup(function() {
+    // Live keyword autocomplete
+    $(document).ready(function () {
+      $("#search").on("keyup", function () {
         var keyword = $(this).val().trim();
         if (keyword.length > 1) {
-            $.ajax({
-                url: "<?php echo base_url('welcome/search_suggestions'); ?>",
-                method: "GET",
-                data: { keyword: keyword },
-                success: function(response) {
-                    var data = JSON.parse(response);
-                    var suggestionBox = $("#suggestions");
-                    suggestionBox.empty();
-
-                    if (data.length > 0) {
-                        $.each(data, function(index, item) {
-                            suggestionBox.append(`
-                                <div class="suggest-item" 
-                                     style="padding:8px; cursor:pointer; border-bottom:1px solid #eee;">
-                                    <strong>${item.opportunity_title}</strong><br>
-                                    <small>${item.opportunity_description.substring(0, 50)}...</small>
-                                </div>
-                            `);
-                        });
-                        suggestionBox.show();
-                    } else {
-                        suggestionBox.hide();
-                    }
+          $.ajax({
+            url: "<?php echo base_url('welcome/search_suggestions'); ?>",
+            method: "GET",
+            data: { keyword: keyword },
+            success: function (response) {
+              try {
+                var data = typeof response === 'string' ? JSON.parse(response) : response;
+                var box = $("#suggestions").empty();
+                if (data && data.length > 0) {
+                  $.each(data, function (_, item) {
+                    var title = $('<div>').text(item.opportunity_title || '').html();
+                    var desc = $('<div>').text((item.opportunity_description || '').substring(0, 60)).html();
+                    box.append('<div class="amf-suggest-item"><strong>' + title + '</strong><br><small class="text-muted">' + desc + '</small></div>');
+                  });
+                  box.show();
+                } else {
+                  box.hide();
                 }
-            });
+              } catch (e) {
+                $("#suggestions").hide();
+              }
+            }
+          });
         } else {
-            $("#suggestions").hide();
+          $("#suggestions").hide();
         }
-    });
+      });
 
-    // 🖱 Click on suggestion → select + auto-submit
-    $(document).on("click", ".suggest-item", function() {
-        var selectedText = $(this).find("strong").text();
-        $("#search").val(selectedText);
+      $(document).on("click", ".amf-suggest-item", function () {
+        $("#search").val($(this).find("strong").text());
         $("#suggestions").hide();
-        $("#proposalForm").submit(); // Auto submit search form
-    });
+        $("#proposalForm").submit();
+      });
 
-    // Click outside hides suggestion box
-    $(document).click(function(e) {
+      $(document).on("click", function (e) {
         if (!$(e.target).closest("#search, #suggestions").length) {
-            $("#suggestions").hide();
+          $("#suggestions").hide();
         }
+      });
     });
-});
-</script>
-
-  </body>
+  </script>
+</body>
 </html>

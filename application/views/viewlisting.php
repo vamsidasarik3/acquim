@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Acquimerge</title>
+    <title>Opportunity Details — AcquiMerge®</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"/>
@@ -100,19 +100,19 @@ if (!empty($images) && !empty($images[0])) {
 
     // Define both possible file paths
     $main_path = FCPATH . "upload/channels/" . $imageFile;
-    $admin_path = FCPATH . "acquimerger_admin/upload/channels/" . $imageFile;
+    $admin_path = FCPATH . "acquimer_admin/upload/channels/" . $imageFile;
 
     // Determine which image URL to show
     if (file_exists($main_path)) {
         $image_url = base_url("upload/channels/") . $imageFile;
     } elseif (file_exists($admin_path)) {
-        $image_url = base_url("acquimerger_admin/upload/channels/") . $imageFile;
+        $image_url = base_url("acquimer_admin/upload/channels/") . $imageFile;
     } else {
-        $image_url = base_url("acquimerger_admin/dummy223.jpg"); // Fallback
+        $image_url = base_url("home/assets/img/theme/cat-acquisition.jpg"); // Fallback
     }
 } else {
     // If $images is empty or invalid
-    $image_url = base_url("acquimerger_admin/dummy223.jpg");
+    $image_url = base_url("home/assets/img/theme/cat-acquisition.jpg");
 }
 ?>
 
@@ -418,7 +418,7 @@ function checkLogin() {
 
         <div class="founder-box d-flex align-items-center text-start mt-4">
             
-            <?php  echo (!empty($category3['profile_image'])?'<img src=https://acquimer.com/upload/channels/'.$category3['profile_image'].' style="width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin-right: 15px;">':''); ?>
+            <?php  echo (!empty($category3['profile_image'])?'<img src="'.base_url('upload/channels/'.$category3['profile_image']).'" style="width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin-right: 15px;">':''); ?>
             
             
         
@@ -454,17 +454,17 @@ function checkLogin() {
             // Set image path checks (same logic as upper code)
             if (!empty($first_image)) {
                 $main_path = FCPATH . "upload/channels/" . $first_image;
-                $admin_path = FCPATH . "acquimerger_admin/upload/channels/" . $first_image;
+                $admin_path = FCPATH . "acquimer_admin/upload/channels/" . $first_image;
 
                 if (file_exists($main_path)) {
                     $image_url = base_url("upload/channels/") . $first_image;
                 } elseif (file_exists($admin_path)) {
-                    $image_url = base_url("acquimerger_admin/upload/channels/") . $first_image;
+                    $image_url = base_url("acquimer_admin/upload/channels/") . $first_image;
                 } else {
-                    $image_url = base_url("acquimerger_admin/dummy223.jpg");
+                    $image_url = base_url("home/assets/img/theme/cat-acquisition.jpg");
                 }
             } else {
-                $image_url = base_url("acquimerger_admin/dummy223.jpg");
+                $image_url = base_url("home/assets/img/theme/cat-acquisition.jpg");
             }
         ?>
 

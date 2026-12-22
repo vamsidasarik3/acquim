@@ -1,159 +1,85 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+<?php $this->load->view('layouts/auth_head', array('auth_title' => 'Log In')); ?>
 
-    <link rel="stylesheet" href="<?php echo base_url();?>home/assets/css/style.css">
-
-</head>
- <div class="center-wrapper">
-<body>
-    <style>
-        .alert {
-    padding: 10px;
-    margin-bottom: 15px;
-    border-radius: 5px;
-}
-.alert-success {
-    background-color: #d4edda;
-    color: #155724;
-}
-.alert-danger {
-    background-color: #f8d7da;
-    color: #721c24;
-}
-.social-login {
-  display: flex;
-  gap: 10px;
-}
-
-.social-link {
-  flex: 1;
-  text-decoration: none;
-}
-
-.social-button {
-  width: 100%;
-  padding: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  font-weight: bold;
-  background-color: #f1f1f1;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-/* Hover effects */
-.social-button:hover {
-  background-color: #e0e0e0;
-  border-color: #999;
-  transform: scale(1.02);
-}
-
-/* Optional color accents */
-.google-btn:hover {
-  background-color: #fff3f2;
-  border-color: #db4437;
-}
-
-.linkedin-btn:hover {
-  background-color: #eef6fa;
-  border-color: #0077b5;
-}
-
-    </style>
-      <button class="close-btn" onclick="goHome()" aria-label="Close">
-  <a href="<?php echo base_url();?>index"><i class="fa-solid fa-xmark" ></i></a>
-</button>
-      <div class="login-container">
-  <h2 style="text-align: center; margin-bottom: 20px;">Login</h2>
-
- <div class="social-login">
-  <a href="<?= base_url('Welcome/google_login') ?>" class="social-link" aria-label="Continue with Google">
-    <button type="button" class="social-button google-btn">
-      <img src="https://img.icons8.com/color/16/google-logo.png" alt="Google logo" />
-      Continue with Google
-    </button>
-  </a>
-
-  <a href="<?= base_url('Welcome/linkedin_login') ?>" class="social-link" aria-label="Continue with LinkedIn">
-    <button type="button" class="social-button linkedin-btn">
-      <img src="https://img.icons8.com/color/16/linkedin.png" alt="LinkedIn logo" />
-      Continue with LinkedIn
-    </button>
-  </a>
-</div>
-
-
-    <p style="text-align:center; color:gray;">Or</p>
-    
-   <?php if ($this->session->flashdata('success')): ?>
-    <div class="alert alert-success">
-        <?php echo $this->session->flashdata('success'); ?>
+<div class="amf-auth-shell">
+  <div class="amf-auth-side">
+    <div>
+      <a class="amf-brand mb-4" href="<?php echo base_url('index'); ?>">
+        <img src="<?php echo base_url('home/assets/img/acnewicon.png'); ?>" alt="AcquiMerge" class="amf-brand-img">
+        <div class="amf-brand-text-wrap">
+          <span class="amf-brand-name">AcquiMerge<sup>&reg;</sup></span>
+          <span class="amf-brand-tag">Deals &middot; Mergers &middot; Wealth</span>
+        </div>
+      </a>
+      <h2>Confidential Access to High-Value Deals</h2>
+      <p>Sign in to manage business listings, evaluate acquisition opportunities, review NDA-protected documents, and track active transactions.</p>
+      <div class="amf-auth-perk"><i class="fa-solid fa-shield-halved"></i><span>Verified buyers, sellers, and institutional advisors</span></div>
+      <div class="amf-auth-perk"><i class="fa-solid fa-lock"></i><span>Protected data rooms &amp; encrypted authentication</span></div>
+      <div class="amf-auth-perk"><i class="fa-solid fa-handshake"></i><span>Guided M&amp;A advisory from discovery to closure</span></div>
     </div>
-    <script>
-        setTimeout(function () {
-            window.location.href = "<?php echo base_url(); ?>";
-        }, 1000); // 3 seconds delay
-    </script>
-<?php endif; ?>
-
-<?php if ($this->session->flashdata('error')): ?>
-    <div class="alert alert-danger">
-        <?php echo $this->session->flashdata('error'); ?>
+    <div style="font-size:12px; color:rgba(255,255,255,0.55); margin-top:28px;">
+      &copy; <?php echo date('Y'); ?> AcquiMerge&reg;. All rights reserved.
     </div>
-<?php endif; ?>
+  </div>
 
+  <div class="amf-auth-main">
+    <a href="<?php echo base_url('index'); ?>" class="amf-auth-close" aria-label="Back to Home" title="Back to Home">
+      <i class="fa-solid fa-xmark"></i>
+    </a>
 
- <form role="form" enctype="multipart/form-data" method="post" action="">
-    <div class="input-group">
-        <span class="toggler-icon"><i class="fa-solid fa-id-card"></i></span>
-        <input type="text" name="user_id" placeholder="Email or User ID" style="border-radius: 8px;" required>
+    <h1 class="amf-auth-title">Welcome Back</h1>
+    <p class="amf-auth-sub">Log in to your AcquiMerge account to continue.</p>
+
+    <div class="amf-social-row">
+      <a href="<?php echo base_url('Welcome/google_login'); ?>" class="amf-social-btn" aria-label="Continue with Google">
+        <img src="https://img.icons8.com/color/18/google-logo.png" alt="Google">
+        Continue with Google
+      </a>
+      <a href="<?php echo base_url('Welcome/linkedin_login'); ?>" class="amf-social-btn" aria-label="Continue with LinkedIn">
+        <img src="https://img.icons8.com/color/18/linkedin.png" alt="LinkedIn">
+        Continue with LinkedIn
+      </a>
     </div>
 
-   <div class="input-group">
-    <span class="toggler-icon"><i class="fa-solid fa-lock"></i></span>
-    <input type="password" id="password" name="password" placeholder="Password" style="border-radius: 8px;" required>
-    <span class="toggler-eye" id="togglePassword"><i class="fa-solid fa-eye-slash"></i></span>
-</div>
-    <div class="forgot">
-        <a href="<?php echo base_url();?>forgotpassword">Forgot password?</a>
-    </div>
+    <div class="amf-divider">Or sign in with credentials</div>
 
-    <button class="login-btn" type="submit">Login</button>
-</form>
+    <?php if ($this->session->flashdata('success')): ?>
+      <div class="alert alert-success"><?php echo $this->session->flashdata('success'); ?></div>
+      <script>
+        setTimeout(function () { window.location.href = "<?php echo base_url(); ?>"; }, 1000);
+      </script>
+    <?php endif; ?>
+    <?php if ($this->session->flashdata('error')): ?>
+      <div class="alert alert-danger"><?php echo $this->session->flashdata('error'); ?></div>
+    <?php endif; ?>
 
-    <div class="bottom-text">
-      Are you new to click? <a href="<?php echo base_url();?>signup">Sign Up</a>
+    <form role="form" enctype="multipart/form-data" method="post" action="">
+      <div class="amf-auth-field">
+        <span class="amf-field-icon"><i class="fa-solid fa-envelope"></i></span>
+        <input type="text" name="user_id" placeholder="Email Address or User ID" required>
+      </div>
+
+      <div class="amf-auth-field">
+        <span class="amf-field-icon"><i class="fa-solid fa-lock"></i></span>
+        <input type="password" id="password" name="password" placeholder="Password" required>
+        <span class="toggler-eye" id="togglePassword" title="Show/Hide Password"><i class="fa-solid fa-eye-slash"></i></span>
+      </div>
+
+      <div class="d-flex justify-content-end mb-3">
+        <a href="<?php echo base_url('forgotpassword'); ?>" style="font-size:13px; font-weight:600; color:var(--am-navy-2);">Forgot password?</a>
+      </div>
+
+      <button class="amf-btn amf-btn-gold w-100" type="submit" style="height:46px;">
+        Log In <i class="fa-solid fa-arrow-right"></i>
+      </button>
+    </form>
+
+    <div class="text-center mt-4" style="font-size:13.5px; color:var(--am-muted);">
+      New to AcquiMerge? <a href="<?php echo base_url('signup'); ?>" style="font-weight:700; color:var(--am-navy);">Create an Account</a>
     </div>
   </div>
 </div>
 
-</body>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
-    <script>
-        const togglePassword = document.getElementById("togglePassword");
-const passwordInput = document.getElementById("password");
-
-togglePassword.addEventListener("click", function () {
-
-    const type = passwordInput.getAttribute("type") === "password" ? "text" : "password";
-    passwordInput.setAttribute("type", type);
-
-   
-    const icon = this.querySelector("i");
-    icon.classList.toggle("fa-eye");
-    icon.classList.toggle("fa-eye-slash");
-});
-    </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script src="<?php echo base_url('home/assets/js/acquimer-theme.js'); ?>?v=2.0"></script>
 </body>
 </html>
