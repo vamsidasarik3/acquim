@@ -232,11 +232,12 @@ class OAuthService
                 throw new RuntimeException('Empty JWKS response');
             }
 
-            $keys = JWK::parseKeySet($jwks);
+            $default_alg = !empty($cfg['default_alg']) ? (string)$cfg['default_alg'] : 'RS256';
+            $keys = JWK::parseKeySet($jwks, $default_alg);
             JWT::$leeway = 60;
             $decoded = (array)JWT::decode($id_token, $keys);
         } catch (\Throwable $e) {
-            log_message('error', 'OAuth ID token signature validation failed for provider: ' . $provider);
+            log_message('error', 'OAuth ID token signature validation failed for provider ' . $provider . ': ' . $e->getMessage());
             throw new RuntimeException('Invalid identity token from ' . ucfirst($provider) . '.');
         }
 

@@ -12,7 +12,7 @@ $userdata = $this->session->userdata(USER_SESSION);
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-theme.css'); ?>?v=3.0">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-portal.css'); ?>?v=1.0">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-v2.css'); ?>?v=1.1">
-<link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-motion.css'); ?>?v=1.1">
+<link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-motion.css'); ?>?v=1.2">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="<?php echo base_url('home/assets/js/acquimer-theme.js'); ?>?v=3.0" defer></script>
 <script src="<?php echo base_url('home/assets/js/acquimer-motion.js'); ?>?v=1.2" defer></script>
@@ -146,20 +146,25 @@ $userdata = $this->session->userdata(USER_SESSION);
               if (!logoutBtn) return;
               logoutBtn.addEventListener("click", function(e) {
                 e.preventDefault();
-                Swal.fire({
-                  title: "Sign Out?",
-                  text: "Are you sure you want to log out of your AcquiMerge account?",
-                  icon: "warning",
-                  showCancelButton: true,
-                  confirmButtonColor: "#071B30",
-                  cancelButtonColor: "#657184",
-                  confirmButtonText: "Yes, Logout",
-                  cancelButtonText: "Cancel"
-                }).then(function(result) {
-                  if (result.isConfirmed) {
-                    window.location.href = "<?php echo base_url('Welcome/logout'); ?>";
-                  }
-                });
+                var logoutUrl = "<?php echo base_url('Welcome/logout'); ?>";
+                if (typeof window.Swal !== "undefined" && typeof window.Swal.fire === "function") {
+                  Swal.fire({
+                    title: "Sign Out?",
+                    text: "Are you sure you want to log out of your AcquiMerge account?",
+                    icon: "warning",
+                    showCancelButton: true,
+                    confirmButtonColor: "#071B30",
+                    cancelButtonColor: "#657184",
+                    confirmButtonText: "Yes, Logout",
+                    cancelButtonText: "Cancel"
+                  }).then(function(result) {
+                    if (result.isConfirmed) {
+                      window.location.href = logoutUrl;
+                    }
+                  });
+                } else if (window.confirm("Are you sure you want to log out of your AcquiMerge account?")) {
+                  window.location.href = logoutUrl;
+                }
               });
             });
           </script>

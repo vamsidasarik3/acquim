@@ -9,13 +9,22 @@
   --am-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* 1. Global subtle page entrance */
+/* 1. Global subtle page entrance
+   IMPORTANT: Never leave a CSS transform on <body> via animation fill-mode,
+   because it creates a containing block for position:fixed descendants
+   (breaking SweetAlert2 logout modals, fixed navbar, mobile footer & drawers). */
 @keyframes amfPageEnter {
-  from { opacity: 0.92; transform: translateY(8px); }
-  to   { opacity: 1;    transform: translateY(0); }
+  from { opacity: 0.92; }
+  to   { opacity: 1; }
 }
 body.amf-has-nav {
-  animation: amfPageEnter 0.38s var(--am-ease-out) both;
+  animation: amfPageEnter 0.32s var(--am-ease-out);
+  transform: none;
+}
+
+/* Keep SweetAlert2 confirmation modals (e.g. Logout) always above dropdowns & drawers */
+.swal2-container {
+  z-index: 11000 !important;
 }
 
 /* 2. Hero architectural background layer (GPU zoom + scroll parallax) */
