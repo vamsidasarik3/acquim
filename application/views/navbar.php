@@ -9,7 +9,7 @@ $userdata = $this->session->userdata(USER_SESSION);
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-theme.css'); ?>?v=3.0">
+<link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-theme.css'); ?>?v=3.2">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-portal.css'); ?>?v=1.0">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-v2.css'); ?>?v=1.1">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-motion.css'); ?>?v=1.2">
