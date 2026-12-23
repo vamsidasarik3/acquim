@@ -124,6 +124,20 @@ private function _start_oauth($provider)
 
     try {
         $intent = ($this->input->get('intent', TRUE) === 'signup') ? 'signup' : 'login';
+
+        // If a user lands on www.acquimer.com while redirect_uri targets acquimer.com,
+        // bounce to the canonical callback host BEFORE creating the OAuth session txn.
+        $current_host = !empty($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'])) : '';
+        $this->config->load('oauth', TRUE);
+        $oauth_all = $this->config->item('oauth', 'oauth');
+        $redir_uri = (!empty($oauth_all[$provider]['redirect_uri'])) ? $oauth_all[$provider]['redirect_uri'] : '';
+        $redir_host = $redir_uri !== '' ? strtolower((string)parse_url($redir_uri, PHP_URL_HOST)) : '';
+        if ($current_host === 'www.acquimer.com' && $redir_host === 'acquimer.com') {
+            $target = 'https://acquimer.com/Welcome/' . $provider . '_login' . ($intent === 'signup' ? '?intent=signup' : '');
+            redirect($target, 'location', 302);
+            return;
+        }
+
         $auth_url = $this->oauth_service->create_authorization_url($provider, $intent);
         redirect($auth_url);
         return;

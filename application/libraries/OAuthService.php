@@ -116,6 +116,13 @@ class OAuthService
         $state = isset($get_params['state']) ? (string)$get_params['state'] : '';
 
         if ($code === '' || $state === '' || empty($txn['state']) || empty($txn['nonce'])) {
+            $reasons = array();
+            if ($code === '') $reasons[] = 'missing_code';
+            if ($state === '') $reasons[] = 'missing_state';
+            if (empty($txn['state'])) $reasons[] = 'missing_session_state';
+            if (empty($txn['nonce'])) $reasons[] = 'missing_session_nonce';
+            $req_host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'unknown';
+            log_message('error', 'OAuth callback invalid for ' . $provider . ' on host=' . $req_host . ': ' . implode(',', $reasons));
             throw new RuntimeException('Invalid OAuth callback response. Please try again.');
         }
 
