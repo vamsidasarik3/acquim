@@ -13,6 +13,7 @@ $userdata = $this->session->userdata(USER_SESSION);
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-portal.css'); ?>?v=1.0">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-v2.css'); ?>?v=1.1">
 <link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-motion.css'); ?>?v=1.2">
+<link rel="stylesheet" href="<?php echo base_url('home/assets/css/acquimer-type-scale.css'); ?>?v=1.1">
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="<?php echo base_url('home/assets/js/acquimer-theme.js'); ?>?v=3.0" defer></script>
 <script src="<?php echo base_url('home/assets/js/acquimer-motion.js'); ?>?v=1.2" defer></script>

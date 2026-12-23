@@ -1,0 +1,335 @@
+/* ==========================================================================
+   AcquiMerge — Global High-Resolution Readability & Type Scale (v1.1)
+   Single-source override file loaded last in navbar.php so typography across
+   public pages, CMS pages, Contact Us, and Seller/Buyer portals is crisp and
+   comfortable on desktop and high-resolution monitors — without altering
+   Bootstrap rem spacing or breaking compact tablet/mobile layouts.
+   ========================================================================== */
+
+/* ---- Global Baseline (>= 992px Desktop) ---- */
+@media (min-width: 992px) {
+  body {
+    font-size: 17px;
+    line-height: 1.64;
+  }
+
+  /* Header & Dropdowns */
+  .amf-navbar .dropdown-item {
+    font-size: 15.5px !important;
+  }
+  .amf-brand-tag {
+    font-size: 10.5px;
+  }
+  .amf-user-pill {
+    font-size: 15px;
+  }
+
+  /* Hero & Floating Card */
+  .amf-hero-eyebrow {
+    font-size: 13.5px;
+    letter-spacing: 0.14em;
+  }
+  .amf-hero p,
+  .amf-page-hero p,
+  .amf-list-hero p {
+    font-size: 18px;
+  }
+  .amf-hero-trust-item {
+    font-size: 15px;
+  }
+  .amf-floating-live {
+    font-size: 13px;
+  }
+  .amf-floating-row {
+    font-size: 15px;
+  }
+
+  /* Search & Listing Controls */
+  .amf-search-tab,
+  .amf-type-tab,
+  .amf-pill-btn {
+    font-size: 15.5px;
+  }
+  .amf-filter-sec-lbl {
+    font-size: 13px;
+  }
+  .amf-cat-check {
+    font-size: 15px;
+  }
+  .amf-sum-lbl {
+    font-size: 13px;
+  }
+
+  /* Buttons */
+  .amf-btn {
+    font-size: 15.5px;
+  }
+  .amf-btn-teal-outline,
+  .amf-btn-blue-outline {
+    font-size: 14.5px;
+  }
+
+  /* Cards, Verticals & Opportunity Metadata */
+  .amf-v2-vertical-name {
+    font-size: 16.5px;
+  }
+  .amf-v2-vertical-count {
+    font-size: 14px;
+  }
+  .amf-cat-tag,
+  .amf-chip {
+    font-size: 12.5px;
+  }
+  .amf-deal-id {
+    font-size: 12.5px;
+  }
+  .amf-card-v2-title {
+    font-size: 18.5px;
+  }
+  .amf-card-v2-metrics {
+    font-size: 14px;
+  }
+  .amf-metric-label {
+    font-size: 13px;
+  }
+  .amf-metric-val {
+    font-size: 14.5px;
+  }
+  .amf-step p,
+  .amf-trust-item p {
+    font-size: 15.5px;
+  }
+  .amf-trust-item h6,
+  .amf-step h5 {
+    font-size: 17.5px;
+  }
+  .amf-faq .accordion-button {
+    font-size: 17px;
+  }
+  .amf-faq .accordion-body {
+    font-size: 16px;
+  }
+
+  /* Footer */
+  .amf-footer li,
+  .amf-footer p {
+    font-size: 15.5px !important;
+  }
+  .amf-footer h5 {
+    font-size: 19px;
+  }
+  .amf-footer-bottom {
+    font-size: 14.5px;
+  }
+
+  /* Contact Us, About Us & Leadership */
+  .amf-ct-card-link,
+  .amf-ct-card-addr,
+  .amf-ct-office-addr,
+  .amf-ct-section-sub,
+  .amf-ct-trust-item-desc,
+  .amf-ab-card-text,
+  .amf-ab-step-desc,
+  .amf-ld-bio,
+  .amf-ld-expertise-text {
+    font-size: 15.5px;
+  }
+  .amf-ct-hours-list,
+  .amf-ct-inline-action,
+  .amf-ct-submit-note {
+    font-size: 14.5px;
+  }
+  .amf-ct-form .form-label {
+    font-size: 15px;
+  }
+  .amf-ct-form .form-control {
+    font-size: 15.5px;
+  }
+  .amf-ab-intro-body p {
+    font-size: 17.5px;
+  }
+  .amf-ld-role {
+    font-size: 15px;
+  }
+  .amf-ld-expertise-label {
+    font-size: 12.5px;
+  }
+
+  /* Seller & Buyer Portals */
+  .amf-sp-nav-link,
+  .amf-bp-nav-link {
+    font-size: 15px;
+  }
+  .amf-sp-table,
+  .amf-bp-table,
+  .section-box table {
+    font-size: 15.5px;
+  }
+  .amf-sp-table thead th,
+  .amf-bp-table thead th {
+    font-size: 13.5px;
+  }
+  .amf-bp-main .form-label,
+  .amf-sp-main .form-label {
+    font-size: 14.5px;
+  }
+  .amf-bp-main .form-control,
+  .amf-bp-main .form-select,
+  .amf-sp-main .form-control,
+  .amf-sp-main .form-select {
+    font-size: 15.5px;
+  }
+  .amf-bp-prof-meta,
+  .amf-bp-prof-page-sub,
+  .amf-bp-prof-card-sub,
+  .amf-bp-detail-row {
+    font-size: 15px;
+  }
+  .amf-bp-welcome-desc {
+    font-size: 15.5px;
+  }
+  .amf-bp-stat-label {
+    font-size: 14px;
+  }
+  .amf-sp-nav-section,
+  .amf-bp-nav-group {
+    font-size: 12px;
+  }
+}
+
+/* ---- Navbar links bump only where horizontal width allows (>= 1280px) ---- */
+@media (min-width: 1280px) {
+  .amf-navbar .nav-link {
+    font-size: 14.75px !important;
+    padding: 22px 9px !important;
+  }
+  .amf-nav-actions .amf-btn {
+    font-size: 14.5px;
+    padding: 8px 18px;
+  }
+}
+
+/* ---- High-Resolution Desktop Monitors (>= 1600px / 1080p-4K widescreens) ---- */
+@media (min-width: 1600px) {
+  body {
+    font-size: 18px;
+    line-height: 1.66;
+  }
+  .amf-navbar > .container,
+  .amf-hero > .container,
+  .amf-search-wrap > .container,
+  .amf-stats-section > .container,
+  .amf-section > .container,
+  .amf-footer > .container {
+    max-width: 1380px;
+  }
+  .amf-navbar .nav-link {
+    font-size: 16px !important;
+    padding: 22px 13px !important;
+  }
+  .amf-brand-name {
+    font-size: 24px;
+  }
+  .amf-brand-tag {
+    font-size: 11px;
+  }
+  .amf-nav-actions .amf-btn {
+    font-size: 15.5px;
+    padding: 10px 24px;
+  }
+  .amf-hero-eyebrow {
+    font-size: 14.5px;
+  }
+  .amf-hero p,
+  .amf-page-hero p,
+  .amf-list-hero p {
+    font-size: 19.5px;
+  }
+  .amf-hero-trust-item {
+    font-size: 15.5px;
+  }
+  .amf-floating-deal {
+    max-width: 365px;
+    padding: 24px 26px;
+  }
+  .amf-floating-live {
+    font-size: 13.5px;
+  }
+  .amf-floating-row {
+    font-size: 16px;
+    padding: 11px 0;
+  }
+  .amf-search-tab {
+    font-size: 16px;
+  }
+  .amf-v2-vertical-name {
+    font-size: 17.5px;
+  }
+  .amf-v2-vertical-count {
+    font-size: 14.5px;
+  }
+  .amf-card-v2-title {
+    font-size: 19.5px;
+  }
+  .amf-metric-label {
+    font-size: 13.5px;
+  }
+  .amf-metric-val {
+    font-size: 15.5px;
+  }
+  .amf-footer li,
+  .amf-footer p {
+    font-size: 16px !important;
+  }
+  .amf-footer h5 {
+    font-size: 20px;
+  }
+  .amf-footer-bottom {
+    font-size: 15px;
+  }
+  .amf-ct-card-link,
+  .amf-ct-card-addr,
+  .amf-ct-office-addr,
+  .amf-ct-section-sub,
+  .amf-ct-trust-item-desc,
+  .amf-ab-card-text,
+  .amf-ab-step-desc,
+  .amf-ld-bio,
+  .amf-ld-expertise-text {
+    font-size: 16px;
+  }
+  .amf-sp-nav-link,
+  .amf-bp-nav-link {
+    font-size: 15.5px;
+  }
+  .amf-sp-table,
+  .amf-bp-table,
+  .section-box table {
+    font-size: 16px;
+  }
+  .amf-bp-main .form-label,
+  .amf-sp-main .form-label {
+    font-size: 15px;
+  }
+  .amf-bp-main .form-control,
+  .amf-bp-main .form-select,
+  .amf-sp-main .form-control,
+  .amf-sp-main .form-select {
+    font-size: 16px;
+  }
+}
+
+/* ---- Subtle Mobile Readability Floor (avoid microscopic 10-11px labels) ---- */
+@media (max-width: 991.98px) {
+  body {
+    font-size: 16px;
+  }
+  .amf-chip,
+  .amf-cat-tag,
+  .amf-metric-label {
+    font-size: 12.5px;
+  }
+  .amf-v2-vertical-count {
+    font-size: 13px;
+  }
+}
