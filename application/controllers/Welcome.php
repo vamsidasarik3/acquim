@@ -2120,8 +2120,8 @@ public function verifyotp()
         }
 
         $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts', 'oauth_signup_pending', 'oauth_signup_profile'));
-        $this->session->set_flashdata('success', 'Your OTP has been verified successfully. Please wait for admin approval.');
-        redirect(base_url('verifyotp'));
+        $this->session->set_flashdata('success_notice', 'Your email has been verified successfully! Your account is now pending admin approval for activation.');
+        redirect(base_url('login'));
         return;
     }
 

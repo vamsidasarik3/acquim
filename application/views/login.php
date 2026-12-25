@@ -42,6 +42,9 @@
 
     <div class="amf-divider">Or sign in with credentials</div>
 
+    <?php if ($this->session->flashdata('success_notice')): ?>
+      <div class="alert alert-success"><?php echo htmlspecialchars($this->session->flashdata('success_notice'), ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php endif; ?>
     <?php if ($this->session->flashdata('success')): ?>
       <div class="alert alert-success"><?php echo $this->session->flashdata('success'); ?></div>
       <script>
