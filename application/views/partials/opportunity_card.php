@@ -61,11 +61,14 @@ $variant = $variant ?? 'acquisition';
 $idx = $card_idx ?? 0;
 $biz = !empty($opp['business_id']) ? $this->Common_model->getSingleRecordById('business', array('id' => $opp['business_id'])) : array();
 $cat = !empty($opp['category']) ? $this->Common_model->getSingleRecordById('category', array('id' => $opp['category'])) : array();
+$subcat = !empty($opp['subcategory_id']) ? $this->Common_model->getSingleRecordById('subcategory', array('id' => (int)$opp['subcategory_id'])) : array();
 
 $img_url   = amf_pick_cover($opp['image'] ?? '', $variant, $idx);
 $title     = !empty($opp['opportunity_title']) ? trim($opp['opportunity_title']) : 'Confidential Opportunity';
 $loc       = !empty($biz['headquater']) ? $biz['headquater'] : (!empty($opp['location']) ? $opp['location'] : (!empty($opp['country']) ? $opp['country'] : 'India'));
-$cat_name  = !empty($cat['category_name']) ? $cat['category_name'] : (!empty($opp['industry']) ? $opp['industry'] : 'General');
+$cat_name  = !empty($cat['category_name']) ? trim($cat['category_name']) : (!empty($opp['industry']) ? trim($opp['industry']) : 'General');
+$subcat_name = !empty($subcat['subcategory_name']) ? trim($subcat['subcategory_name']) : '';
+$cat_display = $subcat_name !== '' ? ($cat_name . ' / ' . $subcat_name) : $cat_name;
 $deal_id   = !empty($opp['unique_id']) ? $opp['unique_id'] : ('OPP' . (int)$opp['id']);
 $price_fmt = amf_format_currency($opp['opportunity_offer_price'] ?? '', $opp['opportunity_currency'] ?? 'INR');
 $desc      = amf_clean_desc($opp['opportunity_description'] ?? '');
@@ -108,7 +111,7 @@ $price_lbl = ($variant === 'investment') ? 'Seeking' : (($variant === 'merger') 
 
     <div class="amf-opp-meta mb-2">
       <span><i class="fa-solid fa-location-dot"></i><?php echo htmlspecialchars($loc, ENT_QUOTES, 'UTF-8'); ?></span>
-      <span><i class="fa-solid fa-briefcase"></i><?php echo htmlspecialchars($cat_name, ENT_QUOTES, 'UTF-8'); ?></span>
+      <span><i class="fa-solid fa-briefcase"></i><?php echo htmlspecialchars($cat_display, ENT_QUOTES, 'UTF-8'); ?></span>
     </div>
 
     <?php if ($desc !== ''): ?>
@@ -118,7 +121,7 @@ $price_lbl = ($variant === 'investment') ? 'Seeking' : (($variant === 'merger') 
     <div class="amf-card-v2-metrics">
       <div>
         <span class="amf-metric-label">Sector</span>
-        <span class="amf-metric-val"><?php echo htmlspecialchars($cat_name, ENT_QUOTES, 'UTF-8'); ?></span>
+        <span class="amf-metric-val"><?php echo htmlspecialchars($cat_display, ENT_QUOTES, 'UTF-8'); ?></span>
       </div>
       <?php if ($employees !== ''): ?>
         <div>

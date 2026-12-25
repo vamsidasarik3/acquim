@@ -50,8 +50,14 @@ $userdata = $this->session->userdata(USER_SESSION);
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle <?php echo ($active_route === 'listingpage') ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Verticals <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
           <ul class="dropdown-menu">
-            <?php if (!empty($taxlist)): foreach ($taxlist as $getdata): ?>
-              <li><a class="dropdown-item" href="<?php echo base_url('Welcome/listingpage/' . $getdata['id']); ?>"><?php echo htmlspecialchars(!empty($getdata['category_name']) ? $getdata['category_name'] : 'Vertical', ENT_QUOTES, 'UTF-8'); ?></a></li>
+            <?php if (!empty($taxlist)): foreach ($taxlist as $getdata):
+              $nav_cat_id = (int)$getdata['id'];
+              $nav_subs = isset($ci_nav->db) ? $ci_nav->db->select('id, subcategory_name')->where('TRIM(category_name) =', (string)$nav_cat_id)->order_by('subcategory_name', 'ASC')->limit(5)->get('subcategory')->result_array() : array();
+            ?>
+              <li><a class="dropdown-item fw-medium" href="<?php echo base_url('Welcome/listingpage/' . $nav_cat_id); ?>"><?php echo htmlspecialchars(trim(!empty($getdata['category_name']) ? $getdata['category_name'] : 'Vertical'), ENT_QUOTES, 'UTF-8'); ?></a></li>
+              <?php if (!empty($nav_subs)): foreach ($nav_subs as $ns): ?>
+                <li><a class="dropdown-item ps-4" style="font-size:0.9em;opacity:0.88;" href="<?php echo base_url('Welcome/listingpage/' . $nav_cat_id . '?subcategory=' . (int)$ns['id']); ?>">&rsaquo; <?php echo htmlspecialchars(trim($ns['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?></a></li>
+              <?php endforeach; endif; ?>
             <?php endforeach; else: ?>
               <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/1'); ?>">All Verticals</a></li>
             <?php endif; ?>

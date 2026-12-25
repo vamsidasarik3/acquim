@@ -63,6 +63,7 @@ include('navbar.php');
                     foreach ($taxlist12 as $getdata) { 
                                     
             $category3 = $this->Common_model->getSingleRecordById('category',array('id'=> $getdata['category']));
+            $subcategory3 = !empty($getdata['subcategory_id']) ? $this->Common_model->getSingleRecordById('subcategory', array('id' => (int)$getdata['subcategory_id'])) : array();
             
              $category2 = $this->Common_model->getSingleRecordById('business',array('id'=> $getdata['business_id']));
                     ?> 
@@ -156,6 +157,22 @@ if (!empty($images) && !empty($images[0])) {
 </div>
 
   </div>
+  <?php if (!empty($category3['category_name'])): ?>
+  <div class="row mb-2">
+    <div class="col-sm-4 font-weight-bold">Category:</div>
+    <div class="col-sm-8">
+      <a href="<?php echo base_url('Welcome/listingpage/' . (int)$category3['id']); ?>" class="text-decoration-none">
+        <?php echo htmlspecialchars(trim($category3['category_name']), ENT_QUOTES, 'UTF-8'); ?>
+      </a>
+      <?php if (!empty($subcategory3['subcategory_name'])): ?>
+        <span class="text-muted mx-1">/</span>
+        <a href="<?php echo base_url('Welcome/listingpage/' . (int)$category3['id'] . '?subcategory=' . (int)$subcategory3['id']); ?>" class="text-decoration-none">
+          <?php echo htmlspecialchars(trim($subcategory3['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?>
+        </a>
+      <?php endif; ?>
+    </div>
+  </div>
+  <?php endif; ?>
   <div class="row mb-2">
     <div class="col-sm-4 font-weight-bold">Overview:</div>
     <div class="col-sm-8">

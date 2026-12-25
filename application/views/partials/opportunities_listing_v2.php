@@ -10,6 +10,11 @@ $seg3_l = (string)$ci_l->uri->segment(3);
 
 $mode = $listing_mode ?? 'type'; // 'type' | 'industry' | 'search'
 $raw_rows = $taxlist1 ?? array();
+$sel_cat_ids = !empty($selected_category_ids) && is_array($selected_category_ids) ? array_map('intval', $selected_category_ids) : array();
+$sel_sub_ids = !empty($selected_subcategory_ids) && is_array($selected_subcategory_ids) ? array_map('intval', $selected_subcategory_ids) : array();
+$sel_sub_single = !empty($selected_subcategory_id) ? (int)$selected_subcategory_id : (count($sel_sub_ids) === 1 ? $sel_sub_ids[0] : 0);
+$avail_subs = !empty($available_subcategories) ? $available_subcategories : (!empty($subcategories) ? $subcategories : array());
+$active_cat_id = !empty($active_category['id']) ? (int)$active_category['id'] : (count($sel_cat_ids) === 1 ? $sel_cat_ids[0] : 0);
 
 // Detect variant & page metadata
 $variant = 'acquisition';
@@ -163,6 +168,29 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
     </div>
   </div>
 
+  <?php if ($mode === 'industry' && $active_cat_id > 0 && !empty($avail_subs)): ?>
+    <div class="mb-4 d-flex flex-wrap align-items-center gap-2" aria-label="Filter by Subcategory">
+      <span class="small fw-semibold text-muted me-1"><i class="fa-solid fa-layer-group me-1"></i>Subcategories:</span>
+      <a href="<?php echo base_url('Welcome/listingpage/' . $active_cat_id); ?>"
+         class="amf-chip <?php echo ($sel_sub_single === 0) ? 'amf-chip-gold' : ''; ?>"
+         style="<?php echo ($sel_sub_single !== 0) ? 'background:#fff;border:1px solid #cbd5e1;color:#334155;' : ''; ?>text-decoration:none;">
+        All
+      </a>
+      <?php foreach ($avail_subs as $sub_chip):
+        $sc_id = (int)$sub_chip['id'];
+        $sc_cnt = isset($this->db) ? (int)$this->db->where('category', $active_cat_id)->where('subcategory_id', $sc_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+        $sc_active = ($sel_sub_single === $sc_id);
+      ?>
+        <a href="<?php echo base_url('Welcome/listingpage/' . $active_cat_id . '?subcategory=' . $sc_id); ?>"
+           class="amf-chip <?php echo $sc_active ? 'amf-chip-gold' : ''; ?>"
+           style="<?php echo !$sc_active ? 'background:#fff;border:1px solid #cbd5e1;color:#334155;' : ''; ?>text-decoration:none;">
+          <?php echo htmlspecialchars(trim($sub_chip['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?>
+          <span style="opacity:0.75;margin-left:4px;">(<?php echo $sc_cnt; ?>)</span>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
   <!-- Mobile Filter Drawer Trigger -->
   <div class="d-lg-none mb-3">
     <button class="amf-btn amf-btn-navy w-100" type="button" data-bs-toggle="offcanvas" data-bs-target="#amfMobileFilters">
@@ -189,11 +217,29 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
             <label class="amf-filter-sec-lbl">Industry / Vertical</label>
             <div style="max-height:210px;overflow-y:auto;padding-right:4px;">
               <?php if (!empty($taxlist)): foreach ($taxlist as $cat_opt):
-                $c_cnt = isset($this->db) ? (int)$this->db->where('category', (int)$cat_opt['id'])->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+                $c_id = (int)$cat_opt['id'];
+                $c_cnt = isset($this->db) ? (int)$this->db->where('category', $c_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+                $c_checked = in_array($c_id, $sel_cat_ids, true) ? 'checked' : '';
               ?>
                 <label class="amf-cat-check">
-                  <span><input type="checkbox" name="categories[]" value="<?php echo (int)$cat_opt['id']; ?>"> <?php echo htmlspecialchars($cat_opt['category_name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                  <span><input type="checkbox" name="categories[]" value="<?php echo $c_id; ?>" <?php echo $c_checked; ?>> <?php echo htmlspecialchars(trim($cat_opt['category_name']), ENT_QUOTES, 'UTF-8'); ?></span>
                   <span class="badge"><?php echo $c_cnt; ?></span>
+                </label>
+              <?php endforeach; endif; ?>
+            </div>
+          </div>
+
+          <div class="amf-filter-sec" id="amfSubcategoryFilterSec" style="<?php echo empty($avail_subs) ? 'display:none;' : ''; ?>">
+            <label class="amf-filter-sec-lbl">Subcategory</label>
+            <div id="amfSubcategoryFilterList" style="max-height:170px;overflow-y:auto;padding-right:4px;">
+              <?php if (!empty($avail_subs)): foreach ($avail_subs as $sub_opt):
+                $s_id = (int)$sub_opt['id'];
+                $s_cnt = isset($this->db) ? (int)$this->db->where('subcategory_id', $s_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+                $s_checked = in_array($s_id, $sel_sub_ids, true) ? 'checked' : '';
+              ?>
+                <label class="amf-cat-check">
+                  <span><input type="checkbox" name="subcategories[]" value="<?php echo $s_id; ?>" <?php echo $s_checked; ?>> <?php echo htmlspecialchars(trim($sub_opt['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?></span>
+                  <span class="badge"><?php echo $s_cnt; ?></span>
                 </label>
               <?php endforeach; endif; ?>
             </div>
@@ -307,27 +353,83 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
 <script>
-function amfApplyFilters() {
+function amfApplyFilters(rootEl) {
+  var scope = rootEl || document.getElementById('amfDesktopFilterBody');
   var params = new URLSearchParams();
-  var searchEl = document.querySelector('#amfDesktopFilterBody input[name="search"]');
+  var searchEl = scope.querySelector('input[name="search"]');
   if (searchEl && searchEl.value.trim()) params.append('search', searchEl.value.trim());
 
-  document.querySelectorAll('#amfDesktopFilterBody input[name="categories[]"]:checked').forEach(function (cb) {
+  scope.querySelectorAll('input[name="categories[]"]:checked').forEach(function (cb) {
     params.append('categories[]', cb.value);
   });
 
-  var minP = document.querySelector('#amfDesktopFilterBody input[name="min_price"]');
-  var maxP = document.querySelector('#amfDesktopFilterBody input[name="max_price"]');
+  scope.querySelectorAll('input[name="subcategories[]"]:checked').forEach(function (cb) {
+    params.append('subcategories[]', cb.value);
+  });
+
+  var minP = scope.querySelector('input[name="min_price"]');
+  var maxP = scope.querySelector('input[name="max_price"]');
   if (minP && minP.value) params.append('min_price', minP.value);
   if (maxP && maxP.value) params.append('max_price', maxP.value);
 
-  var posted = document.querySelector('#amfDesktopFilterBody select[name="ads_posted"]');
+  var posted = scope.querySelector('select[name="ads_posted"]');
   if (posted && posted.value) params.append('ads_posted', posted.value);
 
   window.location.href = "<?php echo base_url('welcome/filterpage'); ?>?" + params.toString();
 }
 
+function amfRefreshFilterSubcategories(scope) {
+  var subSec = scope.querySelector('#amfSubcategoryFilterSec');
+  var subList = scope.querySelector('#amfSubcategoryFilterList');
+  if (!subSec || !subList) return;
+  var checkedCats = Array.prototype.slice.call(scope.querySelectorAll('input[name="categories[]"]:checked')).map(function (c) { return c.value; });
+  if (checkedCats.length !== 1) {
+    subSec.style.display = 'none';
+    subList.innerHTML = '';
+    return;
+  }
+  fetch('<?php echo base_url("get_subcategories"); ?>?category_id=' + encodeURIComponent(checkedCats[0]), {
+    headers: { 'Accept': 'application/json' }
+  })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (!data || Number(data.status) !== 1 || !Array.isArray(data.subcategories) || data.subcategories.length === 0) {
+        subSec.style.display = 'none';
+        subList.innerHTML = '';
+        return;
+      }
+      subList.innerHTML = '';
+      data.subcategories.forEach(function (s) {
+        var lbl = document.createElement('label');
+        lbl.className = 'amf-cat-check';
+        var span = document.createElement('span');
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.name = 'subcategories[]';
+        cb.value = String(s.id);
+        span.appendChild(cb);
+        span.appendChild(document.createTextNode(' ' + (s.subcategory_name || '')));
+        lbl.appendChild(span);
+        subList.appendChild(lbl);
+      });
+      subSec.style.display = '';
+    })
+    .catch(function () {
+      subSec.style.display = 'none';
+      subList.innerHTML = '';
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+  var desktopScope = document.getElementById('amfDesktopFilterBody');
+  if (desktopScope) {
+    desktopScope.addEventListener('change', function (e) {
+      if (e.target && e.target.name === 'categories[]') {
+        amfRefreshFilterSubcategories(desktopScope);
+      }
+    });
+  }
+
   // Clone filter card into mobile offcanvas safely on open
   var offEl = document.getElementById('amfMobileFilters');
   if (offEl) {
@@ -336,6 +438,16 @@ document.addEventListener('DOMContentLoaded', function () {
       var src = document.getElementById('amfDesktopFilterBody');
       if (target && src && !target.innerHTML.trim()) {
         target.innerHTML = src.innerHTML;
+        var applyBtn = target.querySelector('button[onclick]');
+        if (applyBtn) {
+          applyBtn.removeAttribute('onclick');
+          applyBtn.addEventListener('click', function () { amfApplyFilters(target); });
+        }
+        target.addEventListener('change', function (e) {
+          if (e.target && e.target.name === 'categories[]') {
+            amfRefreshFilterSubcategories(target);
+          }
+        });
       }
     });
   }

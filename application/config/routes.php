@@ -91,6 +91,8 @@ $route['createcategory'] = 'Welcome/createcategory';
 
 $route['subcategorylist'] = 'Welcome/subcategorylist';
 $route['createsubcategory'] = 'Welcome/createsubcategory';
+$route['get_subcategories'] = 'Welcome/get_subcategories_by_category';
+$route['get_subcategories/(:num)'] = 'Welcome/get_subcategories_by_category/$1';
 
 $route['getSubSubcategory'] = 'Welcome/getSubSubcategory';
 
@@ -117,6 +119,8 @@ $route['joblisting'] = 'Welcome/joblisting';
 $route['jobdetails'] = 'Welcome/jobdetails';
 
 $route['verifyotp'] = 'Welcome/verifyotp';
+$route['resend_signup_otp'] = 'Welcome/resend_signup_otp';
+$route['change_signup_email'] = 'Welcome/change_signup_email';
 
 $route['motorsdetail'] = 'Welcome/motorsdetail';
 

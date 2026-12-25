@@ -90,16 +90,52 @@ include(APPPATH . 'views/layouts/seller_head.php');
     <!-- Business Category -->
     <div class="col-md-4">
       <label class="form-label">Business Category</label>
-      <select name="category" class="form-control form-control-sm" style="width: 100%;">
+      <select id="eoCategory"
+              name="category"
+              class="form-control form-control-sm"
+              data-subcategory-target="#eoSubcategory"
+              data-subcategories-url="<?php echo base_url('get_subcategories'); ?>"
+              style="width: 100%;">
         <option value="">Select Category</option>
         <?php 
           if(!empty($taxlist)){
             foreach($taxlist as $value){
-              $selected = (!empty($tax_data['category']) && $tax_data['category'] == $value['id']) ? 'selected' : '';
-              echo "<option value='{$value['id']}' {$selected}>{$value['category_name']}</option>";
+              $selected = (!empty($tax_data['category']) && (int)$tax_data['category'] === (int)$value['id']) ? 'selected' : '';
+              echo "<option value='" . (int)$value['id'] . "' {$selected}>" . htmlspecialchars(trim($value['category_name']), ENT_QUOTES, 'UTF-8') . "</option>";
             }
           }
         ?>
+      </select>
+    </div>
+
+    <!-- Business Subcategory -->
+    <div class="col-md-4">
+      <label class="form-label">Subcategory</label>
+      <?php
+        $eo_sel_sub = !empty($tax_data['subcategory_id']) ? (int)$tax_data['subcategory_id'] : 0;
+        $eo_subs = !empty($subcategories) ? $subcategories : array();
+      ?>
+      <select id="eoSubcategory"
+              name="subcategory_id"
+              class="form-control form-control-sm"
+              data-placeholder="Select Subcategory (Optional)"
+              data-empty-label="No subcategories available"
+              data-no-parent-label="Select category first"
+              data-selected-subcategory="<?php echo $eo_sel_sub > 0 ? $eo_sel_sub : ''; ?>"
+              style="width: 100%;"
+              <?php echo empty($eo_subs) ? 'disabled' : ''; ?>>
+        <?php if (empty($tax_data['category'])): ?>
+          <option value="">Select category first</option>
+        <?php elseif (empty($eo_subs)): ?>
+          <option value="">No subcategories available</option>
+        <?php else: ?>
+          <option value="">Select Subcategory (Optional)</option>
+          <?php foreach ($eo_subs as $sub): ?>
+            <option value="<?php echo (int)$sub['id']; ?>" <?php echo ($eo_sel_sub === (int)$sub['id']) ? 'selected' : ''; ?>>
+              <?php echo htmlspecialchars(trim($sub['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?>
+            </option>
+          <?php endforeach; ?>
+        <?php endif; ?>
       </select>
     </div>
 
@@ -330,4 +366,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
 
 </div>
 
-<?php include(APPPATH . 'views/layouts/seller_footer.php'); ?>
+<?php
+$sp_extra_scripts = '<script src="' . base_url('home/assets/js/acquimer-category-cascade.js') . '?v=1.0"></script>';
+include(APPPATH . 'views/layouts/seller_footer.php');
+?>

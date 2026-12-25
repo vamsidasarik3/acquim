@@ -82,6 +82,9 @@ Thumbs.db
 # Database Dumps & Backup Archives
 # ------------------------------------------------------------------------------
 *.sql
+!database_category_subcategory_migration.sql
+!database_site_content_migration.sql
+!database_email_otp_migration.sql
 *.sql.gz
 *.dump
 *.bak

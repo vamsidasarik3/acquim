@@ -509,53 +509,32 @@ include(APPPATH . 'views/layouts/seller_head.php');
 
     </div>
 
-    <!-- 5-Step Form (Initially Hidden) -->
+    <!-- Sectioned Single-Page Add Business Form (Initially Hidden) -->
     <div class="amf-sp-panel mb-0" id="businessFormContainer" style="display: none;">
         <div class="amf-sp-panel-header">
           <div>
             <h2 class="amf-sp-panel-title">Add Business</h2>
-            <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Complete the 5-step onboarding wizard to register a new business entity.</p>
+            <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Fill in the sections below to register a new business entity.</p>
           </div>
           <button type="button" class="btn-sp-outline py-1 px-3" onclick="toggleForm()"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to List</button>
         </div>
-        <form method="post" action="<?= base_url('Welcome/sellerpanel') ?>" enctype="multipart/form-data" onsubmit="return handleFormSubmit()">
-            <!-- Step Indicator -->
-            <div class="amf-sp-stepper" role="list" aria-label="Business onboarding steps">
-                <div class="amf-sp-step-item" role="listitem">
-                  <span class="step-circle active">1</span>
-                  <span class="amf-sp-step-label">Company Info</span>
-                </div>
-                <div class="amf-sp-step-item" role="listitem">
-                  <span class="step-circle">2</span>
-                  <span class="amf-sp-step-label">Basic Docs</span>
-                </div>
-                <div class="amf-sp-step-item" role="listitem">
-                  <span class="step-circle">3</span>
-                  <span class="amf-sp-step-label">Financial</span>
-                </div>
-                <div class="amf-sp-step-item" role="listitem">
-                  <span class="step-circle">4</span>
-                  <span class="amf-sp-step-label">Commercial</span>
-                </div>
-                <div class="amf-sp-step-item" role="listitem">
-                  <span class="step-circle">5</span>
-                  <span class="amf-sp-step-label">Operational</span>
-                </div>
-            </div>
+        <form id="spAddBusinessForm" method="post" action="<?= base_url('Welcome/sellerpanel') ?>" enctype="multipart/form-data" onsubmit="return handleBusinessFormSubmit(this)">
 
-            <!-- Step 1: Company Info -->
-            <div class="form-step" id="step1">
-                <h2 style="text-align:center" class="mb-3">
-                    <?= htmlspecialchars(ucfirst(strtolower($userdata['company_name'] ?? ''))) ?>
-                </h2>
-                <div class="form-check form-switch mb-4">
-                    <input class="form-check-input" type="checkbox" name="new_status" value="1" id="sameAsSeller" onclick="toggleBusinessForm(this)">
-                    <label class="form-check-label" for="sameAsSeller">
-                        My business details are same as my Company Information
-                    </label>
+            <!-- Section 1: Company Info -->
+            <section class="border rounded-3 p-3 p-md-4 mb-4 bg-white">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pb-2 mb-3 border-bottom">
+                    <h6 class="mb-0 fw-semibold" style="color:#0A2035;">
+                        <i class="fa-regular fa-building me-2" style="color:#D9A441;" aria-hidden="true"></i>1. Company Information
+                    </h6>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" name="new_status" value="1" id="sameAsSeller" onclick="toggleBusinessForm(this)">
+                        <label class="form-check-label small" for="sameAsSeller">
+                            Same as my Company Information
+                        </label>
+                    </div>
                 </div>
                 <div id="businessForm">
-                    <div class="row mb-3">
+                    <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label">Business Name (Legal Entity)</label>
                             <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control form-control-sm">
@@ -568,8 +547,6 @@ include(APPPATH . 'views/layouts/seller_head.php');
                             <label class="form-label">Industry / Sector</label>
                             <input type="text" name="industry" value="<?= htmlspecialchars($userdata['industry'] ?? '') ?>" class="form-control form-control-sm">
                         </div>
-                    </div>
-                    <div class="row mb-3">
                         <div class="col-md-4">
                             <label class="form-label">Country / Region</label>
                             <input type="text" name="country" value="<?= htmlspecialchars($userdata['country'] ?? '') ?>" class="form-control form-control-sm">
@@ -582,8 +559,6 @@ include(APPPATH . 'views/layouts/seller_head.php');
                             <label class="form-label">Legal Structure</label>
                             <input type="text" name="leger_structure" value="<?= htmlspecialchars($userdata['leger_structure'] ?? '') ?>" class="form-control form-control-sm">
                         </div>
-                    </div>
-                    <div class="row mb-3">
                         <div class="col-md-4">
                             <label class="form-label">Registration / CIN</label>
                             <input type="text" name="cin" class="form-control form-control-sm">
@@ -594,14 +569,20 @@ include(APPPATH . 'views/layouts/seller_head.php');
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">Category</label>
-                            <select class="custom-select2 form-control" name="category" style="width: 100%;">
+                            <select class="custom-select2 form-control"
+                                    id="spAddBizCategory"
+                                    name="category"
+                                    data-subcategory-target="#spAddBizSubcategory"
+                                    data-subcategories-url="<?php echo base_url('get_subcategories'); ?>"
+                                    style="width: 100%;">
+                                <option value="">Select Category</option>
                                 <?php 
                                 if (!empty($taxlist)) {
                                     foreach ($taxlist as $key => $value) {
-                                        $duration1 = ($value['id'] == ($tax_data['name'] ?? '')) ? 'selected' : '';
+                                        $duration1 = ($value['id'] == ($tax_data['category'] ?? '')) ? 'selected' : '';
                                 ?>
-                                    <option value="<?php echo $value['id']; ?>" <?php echo $duration1; ?>>
-                                        <?php echo $value['category_name']; ?>
+                                    <option value="<?php echo (int)$value['id']; ?>" <?php echo $duration1; ?>>
+                                        <?php echo htmlspecialchars(trim($value['category_name']), ENT_QUOTES, 'UTF-8'); ?>
                                     </option>
                                 <?php
                                     }
@@ -609,89 +590,91 @@ include(APPPATH . 'views/layouts/seller_head.php');
                                 ?>
                             </select>
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Subcategory</label>
+                            <select class="form-control form-control-sm"
+                                    id="spAddBizSubcategory"
+                                    name="subcategory_id"
+                                    data-placeholder="Select Subcategory (Optional)"
+                                    data-empty-label="No subcategories available"
+                                    data-no-parent-label="Select category first"
+                                    data-selected-subcategory=""
+                                    style="width: 100%;" disabled>
+                                <option value="">Select category first</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <!-- Step 2: Legal Docs -->
-            <div class="form-step" id="step2" style="display: none;">
-                <h6>Basic Documentation</h6>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Incorporation Document</label><input type="file" name="article_of_incorporation" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Shareholder Details</label><input type="file" name="shareholder_agree" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Financial Document</label><input type="file" name="ip_registration" class="form-control form-control-sm"></div>
+            <!-- Section 2: Basic / Legal Documentation -->
+            <section class="border rounded-3 p-3 p-md-4 mb-4 bg-white">
+                <h6 class="fw-semibold pb-2 mb-3 border-bottom" style="color:#0A2035;">
+                    <i class="fa-regular fa-file-lines me-2" style="color:#D9A441;" aria-hidden="true"></i>2. Basic Documentation
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label">Incorporation Document</label><input type="file" name="article_of_incorporation" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Shareholder Details</label><input type="file" name="shareholder_agree" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Financial Document</label><input type="file" name="ip_registration" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Product and Service Information</label><input type="file" name="litigation_history" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Customer and Market Data</label><input type="file" name="regularity_filings" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Additional Info</label><input type="text" name="additional_info" class="form-control form-control-sm"></div>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Product and Service Information</label><input type="file" name="litigation_history" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Customer and Market Data</label><input type="file" name="regularity_filings" class="form-control form-control-sm"></div>
-                    <div class="col-md-4">
-                        <label>Additional Info</label><input type="text" name="additional_info" class="form-control form-control-sm">
-                    </div>
-                </div>
-            </div>
+            </section>
 
-            <!-- Step 3: Financial Docs -->
-            <div class="form-step" id="step3" style="display: none;">
-                <h6>Financial Documentation</h6>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Audited Financials</label><input type="file" name="audited_finance" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>P&L Document</label><input type="file" name="p&l_document" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Balance Sheet</label><input type="file" name="balance_sheet" class="form-control form-control-sm"></div>
+            <!-- Section 3: Financial Documentation -->
+            <section class="border rounded-3 p-3 p-md-4 mb-4 bg-white">
+                <h6 class="fw-semibold pb-2 mb-3 border-bottom" style="color:#0A2035;">
+                    <i class="fa-solid fa-chart-line me-2" style="color:#D9A441;" aria-hidden="true"></i>3. Financial Documentation
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label">Audited Financials</label><input type="file" name="audited_finance" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">P&amp;L Document</label><input type="file" name="p&l_document" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Balance Sheet</label><input type="file" name="balance_sheet" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Tax Returns</label><input type="file" name="tax_return" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Bank Statement</label><input type="file" name="bank_statement" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Financial Projections</label><input type="file" name="financial_projection" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Auditor Report</label><input type="file" name="auditor_report" class="form-control form-control-sm"></div>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Tax Returns</label><input type="file" name="tax_return" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Bank Statement</label><input type="file" name="bank_statement" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Financial Projections</label><input type="file" name="financial_projection" class="form-control form-control-sm"></div>
-                </div>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Auditor Report</label><input type="file" name="auditor_report" class="form-control form-control-sm"></div>
-                </div>
-            </div>
+            </section>
 
-            <!-- Step 4: Commercial -->
-            <div class="form-step" id="step4" style="display: none;">
-                <h6>Commercial Documentation</h6>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Market Analysis</label><input type="file" name="market_analysis" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Customer Contracts</label><input type="file" name="customer_contract" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Sales Data / CRM</label><input type="file" name="sales_data_crm" class="form-control form-control-sm"></div>
+            <!-- Section 4: Commercial Documentation -->
+            <section class="border rounded-3 p-3 p-md-4 mb-4 bg-white">
+                <h6 class="fw-semibold pb-2 mb-3 border-bottom" style="color:#0A2035;">
+                    <i class="fa-solid fa-briefcase me-2" style="color:#D9A441;" aria-hidden="true"></i>4. Commercial Documentation
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label">Market Analysis</label><input type="file" name="market_analysis" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Customer Contracts</label><input type="file" name="customer_contract" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Sales Data / CRM</label><input type="file" name="sales_data_crm" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Competitive Positioning</label><input type="file" name="compititive_podition" class="form-control form-control-sm"></div>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-md-12">
-                        <label>Competitive Positioning</label>
-                        <input type="file" name="compititive_podition" class="form-control form-control-sm">
-                    </div>
-                </div>
-            </div>
+            </section>
 
-            <!-- Step 5: Operational -->
-            <div class="form-step" id="step5" style="display: none;">
-                <h6>Operational Documentation</h6>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Vendor List</label><input type="file" name="org_chart" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Asset Details</label><input type="file" name="facility_info" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Infrastructure</label><input type="file" name="it_intrastructure" class="form-control form-control-sm"></div>
+            <!-- Section 5: Operational Documentation -->
+            <section class="border rounded-3 p-3 p-md-4 mb-4 bg-white">
+                <h6 class="fw-semibold pb-2 mb-3 border-bottom" style="color:#0A2035;">
+                    <i class="fa-solid fa-gears me-2" style="color:#D9A441;" aria-hidden="true"></i>5. Operational Documentation
+                </h6>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label">Vendor List</label><input type="file" name="org_chart" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Asset Details</label><input type="file" name="facility_info" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Infrastructure</label><input type="file" name="it_intrastructure" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Vendor Contract</label><input type="file" name="vendor_constract" class="form-control form-control-sm"></div>
+                    <div class="col-md-4"><label class="form-label">Industry Data</label><input type="file" name="industry_data" class="form-control form-control-sm"></div>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-md-4"><label>Vendor Contract</label><input type="file" name="vendor_constract" class="form-control form-control-sm"></div>
-                    <div class="col-md-4"><label>Industry Data</label><input type="file" name="industry_data" class="form-control form-control-sm"></div>
-                </div>
-            </div>
+            </section>
 
-            <div class="d-flex justify-content-center gap-2 mt-4 flex-wrap">
-                <button type="button" class="btn step-btn-yellow" onclick="prevStep()">← Back</button>
-                <button type="button" class="btn step-btn-yellow" onclick="nextStep()">Next →</button>
-                <button type="submit" class="btn step-btn-yellow d-none" id="submitBtn">Complete ✓</button>
+            <div class="d-flex justify-content-end gap-2 pt-2 flex-wrap">
+                <button type="button" class="btn-sp-outline" onclick="toggleForm()">Cancel</button>
+                <button type="submit" class="btn-sp-primary" id="spAddBizSubmitBtn"><i class="fa-solid fa-check" aria-hidden="true"></i> Save Business</button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- JavaScript for Form Toggle and Step Navigation -->
+<!-- JavaScript for Form Toggle -->
 <script>
-    let currentStep = 1;
-
-    // Toggle form, table, and button visibility
     function toggleForm() {
         const formContainer = document.getElementById('businessFormContainer');
         const tableSection = document.getElementById('tableSection');
@@ -699,74 +682,38 @@ include(APPPATH . 'views/layouts/seller_head.php');
         const addBusinessButton = document.getElementById('addBusinessButton');
 
         if (formContainer.style.display === 'none') {
-            // Show form, hide table, message, and button
             formContainer.style.display = 'block';
-            tableSection.style.display = 'none';
-            noDataMessage.style.display = 'none';
-            if (addBusinessButton) {
-                addBusinessButton.style.display = 'none';
-            }
-            showStep(1); // Reset to step 1 when opening the form
+            if (tableSection) tableSection.style.display = 'none';
+            if (noDataMessage) noDataMessage.style.display = 'none';
+            if (addBusinessButton) addBusinessButton.style.display = 'none';
         } else {
-            // Hide form, show table or message, and button based on data
             formContainer.style.display = 'none';
             <?php if (!empty($taxlist22)) { ?>
-                tableSection.style.display = 'block';
-                noDataMessage.style.display = 'none';
-                if (addBusinessButton) {
-                    addBusinessButton.style.display = 'block';
-                }
+                if (tableSection) tableSection.style.display = 'block';
+                if (noDataMessage) noDataMessage.style.display = 'none';
+                if (addBusinessButton) addBusinessButton.style.display = 'block';
             <?php } else { ?>
-                tableSection.style.display = 'none';
-                noDataMessage.style.display = 'block';
+                if (tableSection) tableSection.style.display = 'none';
+                if (noDataMessage) noDataMessage.style.display = 'block';
             <?php } ?>
         }
     }
 
-    // Show specific step
-    function showStep(step) {
-        document.querySelectorAll('.form-step').forEach((stepDiv, index) => {
-            stepDiv.style.display = index + 1 === step ? 'block' : 'none';
-        });
-        document.querySelectorAll('.step-circle').forEach((circle, index) => {
-            circle.classList.toggle('active', index + 1 === step);
-        });
-        document.getElementById('submitBtn').classList.toggle('d-none', step !== 5);
-        document.querySelector('button[onclick="nextStep()"]').classList.toggle('d-none', step === 5);
-        currentStep = step;
-    }
-
-    // Navigate to next step
-    function nextStep() {
-        if (currentStep < 5) {
-            currentStep++;
-            showStep(currentStep);
-        }
-    }
-
-    // Navigate to previous step
-    function prevStep() {
-        if (currentStep > 1) {
-            currentStep--;
-            showStep(currentStep);
-        }
-    }
-
-    // Toggle business form fields based on checkbox
     function toggleBusinessForm(checkbox) {
         const businessForm = document.getElementById('businessForm');
-        businessForm.style.display = checkbox.checked ? 'none' : 'block';
+        if (businessForm) {
+            businessForm.style.display = checkbox.checked ? 'none' : 'block';
+        }
     }
 
-    // Handle form submission
-    function handleFormSubmit() {
-        // After submission, hide form and show table or message
-        toggleForm();
-        return true; // Allow form submission to proceed
+    function handleBusinessFormSubmit(form) {
+        const btn = document.getElementById('spAddBizSubmitBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving...';
+        }
+        return true;
     }
-
-    // Initialize form to show step 1 (form is hidden by default)
-    showStep(1);
 </script>
 
 
@@ -921,17 +868,37 @@ include(APPPATH . 'views/layouts/seller_head.php');
     
     <div class="col-md-4">
       <label class="form-label">Business Category</label>
-      <select class="custom-select2 form-control" name="category" class="form-control select2 select2-hidden-accessible" style="width: 100%;" tabindex="-1">
+      <select class="custom-select2 form-control"
+              id="spAddPropCategory"
+              name="category"
+              data-subcategory-target="#spAddPropSubcategory"
+              data-subcategories-url="<?php echo base_url('get_subcategories'); ?>"
+              style="width: 100%;" tabindex="-1">
+        <option value="">Select Category</option>
         <?php 
         if (!empty($taxlist)) {
           foreach ($taxlist as $key => $value) {
-            $duration1 = ($value['id'] == ($tax_data['name'] ?? '')) ? 'selected' : '';
+            $duration1 = ($value['id'] == ($tax_data['category'] ?? '')) ? 'selected' : '';
         ?>
-            <option value="<?php echo $value['id']; ?>" <?php echo $duration1; ?> <?php echo !empty($area_data['category_name']) && $area_data['category_name'] == $value['category_name'] ? 'selected' : ''; ?>><?php echo $value['category_name']; ?></option>
+            <option value="<?php echo (int)$value['id']; ?>" <?php echo $duration1; ?>><?php echo htmlspecialchars(trim($value['category_name']), ENT_QUOTES, 'UTF-8'); ?></option>
         <?php
           }
         }
         ?>
+      </select>
+    </div>
+
+    <div class="col-md-4">
+      <label class="form-label">Subcategory</label>
+      <select class="form-control form-control-sm"
+              id="spAddPropSubcategory"
+              name="subcategory_id"
+              data-placeholder="Select Subcategory (Optional)"
+              data-empty-label="No subcategories available"
+              data-no-parent-label="Select category first"
+              data-selected-subcategory=""
+              style="width: 100%;" disabled>
+        <option value="">Select category first</option>
       </select>
     </div>
     
@@ -2163,7 +2130,7 @@ $userdata = $this->session->userdata(USER_SESSION);
 
 
 <?php
-$sp_extra_scripts = <<<'SPEJS'
+$sp_extra_scripts = '<script src="' . base_url('home/assets/js/acquimer-category-cascade.js') . '?v=1.0"></script>' . <<<'SPEJS'
 <script>
 document.addEventListener("DOMContentLoaded", function() {
   // Accept Bid (legacy modal buttons)

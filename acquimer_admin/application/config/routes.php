@@ -95,9 +95,15 @@ $route['categorylist'] = 'Welcome/categorylist';
 $route['newcategorylist'] = 'Welcome/newcategorylist';
 
 $route['createcategory'] = 'Welcome/createcategory';
+$route['createcategory/(:num)'] = 'Welcome/createcategory/$1';
 
 $route['subcategorylist'] = 'Welcome/subcategorylist';
+$route['subcategorylist/unassigned'] = 'Welcome/subcategorylist/unassigned';
+$route['subcategorylist/(:num)'] = 'Welcome/subcategorylist/$1';
 $route['createsubcategory'] = 'Welcome/createsubcategory';
+$route['createsubcategory/(:num)'] = 'Welcome/createsubcategory/$1';
+$route['get_subcategories'] = 'Welcome/get_subcategories_by_category';
+$route['get_subcategories/(:num)'] = 'Welcome/get_subcategories_by_category/$1';
 
 
 $route['createsubsubcategory'] = 'Welcome/createsubsubcategory';
@@ -202,6 +208,11 @@ $route['contentcreater'] = 'Welcome/contentcreater';
 $route['contentlist'] = 'Welcome/contentlist';
 
 $route['contentlist'] = 'Welcome/contentlist';
+$route['homepage_settings'] = 'Welcome/homepage_settings';
+$route['contactpage_settings'] = 'Welcome/contactpage_settings';
+$route['email_settings'] = 'Welcome/email_settings';
+$route['email_settings/test_connection'] = 'Welcome/email_settings_test_connection';
+$route['email_settings/send_test'] = 'Welcome/email_settings_send_test';
 
 $route['changepassword'] = 'Welcome/changepassword';
 

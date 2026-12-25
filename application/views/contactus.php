@@ -11,18 +11,47 @@ $ct_val_phone = (string)($ct_old['phone_no'] ?? ($tax_data['phone_no'] ?? ''));
 $ct_val_time  = (string)($ct_old['best_time'] ?? ($tax_data['best_time'] ?? ''));
 $ct_val_msg   = (string)($ct_old['message'] ?? ($tax_data['message'] ?? ''));
 
-// Exact existing office address from footer.php / contactus.php (zero invented coordinates)
-$ct_office_query = urlencode('Opposite RTC Bus Stand, Thullur 522237, Guntur District, Andhra Pradesh, India');
-$ct_map_embed_url = 'https://www.google.com/maps?q=' . $ct_office_query . '&output=embed';
+// Dynamic Contact Us CMS content (loaded from `site_content` with exact fallback defaults)
+if (!function_exists('am_sc_load_contact')) {
+  $sc_def = rtrim(FCPATH, '/\\') . '/site_content_defaults.php';
+  if (is_file($sc_def)) { require_once $sc_def; }
+}
+$cc = (!empty($cc) && is_array($cc))
+  ? $cc
+  : (function_exists('am_sc_load_contact') ? am_sc_load_contact($ci_ct) : array());
+
+$ct_e = function ($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); };
+$ct_hdr = $cc['header'] ?? array();
+$ct_inf = $cc['info'] ?? array();
+$ct_frm = $cc['form'] ?? array();
+$ct_map = $cc['map'] ?? array();
+$ct_soc = $cc['social'] ?? array();
+$ct_trs = $cc['trust'] ?? array();
+
+$ct_hdr_img = (!empty($ct_hdr['bg_image']) && function_exists('am_sc_media_url')) ? am_sc_media_url($ct_hdr['bg_image']) : '';
+$ct_hdr_style = $ct_hdr_img !== ''
+  ? " style=\"background-image:linear-gradient(100deg, rgba(10,32,53,0.92) 0%, rgba(10,32,53,0.75) 100%), url('" . $ct_e($ct_hdr_img) . "'); background-size:cover; background-position:center;\""
+  : '';
+
+$ct_office_query = urlencode(!empty($ct_map['location_query']) ? $ct_map['location_query'] : 'Opposite RTC Bus Stand, Thullur 522237, Guntur District, Andhra Pradesh, India');
+$ct_custom_embed = (!empty($ct_map['embed_url']) && function_exists('am_sc_safe_map_embed')) ? am_sc_safe_map_embed($ct_map['embed_url']) : '';
+$ct_map_embed_url = $ct_custom_embed !== '' ? $ct_custom_embed : ('https://www.google.com/maps?q=' . $ct_office_query . '&output=embed');
 $ct_map_open_url  = 'https://www.google.com/maps/search/?api=1&query=' . $ct_office_query;
 $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_office_query;
+
+$ct_tel_href = function ($num) {
+  return 'tel:' . preg_replace('/[^0-9+]/', '', (string)$num);
+};
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Contact Us &mdash; AcquiMerge&reg;</title>
+  <title><?php echo $ct_e($cc['seo']['meta_title'] ?? 'Contact Us — AcquiMerge®'); ?></title>
+  <?php if (!empty($cc['seo']['meta_description'])): ?>
+    <meta name="description" content="<?php echo $ct_e($cc['seo']['meta_description']); ?>" />
+  <?php endif; ?>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="<?php echo base_url('home/assets/css/style.css'); ?>" />
@@ -32,7 +61,7 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
 <?php include('navbar.php'); ?>
 
 <!-- Hero Section -->
-<section class="amf-ct-hero">
+<section class="amf-ct-hero"<?php echo $ct_hdr_style; ?>>
   <div class="container">
     <div class="amf-ct-hero-inner">
       <nav aria-label="Breadcrumb">
@@ -41,9 +70,16 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
           <li aria-current="page">Contact Us</li>
         </ol>
       </nav>
-      <div class="amf-ct-eyebrow">Let&rsquo;s Connect</div>
-      <h1 class="amf-ct-hero-title">Let&rsquo;s discuss your next opportunity.</h1>
-      <p class="amf-ct-hero-desc">Whether you&rsquo;re exploring an acquisition, seeking investment opportunities, selling your business or looking for strategic advisory, our team is ready to assist.</p>
+      <?php if (!empty($ct_hdr['eyebrow'])): ?>
+        <div class="amf-ct-eyebrow"><?php echo $ct_e($ct_hdr['eyebrow']); ?></div>
+      <?php endif; ?>
+      <h1 class="amf-ct-hero-title"><?php echo $ct_e($ct_hdr['title'] ?? "Let's discuss your next opportunity."); ?></h1>
+      <?php if (!empty($ct_hdr['subtitle'])): ?>
+        <p style="font-size:17px;font-weight:500;color:#FDE68A;margin-bottom:8px;"><?php echo $ct_e($ct_hdr['subtitle']); ?></p>
+      <?php endif; ?>
+      <?php if (!empty($ct_hdr['description'])): ?>
+        <p class="amf-ct-hero-desc"><?php echo $ct_e($ct_hdr['description']); ?></p>
+      <?php endif; ?>
     </div>
   </div>
 </section>
@@ -58,8 +94,12 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
       <div class="amf-ct-card-body">
         <h2 class="amf-ct-card-title">Email Us</h2>
         <div class="amf-ct-card-links">
-          <a href="mailto:info@acquimerge.com" class="amf-ct-card-link">info@acquimerge.com</a>
-          <a href="mailto:info@acquimer.com" class="amf-ct-card-link">info@acquimer.com</a>
+          <?php if (!empty($ct_inf['email_primary'])): ?>
+            <a href="mailto:<?php echo $ct_e($ct_inf['email_primary']); ?>" class="amf-ct-card-link"><?php echo $ct_e($ct_inf['email_primary']); ?></a>
+          <?php endif; ?>
+          <?php if (!empty($ct_inf['email_secondary'])): ?>
+            <a href="mailto:<?php echo $ct_e($ct_inf['email_secondary']); ?>" class="amf-ct-card-link"><?php echo $ct_e($ct_inf['email_secondary']); ?></a>
+          <?php endif; ?>
         </div>
       </div>
     </article>
@@ -69,8 +109,12 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
       <div class="amf-ct-card-body">
         <h2 class="amf-ct-card-title">Call Us</h2>
         <div class="amf-ct-card-links">
-          <a href="tel:+919052109435" class="amf-ct-card-link">+91 90521 09435</a>
-          <a href="tel:+919493229435" class="amf-ct-card-link">+91 94932 29435</a>
+          <?php if (!empty($ct_inf['phone_primary'])): ?>
+            <a href="<?php echo $ct_e($ct_tel_href($ct_inf['phone_primary'])); ?>" class="amf-ct-card-link"><?php echo $ct_e($ct_inf['phone_primary']); ?></a>
+          <?php endif; ?>
+          <?php if (!empty($ct_inf['phone_secondary'])): ?>
+            <a href="<?php echo $ct_e($ct_tel_href($ct_inf['phone_secondary'])); ?>" class="amf-ct-card-link"><?php echo $ct_e($ct_inf['phone_secondary']); ?></a>
+          <?php endif; ?>
         </div>
       </div>
     </article>
@@ -79,13 +123,20 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
       <span class="amf-ct-card-icon" aria-hidden="true"><i class="fa-solid fa-location-dot"></i></span>
       <div class="amf-ct-card-body">
         <h2 class="amf-ct-card-title">Visit Our Office</h2>
-        <p class="amf-ct-card-addr">AcquiMerge LLP, Surya Towers, 4th Floor, Opp. RTC Bus Stand, Thullur &ndash; 522237, AP, India</p>
-        <a href="<?php echo htmlspecialchars($ct_map_dir_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" class="amf-ct-inline-action">
+        <p class="amf-ct-card-addr"><?php echo $ct_e($ct_inf['address_short'] ?? ''); ?></p>
+        <a href="<?php echo $ct_e($ct_map_dir_url); ?>" target="_blank" rel="noopener" class="amf-ct-inline-action">
           Get Directions <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
         </a>
       </div>
     </article>
   </section>
+
+  <?php if (!empty($ct_inf['additional_info'])): ?>
+    <div class="amf-ct-alert is-success" style="margin-bottom:24px;background:#EFF6FF;border-color:#BFDBFE;color:#1E3A8A;">
+      <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+      <span><?php echo $ct_e($ct_inf['additional_info']); ?></span>
+    </div>
+  <?php endif; ?>
 
   <!-- Balanced Two-Column Main Contact Section -->
   <div class="row g-4 align-items-stretch">
@@ -94,9 +145,16 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
     <div class="col-lg-7">
       <section class="amf-ct-form-card" aria-labelledby="ctFormHeading">
         <div class="amf-ct-section-head">
-          <h2 class="amf-ct-section-title" id="ctFormHeading">Send Us an Enquiry</h2>
-          <p class="amf-ct-section-sub">Tell us about your requirements and our team will get back to you.</p>
+          <h2 class="amf-ct-section-title" id="ctFormHeading"><?php echo $ct_e($ct_frm['heading'] ?? 'Send Us an Enquiry'); ?></h2>
+          <p class="amf-ct-section-sub"><?php echo $ct_e($ct_frm['description'] ?? 'Tell us about your requirements and our team will get back to you.'); ?></p>
         </div>
+
+        <?php if (isset($ct_frm['enabled']) && empty($ct_frm['enabled'])): ?>
+          <div class="amf-ct-alert is-danger" role="status">
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            <span><?php echo $ct_e($ct_frm['disabled_message'] ?? 'Online enquiries are temporarily unavailable. Please contact us directly by email or phone.'); ?></span>
+          </div>
+        <?php else: ?>
 
         <div id="ctFormAlert"
              class="amf-ct-alert <?php echo !empty($ct_success) ? 'is-success' : (!empty($ct_error) ? 'is-danger' : 'd-none'); ?>"
@@ -235,17 +293,18 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
               <div class="amf-ct-submit-row">
                 <span class="amf-ct-submit-note">
                   <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-                  All enquiries are treated confidentially.
+                  <?php echo $ct_e($ct_frm['confidentiality_note'] ?? 'All enquiries are treated confidentially.'); ?>
                 </span>
                 <button type="submit" class="amf-ct-btn-gold" id="ctSubmitBtn">
                   <span class="amf-ct-spinner d-none" id="ctSubmitSpinner" aria-hidden="true"></span>
-                  <span id="ctSubmitLabel">Submit Enquiry</span>
+                  <span id="ctSubmitLabel"><?php echo $ct_e($ct_frm['submit_text'] ?? 'Submit Enquiry'); ?></span>
                   <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
           </div>
         </form>
+        <?php endif; ?>
       </section>
     </div>
 
@@ -253,81 +312,91 @@ $ct_map_dir_url   = 'https://www.google.com/maps/dir/?api=1&destination=' . $ct_
     <div class="col-lg-5">
       <aside class="amf-ct-office-card" aria-labelledby="ctOfficeHeading">
         <div class="amf-ct-section-head">
-          <h2 class="amf-ct-section-title" id="ctOfficeHeading">Office Location</h2>
-          <p class="amf-ct-section-sub">Registered corporate office and meeting hours.</p>
+          <h2 class="amf-ct-section-title" id="ctOfficeHeading"><?php echo $ct_e($ct_map['heading'] ?? 'Office Location'); ?></h2>
+          <p class="amf-ct-section-sub"><?php echo $ct_e($ct_map['subtitle'] ?? 'Registered corporate office and meeting hours.'); ?></p>
         </div>
 
-        <h3 class="amf-ct-office-name">AcquiMerge LLP</h3>
-        <p class="amf-ct-office-addr">
-          Surya Towers, 4th Floor, Opposite RTC Bus Stand,<br>
-          Thullur &ndash; 522237, Guntur District, Andhra Pradesh, India
-        </p>
+        <h3 class="amf-ct-office-name"><?php echo $ct_e($ct_inf['company_name'] ?? 'AcquiMerge LLP'); ?></h3>
+        <p class="amf-ct-office-addr"><?php echo nl2br($ct_e($ct_inf['address_full'] ?? '')); ?></p>
 
+        <?php if (!empty($ct_inf['hours'])): ?>
         <div class="amf-ct-hours-list" aria-label="Business hours">
-          <span class="amf-ct-hours-day">Monday &ndash; Friday</span>
-          <span class="amf-ct-hours-time">9:30 AM &ndash; 6:00 PM</span>
-          <span class="amf-ct-hours-day">Saturday</span>
-          <span class="amf-ct-hours-time">10:00 AM &ndash; 2:00 PM</span>
-          <span class="amf-ct-hours-day">Sunday</span>
-          <span class="amf-ct-hours-time">Closed</span>
+          <?php foreach ($ct_inf['hours'] as $hr): ?>
+            <span class="amf-ct-hours-day"><?php echo $ct_e($hr['day'] ?? ''); ?></span>
+            <span class="amf-ct-hours-time"><?php echo $ct_e($hr['time'] ?? ''); ?></span>
+          <?php endforeach; ?>
         </div>
+        <?php endif; ?>
 
-        <div class="amf-ct-map-frame">
-          <div class="amf-ct-map-placeholder" aria-hidden="true">
-            <i class="fa-solid fa-map-location-dot"></i>
-            <span>Loading map for Thullur, AP 522237&hellip;</span>
+        <?php if (!empty($ct_map['enabled'])): ?>
+          <div class="amf-ct-map-frame">
+            <div class="amf-ct-map-placeholder" aria-hidden="true">
+              <i class="fa-solid fa-map-location-dot"></i>
+              <span>Loading map&hellip;</span>
+            </div>
+            <iframe src="<?php echo $ct_e($ct_map_embed_url); ?>"
+                    title="<?php echo $ct_e(($ct_inf['company_name'] ?? 'AcquiMerge') . ' office location map'); ?>"
+                    allowfullscreen
+                    referrerpolicy="no-referrer-when-downgrade"></iframe>
           </div>
-          <iframe src="<?php echo htmlspecialchars($ct_map_embed_url, ENT_QUOTES, 'UTF-8'); ?>"
-                  title="AcquiMerge LLP office location map — Opposite RTC Bus Stand, Thullur 522237"
-                  allowfullscreen
-                  referrerpolicy="no-referrer-when-downgrade"></iframe>
-        </div>
 
-        <div class="amf-ct-map-actions">
-          <a href="<?php echo htmlspecialchars($ct_map_open_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" class="amf-ct-btn-outline">
-            <i class="fa-solid fa-map" aria-hidden="true"></i> Open in Maps
-          </a>
-          <a href="<?php echo htmlspecialchars($ct_map_dir_url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" class="amf-ct-btn-navy">
-            <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Directions
-          </a>
-        </div>
+          <div class="amf-ct-map-actions">
+            <a href="<?php echo $ct_e($ct_map_open_url); ?>" target="_blank" rel="noopener" class="amf-ct-btn-outline">
+              <i class="fa-solid fa-map" aria-hidden="true"></i> Open in Maps
+            </a>
+            <a href="<?php echo $ct_e($ct_map_dir_url); ?>" target="_blank" rel="noopener" class="amf-ct-btn-navy">
+              <i class="fa-solid fa-diamond-turn-right" aria-hidden="true"></i> Directions
+            </a>
+          </div>
+        <?php endif; ?>
+
+        <?php
+        $ct_soc_links = array();
+        if (!empty($ct_soc['facebook_url']))  $ct_soc_links[] = array('url' => $ct_soc['facebook_url'], 'icon' => 'fa-brands fa-facebook-f', 'label' => 'Facebook');
+        if (!empty($ct_soc['linkedin_url']))  $ct_soc_links[] = array('url' => $ct_soc['linkedin_url'], 'icon' => 'fa-brands fa-linkedin-in', 'label' => 'LinkedIn');
+        if (!empty($ct_soc['instagram_url'])) $ct_soc_links[] = array('url' => $ct_soc['instagram_url'], 'icon' => 'fa-brands fa-instagram', 'label' => 'Instagram');
+        if (!empty($ct_soc['twitter_url']))   $ct_soc_links[] = array('url' => $ct_soc['twitter_url'], 'icon' => 'fa-brands fa-x-twitter', 'label' => 'Twitter / X');
+        if (!empty($ct_soc['youtube_url']))   $ct_soc_links[] = array('url' => $ct_soc['youtube_url'], 'icon' => 'fa-brands fa-youtube', 'label' => 'YouTube');
+        if (!empty($ct_soc['other_url']))     $ct_soc_links[] = array('url' => $ct_soc['other_url'], 'icon' => 'fa-solid fa-link', 'label' => !empty($ct_soc['other_label']) ? $ct_soc['other_label'] : 'Social Link');
+        if (!empty($ct_soc_links)):
+        ?>
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid #E2E8F0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;font-weight:600;color:#64748B;">Connect:</span>
+            <?php foreach ($ct_soc_links as $sl): ?>
+              <a href="<?php echo $ct_e($sl['url']); ?>" target="_blank" rel="noopener" aria-label="<?php echo $ct_e($sl['label']); ?>" title="<?php echo $ct_e($sl['label']); ?>"
+                 style="width:34px;height:34px;border-radius:8px;border:1px solid #CBD5E1;color:#0A2035;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;">
+                <i class="<?php echo $ct_e($sl['icon']); ?>" aria-hidden="true"></i>
+              </a>
+            <?php endforeach; ?>
+          </div>
+        <?php endif; ?>
       </aside>
     </div>
   </div>
 
   <!-- Trust Section -->
+  <?php if (!empty($ct_trs['enabled']) && !empty($ct_trs['items'])): ?>
   <section class="amf-ct-trust-section" aria-labelledby="ctTrustHeading">
     <div class="amf-ct-trust-head">
-      <h2 class="amf-ct-trust-title" id="ctTrustHeading">Your Next Business Opportunity Starts With a Conversation.</h2>
-      <p class="amf-ct-trust-sub">A confidential marketplace built for serious buyers, sellers, investors, and advisors.</p>
+      <h2 class="amf-ct-trust-title" id="ctTrustHeading"><?php echo $ct_e($ct_trs['heading'] ?? 'Your Next Business Opportunity Starts With a Conversation.'); ?></h2>
+      <p class="amf-ct-trust-sub"><?php echo $ct_e($ct_trs['subtitle'] ?? 'A confidential marketplace built for serious buyers, sellers, investors, and advisors.'); ?></p>
     </div>
 
     <div class="amf-ct-trust-grid">
-      <div class="amf-ct-trust-item">
-        <span class="amf-ct-trust-icon" aria-hidden="true"><i class="fa-solid fa-lock"></i></span>
-        <div>
-          <h3 class="amf-ct-trust-item-title">Confidential Enquiries</h3>
-          <p class="amf-ct-trust-item-desc">Every enquiry and supporting document is handled discreetly by the AcquiMerge team.</p>
+      <?php foreach ($ct_trs['items'] as $ti):
+        $t_icon = function_exists('am_sc_safe_icon') ? am_sc_safe_icon($ti['icon'] ?? 'fa-solid fa-lock', 'fa-solid fa-lock') : 'fa-solid fa-lock';
+      ?>
+        <div class="amf-ct-trust-item">
+          <span class="amf-ct-trust-icon" aria-hidden="true"><i class="<?php echo $ct_e($t_icon); ?>"></i></span>
+          <div>
+            <h3 class="amf-ct-trust-item-title"><?php echo $ct_e($ti['title'] ?? ''); ?></h3>
+            <p class="amf-ct-trust-item-desc"><?php echo $ct_e($ti['description'] ?? ''); ?></p>
+          </div>
         </div>
-      </div>
-
-      <div class="amf-ct-trust-item">
-        <span class="amf-ct-trust-icon" aria-hidden="true"><i class="fa-solid fa-briefcase"></i></span>
-        <div>
-          <h3 class="amf-ct-trust-item-title">Experienced Advisory</h3>
-          <p class="amf-ct-trust-item-desc">Dedicated support for mergers, acquisitions, business exits, and strategic investments.</p>
-        </div>
-      </div>
-
-      <div class="amf-ct-trust-item">
-        <span class="amf-ct-trust-icon" aria-hidden="true"><i class="fa-solid fa-handshake"></i></span>
-        <div>
-          <h3 class="amf-ct-trust-item-title">Strategic Business Connections</h3>
-          <p class="amf-ct-trust-item-desc">Connecting qualified buyers, sellers, investors, and advisors on a single marketplace.</p>
-        </div>
-      </div>
+      <?php endforeach; ?>
     </div>
   </section>
+  <?php endif; ?>
 
 </main>
 

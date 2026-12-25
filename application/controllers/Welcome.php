@@ -17,8 +17,152 @@ class Welcome extends CI_Controller {
 		$this->load->database('admin');
      	$this->load->helper('url');
      		$this->load->model('Common_model');
+
+		$migrator = rtrim(FCPATH, '/\\') . '/database_category_subcategory_auto.php';
+		if (is_file($migrator)) {
+			require_once $migrator;
+			if (function_exists('acquimer_ensure_category_subcategory_schema')) {
+				acquimer_ensure_category_subcategory_schema($this->db);
+			}
+		}
+
+		$sc_migrator = rtrim(FCPATH, '/\\') . '/database_site_content_auto.php';
+		if (is_file($sc_migrator)) {
+			require_once $sc_migrator;
+			if (function_exists('acquimer_ensure_site_content_schema')) {
+				acquimer_ensure_site_content_schema($this->db);
+			}
+		}
+
+		$eo_migrator = rtrim(FCPATH, '/\\') . '/database_email_otp_auto.php';
+		if (is_file($eo_migrator)) {
+			require_once $eo_migrator;
+			if (function_exists('acquimer_ensure_email_otp_schema')) {
+				acquimer_ensure_email_otp_schema($this->db);
+			}
+		}
     
   
+	}
+
+	private function _get_subcategories_for_category($category_id)
+	{
+		$cat_id = (int)$category_id;
+		if ($cat_id <= 0) {
+			return array();
+		}
+		return $this->db
+			->select('id, category_name, subcategory_name, note, image')
+			->from('subcategory')
+			->where('TRIM(category_name) =', (string)$cat_id)
+			->order_by('subcategory_name', 'ASC')
+			->get()
+			->result_array();
+	}
+
+	private function _resolve_category_id($raw_value)
+	{
+		$val = trim((string)$raw_value);
+		if ($val === '') {
+			return 0;
+		}
+		if (ctype_digit($val)) {
+			$row = $this->db->select('id')->from('category')->where('id', (int)$val)->get()->row_array();
+			return !empty($row['id']) ? (int)$row['id'] : 0;
+		}
+		$row = $this->db->select('id')->from('category')->where('LOWER(TRIM(category_name)) =', strtolower($val))->get()->row_array();
+		return !empty($row['id']) ? (int)$row['id'] : 0;
+	}
+
+	private function _validate_category_pair($raw_category_id, $raw_subcategory_id, $require_category = false)
+	{
+		$cat_raw = trim((string)$raw_category_id);
+		$sub_raw = trim((string)$raw_subcategory_id);
+
+		if ($cat_raw === '' || $cat_raw === '0') {
+			if ($require_category) {
+				return array('ok' => false, 'error' => 'Please select a valid category.');
+			}
+			if ($sub_raw !== '' && $sub_raw !== '0') {
+				return array('ok' => false, 'error' => 'Please select a parent category before selecting a subcategory.');
+			}
+			return array('ok' => true, 'category_id' => 0, 'subcategory_id' => null);
+		}
+
+		$cat_id = $this->_resolve_category_id($cat_raw);
+		if ($cat_id <= 0) {
+			return array('ok' => false, 'error' => 'Selected category does not exist.');
+		}
+
+		if ($sub_raw === '' || $sub_raw === '0') {
+			return array('ok' => true, 'category_id' => $cat_id, 'subcategory_id' => null);
+		}
+
+		if (!ctype_digit($sub_raw)) {
+			return array('ok' => false, 'error' => 'Selected subcategory is invalid.');
+		}
+
+		$sub_id = (int)$sub_raw;
+		$sub = $this->db
+			->select('id, category_name')
+			->from('subcategory')
+			->where('id', $sub_id)
+			->get()
+			->row_array();
+
+		if (empty($sub)) {
+			return array('ok' => false, 'error' => 'Selected subcategory does not exist.');
+		}
+
+		if (trim((string)$sub['category_name']) !== (string)$cat_id) {
+			return array('ok' => false, 'error' => 'Selected subcategory does not belong to the chosen category.');
+		}
+
+		return array('ok' => true, 'category_id' => $cat_id, 'subcategory_id' => $sub_id);
+	}
+
+	public function get_subcategories_by_category($category_id = "")
+	{
+		header('Content-Type: application/json; charset=utf-8');
+
+		$raw_id = $category_id;
+		if ($raw_id === '' || $raw_id === null) {
+			$raw_id = $this->input->get('category_id', TRUE);
+		}
+		if ($raw_id === '' || $raw_id === null) {
+			$raw_id = $this->input->post('category_id', TRUE);
+		}
+
+		$raw_id = trim((string)$raw_id);
+		if ($raw_id === '') {
+			echo json_encode(array('status' => 1, 'category_id' => 0, 'subcategories' => array()));
+			exit;
+		}
+
+		$cat_id = $this->_resolve_category_id($raw_id);
+		if ($cat_id <= 0) {
+			http_response_code(400);
+			echo json_encode(array('status' => 0, 'msg' => 'Invalid category ID.', 'subcategories' => array()));
+			exit;
+		}
+
+		$rows = $this->_get_subcategories_for_category($cat_id);
+		$list = array();
+		foreach ($rows as $r) {
+			$list[] = array(
+				'id'               => (int)$r['id'],
+				'category_id'      => $cat_id,
+				'subcategory_name' => trim((string)$r['subcategory_name']),
+				'note'             => trim((string)$r['note'])
+			);
+		}
+
+		echo json_encode(array(
+			'status'        => 1,
+			'category_id'   => $cat_id,
+			'subcategories' => $list
+		));
+		exit;
 	}
 
 	/**
@@ -481,24 +625,33 @@ public function sellerpanel() {
             }
         }
 
+        // Validate category and optional subcategory pair
+        $pair = $this->_validate_category_pair(
+            $this->input->post('category'),
+            $this->input->post('subcategory_id'),
+            false
+        );
+        if (!$pair['ok']) {
+            $this->session->set_flashdata('error', $pair['error']);
+            redirect(base_url('sellerpanel?tab=postdeal'));
+            return;
+        }
+
         // Create insert array
         $insert_data = [
             'user_id'               => $subscriber_id,
-            'category'              => $this->input->post('category'),
+            'category'              => $pair['category_id'],
+            'subcategory_id'        => $pair['subcategory_id'],
             'company_name'          => $this->input->post('company_name'),
             'type'                  => $this->input->post('type'),
             'industry'              => $this->input->post('industry'),
             'country'               => $this->input->post('country'),
             'headquater'            => $this->input->post('headquater'),
-            'legal_structure'       => $this->input->post('legal_structure'),
+            'leger_structure'       => $this->input->post('leger_structure'),
             'cin'                   => $this->input->post('cin'),
-            'no_of_employees'        => $this->input->post('no_of_employees'),
-             'additional_info'        => $this->input->post('additional_info'),
-             
-      
-             
-             
-    'new_status'        => $this->input->post('new_status') !== null ? $this->input->post('new_status') : 0
+            'no_of_employee'        => $this->input->post('no_of_employee'),
+            'additional_info'       => $this->input->post('additional_info'),
+            'new_status'            => $this->input->post('new_status') !== null ? (int)$this->input->post('new_status') : 0
         ];
 
         // File field names
@@ -517,8 +670,14 @@ public function sellerpanel() {
         }
 
         // Insert into DB
-        $this->Common_model->addRecords('business', $insert_data);
-        redirect(base_url(''));
+        $added = $this->Common_model->addRecords('business', $insert_data);
+        if ($added) {
+            $this->session->set_flashdata('success', 'Business added successfully!');
+        } else {
+            $this->session->set_flashdata('error', 'Unable to add business. Please try again.');
+        }
+        redirect(base_url('sellerpanel?tab=postdeal'));
+        return;
     }
 
   
@@ -645,8 +804,16 @@ public function editoppounity($id="")
     
     // Get record by ID
     $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', ['id' => $id]);
+    if (empty($data['tax_data'])) {
+        $this->session->set_flashdata('error', 'Proposal not found.');
+        redirect(base_url('sellerpanel?tab=postoppo'));
+        return;
+    }
 
     $data['taxlist']  = $this->Common_model->getAllRecords('category');
+    $data['subcategories'] = !empty($data['tax_data']['category'])
+        ? $this->_get_subcategories_for_category($data['tax_data']['category'])
+        : array();
     
     
      $whr1 = array('user_id'=>$subscriber_id);
@@ -668,11 +835,30 @@ public function editbusiness($id = "")
 
     // Step 2: Load models & lists for dropdowns
     $data['tax_data'] = $this->Common_model->getSingleRecordById('business', ['id' => $id]);
+    if (empty($data['tax_data'])) {
+        $this->session->set_flashdata('error', 'Business not found.');
+        redirect(base_url('sellerpanel?tab=postdeal'));
+        return;
+    }
     $data['taxlist']  = $this->Common_model->getAllRecords('category');
     $data['taxlist11'] = $this->Common_model->getAllRecords('business');
+    $data['subcategories'] = !empty($data['tax_data']['category'])
+        ? $this->_get_subcategories_for_category($data['tax_data']['category'])
+        : array();
 
     // Step 3: If form is submitted (POST)
     if ($this->input->post()) {
+        $pair = $this->_validate_category_pair(
+            $this->input->post('category'),
+            $this->input->post('subcategory_id'),
+            false
+        );
+        if (!$pair['ok']) {
+            $this->session->set_flashdata('error', $pair['error']);
+            redirect(base_url('Welcome/editbusiness/' . (int)$id));
+            return;
+        }
+
         $updateData = [
             'company_name'   => $this->input->post('company_name'),
             'type'           => $this->input->post('type'),
@@ -682,7 +868,8 @@ public function editbusiness($id = "")
             'legal_structure'=> $this->input->post('legal_structure'),
             'cin'            => $this->input->post('cin'),
             'no_of_employees' => $this->input->post('no_of_employees'),
-            'category'       => $this->input->post('category'),
+            'category'       => $pair['category_id'],
+            'subcategory_id' => $pair['subcategory_id'],
             'updated_at'     => date('Y-m-d H:i:s'),
         ];
 
@@ -1715,13 +1902,22 @@ public function changepassword()
 
 private function _send_auth_email($to, $subject, $html_message)
 {
+    $helper = rtrim(FCPATH, '/\\') . '/site_email_helper.php';
+    if (is_file($helper)) {
+        require_once $helper;
+        if (function_exists('acquimer_send_email')) {
+            $res = acquimer_send_email($this, $to, $subject, $html_message);
+            return !empty($res['ok']);
+        }
+    }
+
     $this->config->load('email', TRUE);
     $email_cfg = $this->config->item('email');
     if (!is_array($email_cfg)) {
         $email_cfg = array();
     }
 
-    $from_email = !empty($email_cfg['from_email']) ? $email_cfg['from_email'] : 'support@acquimer.com';
+    $from_email = !empty($email_cfg['from_email']) ? $email_cfg['from_email'] : 'vamsi@acquimer.com';
     $from_name  = !empty($email_cfg['from_name']) ? $email_cfg['from_name'] : 'AcquiMerge';
 
     $this->load->library('email');
@@ -1734,10 +1930,33 @@ private function _send_auth_email($to, $subject, $html_message)
 
     $sent = @$this->email->send();
     if (!$sent) {
-        log_message('error', 'AcquiMerge auth email failed for subject "' . $subject . '". Protocol: ' . (isset($email_cfg['protocol']) ? $email_cfg['protocol'] : 'unknown'));
+        log_message('error', 'AcquiMerge auth email failed for subject "' . $subject . '".');
         return FALSE;
     }
     return TRUE;
+}
+
+private function _build_signup_otp_email($full_name, $otp)
+{
+    $safe_name = htmlspecialchars((string)$full_name, ENT_QUOTES, 'UTF-8');
+    $safe_otp  = htmlspecialchars((string)$otp, ENT_QUOTES, 'UTF-8');
+    return '<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#F4F6F9;font-family:Inter,Arial,sans-serif;">'
+        . '<div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">'
+        . '<div style="background:#071B30;padding:22px 28px;color:#FFFFFF;">'
+        . '<h2 style="margin:0;font-size:20px;color:#D9A441;">AcquiMerge&reg;</h2>'
+        . '<p style="margin:4px 0 0;font-size:13px;color:rgba(255,255,255,0.78);">Email Verification Code</p>'
+        . '</div>'
+        . '<div style="padding:28px;">'
+        . '<p style="margin:0 0 14px;color:#1E293B;font-size:15px;">Dear ' . $safe_name . ',</p>'
+        . '<p style="margin:0 0 18px;color:#475569;font-size:14px;line-height:1.6;">Use the 6-digit verification code below to confirm your email address and complete your AcquiMerge registration:</p>'
+        . '<div style="text-align:center;margin:22px 0;padding:16px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;">'
+        . '<span style="font-size:30px;font-weight:700;letter-spacing:8px;color:#071B30;">' . $safe_otp . '</span>'
+        . '</div>'
+        . '<p style="margin:0 0 10px;color:#475569;font-size:13.5px;">This code is valid for <strong>5 minutes</strong>. For your security, do not share it with anyone.</p>'
+        . '<p style="margin:0;color:#64748B;font-size:12.5px;">After verifying your email, your account will be reviewed by our administration team before activation.</p>'
+        . '</div>'
+        . '<div style="background:#F8FAFC;padding:14px 28px;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">&copy; ' . date('Y') . ' AcquiMerge&reg;. All rights reserved.</div>'
+        . '</div></body></html>';
 }
 
 private function _verify_and_migrate_password($user, $plain_password)
@@ -1775,55 +1994,80 @@ private function _verify_and_migrate_password($user, $plain_password)
 
 public function verifyotp()
 {
-    $data = [];
+    $email = (string)$this->session->userdata('verify_email');
+    if ($email === '') {
+        $this->session->set_flashdata('error', 'Session expired. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    $temp_user = $this->db->where('email', $email)
+                          ->order_by('id', 'DESC')
+                          ->limit(1)
+                          ->get('temp_customer_signup')
+                          ->row_array();
+
+    if (empty($temp_user)) {
+        $this->session->set_flashdata('error', 'No pending registration found for this email. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    $now = time();
+    $expires_ts = !empty($temp_user['expires_at'])
+        ? strtotime($temp_user['expires_at'])
+        : (strtotime($temp_user['created_at']) + 300);
+    $last_sent_ts = !empty($temp_user['last_sent_at'])
+        ? strtotime($temp_user['last_sent_at'])
+        : strtotime($temp_user['created_at']);
+
+    $remaining_seconds = max(0, (int)($expires_ts - $now));
+    $cooldown_seconds  = max(0, (int)(60 - ($now - $last_sent_ts)));
+    $attempts          = (int)($temp_user['attempts'] ?? 0);
+
+    $oauth_pending = $this->session->userdata('oauth_signup_pending');
+    $data = array(
+        'verify_email'      => $email,
+        'remaining_seconds' => $remaining_seconds,
+        'cooldown_seconds'  => $cooldown_seconds,
+        'attempts_left'     => max(0, 5 - $attempts),
+        'can_change_email'  => empty($oauth_pending),
+    );
 
     if ($this->input->post()) {
         $otp = trim((string)$this->input->post('otp', TRUE));
-        $email = $this->session->userdata('verify_email');
 
-        if (!$email) {
-            $this->session->set_flashdata('error', 'Session expired. Please signup again.');
+        if ($attempts >= 5) {
+            $this->session->set_flashdata('error', 'Maximum OTP verification attempts (5) exceeded. Please request a new OTP.');
             redirect(base_url('verifyotp'));
             return;
         }
 
-        $attempts = (int)$this->session->userdata('signup_otp_attempts');
-        if ($attempts >= 5) {
-            $this->session->set_flashdata('error', 'Maximum OTP verification attempts exceeded. Please sign up again.');
-            redirect(base_url('signup'));
+        if ($remaining_seconds <= 0) {
+            $this->session->set_flashdata('error', 'Your OTP has expired (5 minutes). Please click Resend OTP to get a new code.');
+            redirect(base_url('verifyotp'));
             return;
         }
 
         if (!preg_match('/^[0-9]{6}$/', $otp)) {
-            $this->session->set_userdata('signup_otp_attempts', $attempts + 1);
+            $this->db->where('id', (int)$temp_user['id'])->update('temp_customer_signup', array('attempts' => $attempts + 1));
             $this->session->set_flashdata('error', 'Please enter a valid 6-digit OTP.');
             redirect(base_url('verifyotp'));
             return;
         }
 
-        $temp_user = $this->db->where('email', $email)
-                              ->order_by('id', 'DESC')
-                              ->limit(1)
-                              ->get('temp_customer_signup')
-                              ->row_array();
-
-        if (empty($temp_user)) {
-            $this->session->set_flashdata('error', 'No pending registration found for this email. Please sign up again.');
-            redirect(base_url('signup'));
-            return;
+        $otp_valid = false;
+        if (!empty($temp_user['otp_hash'])) {
+            $otp_valid = password_verify($otp, (string)$temp_user['otp_hash']);
+        } elseif (!empty($temp_user['otp'])) {
+            $otp_valid = hash_equals((string)$temp_user['otp'], $otp);
         }
 
-        // Check OTP expiry (15 minutes from created_at)
-        $created_ts = strtotime($temp_user['created_at']);
-        if ($created_ts && (time() - $created_ts) > 900) {
-            $this->session->set_flashdata('error', 'Your OTP has expired. Please sign up again to receive a new code.');
-            redirect(base_url('signup'));
-            return;
-        }
-
-        if (!hash_equals((string)$temp_user['otp'], $otp)) {
-            $this->session->set_userdata('signup_otp_attempts', $attempts + 1);
-            $this->session->set_flashdata('error', 'Invalid OTP, please try again.');
+        if (!$otp_valid) {
+            $new_attempts = $attempts + 1;
+            $this->db->where('id', (int)$temp_user['id'])->update('temp_customer_signup', array('attempts' => $new_attempts));
+            $left = max(0, 5 - $new_attempts);
+            $this->session->set_flashdata('error', 'Invalid OTP. ' . ($left > 0 ? "{$left} attempt(s) remaining." : 'Maximum attempts reached — please request a new OTP.'));
             redirect(base_url('verifyotp'));
             return;
         }
@@ -1884,6 +2128,147 @@ public function verifyotp()
     $this->load->view('verifyotp', $data);
 }
 
+public function resend_signup_otp()
+{
+    if ($this->input->method() !== 'post') {
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $email = (string)$this->session->userdata('verify_email');
+    if ($email === '') {
+        $this->session->set_flashdata('error', 'Session expired. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    $temp_user = $this->db->where('email', $email)
+                          ->order_by('id', 'DESC')
+                          ->limit(1)
+                          ->get('temp_customer_signup')
+                          ->row_array();
+
+    if (empty($temp_user)) {
+        $this->session->set_flashdata('error', 'No pending registration found. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    $now = time();
+    $last_sent_ts = !empty($temp_user['last_sent_at'])
+        ? strtotime($temp_user['last_sent_at'])
+        : strtotime($temp_user['created_at']);
+    $elapsed = $now - $last_sent_ts;
+    if ($elapsed < 60) {
+        $wait = 60 - $elapsed;
+        $this->session->set_flashdata('error', "Please wait {$wait} second(s) before requesting a new OTP.");
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $otp = (string)random_int(100000, 999999);
+    $now_dt = date('Y-m-d H:i:s', $now);
+    $exp_dt = date('Y-m-d H:i:s', $now + 300);
+
+    $this->db->where('id', (int)$temp_user['id'])->update('temp_customer_signup', array(
+        'otp'          => '',
+        'otp_hash'     => password_hash($otp, PASSWORD_DEFAULT),
+        'expires_at'   => $exp_dt,
+        'attempts'     => 0,
+        'last_sent_at' => $now_dt,
+    ));
+
+    $sent = $this->_send_auth_email(
+        $email,
+        'AcquiMerge — New Verification OTP',
+        $this->_build_signup_otp_email($temp_user['full_name'], $otp)
+    );
+
+    if ($sent) {
+        $this->session->set_flashdata('otp_info', 'A new 6-digit verification code has been sent to ' . $email . '.');
+    } else {
+        $this->session->set_flashdata('error', 'We could not send the OTP email right now. Please verify SMTP settings or try again.');
+    }
+
+    redirect(base_url('verifyotp'));
+}
+
+public function change_signup_email()
+{
+    if ($this->input->method() !== 'post') {
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $old_email = (string)$this->session->userdata('verify_email');
+    if ($old_email === '') {
+        $this->session->set_flashdata('error', 'Session expired. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    if (!empty($this->session->userdata('oauth_signup_pending'))) {
+        $this->session->set_flashdata('error', 'Email cannot be changed for social sign-up.');
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $new_email = strtolower(trim((string)$this->input->post('new_email', TRUE)));
+    if ($new_email === '' || !filter_var($new_email, FILTER_VALIDATE_EMAIL)) {
+        $this->session->set_flashdata('error', 'Please enter a valid email address.');
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    if ($this->Common_model->getSingleRecordById('customerlist', array('email' => $new_email))) {
+        $this->session->set_flashdata('error', 'An account with this email address already exists.');
+        redirect(base_url('verifyotp'));
+        return;
+    }
+
+    $temp_user = $this->db->where('email', $old_email)
+                          ->order_by('id', 'DESC')
+                          ->limit(1)
+                          ->get('temp_customer_signup')
+                          ->row_array();
+
+    if (empty($temp_user)) {
+        $this->session->set_flashdata('error', 'No pending registration found. Please sign up again.');
+        redirect(base_url('signup'));
+        return;
+    }
+
+    $otp = (string)random_int(100000, 999999);
+    $now = time();
+    $now_dt = date('Y-m-d H:i:s', $now);
+    $exp_dt = date('Y-m-d H:i:s', $now + 300);
+
+    $this->db->where('id', (int)$temp_user['id'])->update('temp_customer_signup', array(
+        'email'        => $new_email,
+        'otp'          => '',
+        'otp_hash'     => password_hash($otp, PASSWORD_DEFAULT),
+        'expires_at'   => $exp_dt,
+        'attempts'     => 0,
+        'last_sent_at' => $now_dt,
+    ));
+
+    $this->session->set_userdata('verify_email', $new_email);
+
+    $sent = $this->_send_auth_email(
+        $new_email,
+        'AcquiMerge — Email Verification OTP',
+        $this->_build_signup_otp_email($temp_user['full_name'], $otp)
+    );
+
+    if ($sent) {
+        $this->session->set_flashdata('otp_info', 'Email updated and a new verification code was sent to ' . $new_email . '.');
+    } else {
+        $this->session->set_flashdata('error', 'Email updated, but we could not send the OTP email right now.');
+    }
+
+    redirect(base_url('verifyotp'));
+}
+
 
 public function signup()
 {
@@ -1925,34 +2310,33 @@ public function signup()
             $data['error'] = 'User ID already exists!';
         } else {
             $otp = (string)random_int(100000, 999999);
+            $otp_hash = password_hash($otp, PASSWORD_DEFAULT);
             $hashed_pw = password_hash($password, PASSWORD_DEFAULT);
+            $now_dt = date('Y-m-d H:i:s');
+            $exp_dt = date('Y-m-d H:i:s', time() + 300);
 
             $insert_data = [
-                'full_name'  => $full_name,
-                'email'      => $email,
-                'user_id'    => $user_id,
-                'mobile_no'  => $mobile_no,
-                'password'   => $hashed_pw,
-                'type'       => $type,
-                'otp'        => $otp,
-                'created_at' => date('Y-m-d H:i:s')
+                'full_name'    => $full_name,
+                'email'        => $email,
+                'user_id'      => $user_id,
+                'mobile_no'    => $mobile_no,
+                'password'     => $hashed_pw,
+                'type'         => $type,
+                'otp'          => '',
+                'otp_hash'     => $otp_hash,
+                'expires_at'   => $exp_dt,
+                'attempts'     => 0,
+                'last_sent_at' => $now_dt,
+                'created_at'   => $now_dt,
             ];
 
-            // Remove any prior unverified temp record for this email to prevent duplicates
+            // Invalidate any prior unverified temp record for this email
             $this->Common_model->deleteRecords('temp_customer_signup', array('email' => $email));
             $result_id = $this->Common_model->addRecords('temp_customer_signup', $insert_data);
 
             if ($result_id) {
-                $subject = 'Your Signup OTP Code';
-                $safe_name = htmlspecialchars($full_name, ENT_QUOTES, 'UTF-8');
-                $message = "<html><body>"
-                    . "<h3>Welcome to AcquiMerge!</h3>"
-                    . "<p>Dear {$safe_name},</p>"
-                    . "<p>Your 6-digit verification OTP is: <strong>{$otp}</strong></p>"
-                    . "<p>Please enter this code on the verification page to complete your registration. This OTP will expire in <strong>15 minutes</strong>.</p>"
-                    . "<p>Note: After verifying your email, your account will be reviewed by an administrator before activation.</p>"
-                    . "<p>Regards,<br><strong>AcquiMerge Team</strong></p>"
-                    . "</body></html>";
+                $subject = 'AcquiMerge — Email Verification OTP';
+                $message = $this->_build_signup_otp_email($full_name, $otp);
 
                 $sent = $this->_send_auth_email($email, $subject, $message);
 
@@ -2234,248 +2618,205 @@ $whr1 = array('1'=>'1');
 	$data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC',$whr52);
 	
 	
-	$this->db->where('category', $id);
-$this->db->where('payment', 1);
-$this->db->where_in('status', [1, 4]);  // OR condition for status
-$this->db->order_by('id', 'ASC');
-$query = $this->db->get('oppounity');
-$data['taxlist1'] = $query->result_array();
+	$cat_id = (int)$id;
+	$data['active_category'] = $cat_id > 0 ? $this->Common_model->getSingleRecordById('category', array('id' => $cat_id)) : array();
+	$data['subcategories'] = $cat_id > 0 ? $this->_get_subcategories_for_category($cat_id) : array();
+	$data['selected_category_ids'] = $cat_id > 0 ? array($cat_id) : array();
+
+	$selected_sub = (int)$this->input->get('subcategory');
+	$valid_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $data['subcategories']);
+	if ($selected_sub > 0 && !in_array($selected_sub, $valid_sub_ids, true)) {
+		$selected_sub = 0;
+	}
+	$data['selected_subcategory_id'] = $selected_sub;
+	$data['selected_subcategory_ids'] = $selected_sub > 0 ? array($selected_sub) : array();
+
+	$this->db->where('category', $cat_id);
+	if ($selected_sub > 0) {
+		$this->db->where('subcategory_id', $selected_sub);
+	}
+	$this->db->where('payment', 1);
+	$this->db->where_in('status', [1, 4]);  // OR condition for status
+	$this->db->order_by('id', 'ASC');
+	$query = $this->db->get('oppounity');
+	$data['taxlist1'] = $query->result_array();
 
 	
             $this->load->view('listingpage',$data);
 }
 
-public function filterpage() {
+private function _run_opportunity_filter() {
     $whr1 = array('1' => '1');
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+    $data['taxlist51'] = $this->Common_model->getAllRecordsOrderById('dealdrop', 'id', 'ASC', $whr1);
+    $data['taxlist52'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC', array('1' => '1', 'tab_id' => '1'));
+    $data['taxlist53'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC', array('1' => '1', 'tab_id' => '3'));
+    $data['taxlist54'] = $this->Common_model->getAllRecordsOrderById('changecontent', 'id', 'ASC', array('1' => '1', 'tab_id' => '2'));
 
-    // Get filters
-    $data['search']        = $this->input->get('search');
-    $data['categories']    = $this->input->get('categories');
-    $data['min_price']     = $this->input->get('min_price');
-    $data['max_price']     = $this->input->get('max_price');
-    $data['companyStatus'] = $this->input->get('company_status');
-    $data['adsPosted']     = $this->input->get('ads_posted');
+    // Raw inputs
+    $data['search']        = trim((string)$this->input->get('search'));
+    $raw_categories        = $this->input->get('categories');
+    $raw_subcategories     = $this->input->get('subcategories');
+    $single_sub            = $this->input->get('subcategory');
+    $data['deal_type']     = trim((string)$this->input->get('deal_type'));
+    $data['location']      = trim((string)$this->input->get('location'));
+    $data['min_price']     = trim((string)$this->input->get('min_price'));
+    $data['max_price']     = trim((string)$this->input->get('max_price'));
+    $data['companyStatus'] = trim((string)$this->input->get('company_status'));
+    $data['adsPosted']     = trim((string)$this->input->get('ads_posted'));
 
-    $data['taxlist1'] = [];
-    $data['no_data_categories'] = [];
-    $data['no_search_result'] = false;
+    $data['categories']         = $raw_categories;
+    $data['taxlist1']           = array();
+    $data['no_data_categories'] = array();
+    $data['no_search_result']   = false;
 
-    // 🧠 if "Select" option in ads posted is chosen — show no data
+    // Resolve category IDs (accepts BOTH numeric category.id and trimmed category_name)
+    $selected_cat_ids = array();
+    if (!empty($raw_categories)) {
+        $cat_list = is_array($raw_categories) ? $raw_categories : array($raw_categories);
+        foreach ($cat_list as $raw_cat) {
+            if (trim((string)$raw_cat) === '') continue;
+            $cid = $this->_resolve_category_id($raw_cat);
+            if ($cid > 0) {
+                $selected_cat_ids[$cid] = $cid;
+            } else {
+                $data['no_data_categories'][] = (string)$raw_cat;
+            }
+        }
+    }
+    $selected_cat_ids = array_values($selected_cat_ids);
+
+    // Resolve subcategory IDs and verify they belong to selected categories (when categories are selected)
+    $raw_sub_list = array();
+    if (!empty($raw_subcategories)) {
+        $raw_sub_list = is_array($raw_subcategories) ? $raw_subcategories : array($raw_subcategories);
+    } elseif ($single_sub !== null && trim((string)$single_sub) !== '') {
+        $raw_sub_list = array($single_sub);
+    }
+
+    $available_subcategories = array();
+    if (!empty($selected_cat_ids)) {
+        foreach ($selected_cat_ids as $cid) {
+            $subs = $this->_get_subcategories_for_category($cid);
+            foreach ($subs as $s) {
+                $available_subcategories[] = $s;
+            }
+        }
+    }
+    $allowed_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $available_subcategories);
+
+    $selected_sub_ids = array();
+    foreach ($raw_sub_list as $raw_sub) {
+        $raw_sub = trim((string)$raw_sub);
+        if ($raw_sub === '' || !ctype_digit($raw_sub)) continue;
+        $sid = (int)$raw_sub;
+        if ($sid <= 0) continue;
+
+        if (!empty($selected_cat_ids)) {
+            if (in_array($sid, $allowed_sub_ids, true)) {
+                $selected_sub_ids[$sid] = $sid;
+            }
+        } else {
+            // Confirm subcategory exists under an active category
+            $sub_row = $this->db->select('id, category_name')->from('subcategory')->where('id', $sid)->get()->row_array();
+            if (!empty($sub_row) && $this->_resolve_category_id($sub_row['category_name']) > 0) {
+                $selected_sub_ids[$sid] = $sid;
+            }
+        }
+    }
+    $selected_sub_ids = array_values($selected_sub_ids);
+
+    $data['selected_category_ids']    = $selected_cat_ids;
+    $data['selected_subcategory_ids'] = $selected_sub_ids;
+    $data['selected_subcategory_id']  = count($selected_sub_ids) === 1 ? $selected_sub_ids[0] : 0;
+    $data['available_subcategories']  = $available_subcategories;
+    $data['subcategories']            = (count($selected_cat_ids) === 1) ? $available_subcategories : array();
+
     if ($data['adsPosted'] === '#') {
-        $data['taxlist1'] = [];
         $this->load->view('filterpage', $data);
         return;
     }
 
-    // ✅ If multiple categories selected
-    if (!empty($data['categories']) && is_array($data['categories'])) {
-        foreach ($data['categories'] as $cat_id) {
-            $this->db->select('*');
-            $this->db->from('oppounity');
-            $this->db->where('payment', '1');
-            $this->db->where_in('status', [1, 4]);
-            $this->db->where('category', $cat_id);
+    // Build unified query
+    $this->db->select('*');
+    $this->db->from('oppounity');
+    $this->db->where('payment', '1');
+    $this->db->where_in('status', array(1, 4));
 
-            // ✅ Apply search filter
-            if (!empty($data['search'])) {
-                $this->db->group_start();
-                $this->db->like('opportunity_title', $data['search']);
-                $this->db->or_like('opportunity_description', $data['search']);
-                $this->db->group_end();
-            }
+    if (!empty($selected_cat_ids)) {
+        $this->db->where_in('category', $selected_cat_ids);
+    }
 
-            // ✅ Price filters
-            if (!empty($data['min_price'])) {
-                $this->db->where('opportunity_offer_price >=', $data['min_price']);
-            }
-            if (!empty($data['max_price'])) {
-                $this->db->where('opportunity_offer_price <=', $data['max_price']);
-            }
+    if (!empty($selected_sub_ids)) {
+        $this->db->where_in('subcategory_id', $selected_sub_ids);
+    }
 
-            // ✅ Company status filter
-            if (!empty($data['companyStatus'])) {
-                $this->db->where('company_status', $data['companyStatus']);
-            }
+    if ($data['search'] !== '') {
+        $this->db->group_start();
+        $this->db->like('opportunity_title', $data['search']);
+        $this->db->or_like('opportunity_description', $data['search']);
+        $this->db->or_like('industry', $data['search']);
+        $this->db->or_like('location', $data['search']);
+        $this->db->group_end();
+    }
 
-            // ✅ Ads posted filter
-            if (!empty($data['adsPosted'])) {
-                switch ($data['adsPosted']) {
-                    case 'today':
-                        $this->db->where('DATE(created_date)', date('Y-m-d'));
-                        break;
-                    case '24h':
-                        $this->db->where('created_date >=', date('Y-m-d H:i:s', strtotime('-24 hours')));
-                        break;
-                    case '7d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-7 days')));
-                        break;
-                    case '15d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-15 days')));
-                        break;
-                    case '30d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-30 days')));
-                        break;
-                }
-            }
+    if ($data['deal_type'] !== '') {
+        $this->db->where('oppounity_category', $data['deal_type']);
+    }
 
-            $query = $this->db->get();
-            $results = $query->result_array();
+    if ($data['location'] !== '') {
+        $this->db->like('location', $data['location']);
+    }
 
-            if (!empty($results)) {
-                $data['taxlist1'] = array_merge($data['taxlist1'], $results);
-            } else {
-                $category = $this->Common_model->getSingleRecordById('category', ['id' => $cat_id]);
-                $data['no_data_categories'][] = $category['category_name'] ?? 'Unknown Category';
-            }
-        }
+    if ($data['min_price'] !== '' && is_numeric($data['min_price'])) {
+        $this->db->where('opportunity_offer_price >=', (float)$data['min_price']);
+    }
 
-        // Agar search kiya aur koi result nahi mila
-        if (!empty($data['search']) && empty($data['taxlist1'])) {
-            $data['no_search_result'] = true;
-        }
+    if ($data['max_price'] !== '' && is_numeric($data['max_price'])) {
+        $this->db->where('opportunity_offer_price <=', (float)$data['max_price']);
+    }
 
-    } else {
-        // ✅ Agar koi category select nahi ki gayi
-        $this->db->select('*');
-        $this->db->from('oppounity');
-        $this->db->where('payment', '1');
-        $this->db->where_in('status', [1, 4]);
+    if ($data['companyStatus'] !== '') {
+        $this->db->where('company_status', $data['companyStatus']);
+    }
 
-        // Search apply even without category
-        if (!empty($data['search'])) {
-            $this->db->group_start();
-            $this->db->like('opportunity_title', $data['search']);
-            $this->db->or_like('opportunity_description', $data['search']);
-            $this->db->group_end();
-        }
-
-        $query = $this->db->get();
-        $results = $query->result_array();
-
-        if (!empty($results)) {
-            $data['taxlist1'] = $results;
-        } else {
-            if (!empty($data['search'])) {
-                $data['no_search_result'] = true;
-            }
+    if ($data['adsPosted'] !== '') {
+        switch ($data['adsPosted']) {
+            case 'today':
+                $this->db->where('DATE(created_date)', date('Y-m-d'));
+                break;
+            case '24h':
+                $this->db->where('created_date >=', date('Y-m-d H:i:s', strtotime('-24 hours')));
+                break;
+            case '7d':
+                $this->db->where('created_date >=', date('Y-m-d', strtotime('-7 days')));
+                break;
+            case '15d':
+                $this->db->where('created_date >=', date('Y-m-d', strtotime('-15 days')));
+                break;
+            case '30d':
+                $this->db->where('created_date >=', date('Y-m-d', strtotime('-30 days')));
+                break;
         }
     }
 
-    // Load view
+    $this->db->order_by('id', 'DESC');
+    $results = $this->db->get()->result_array();
+
+    $data['taxlist1'] = !empty($results) ? $results : array();
+    if (($data['search'] !== '' || !empty($selected_cat_ids) || !empty($selected_sub_ids)) && empty($data['taxlist1'])) {
+        $data['no_search_result'] = true;
+    }
+
     $this->load->view('filterpage', $data);
 }
 
+public function filterpage() {
+    $this->_run_opportunity_filter();
+}
 
 public function filterpage1() {
-    // Load all categories for dropdown
-    $whr1 = array('1' => '1');
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
-
-    // Get filter parameters from URL
-    $data['search']        = $this->input->get('search');
-    $data['categories']    = $this->input->get('categories'); // category_name will come here
-    $data['deal_type'] = $this->input->get('deal_type');
-    $data['location'] = $this->input->get('location');
-
-    $data['min_price']     = $this->input->get('min_price');
-    $data['max_price']     = $this->input->get('max_price');
-    $data['companyStatus'] = $this->input->get('company_status');
-    $data['adsPosted']     = $this->input->get('ads_posted');
-
-    $data['taxlist1'] = [];
-    $data['no_data_categories'] = [];
-
-    // ✅ If user selected one or more categories
-    if (!empty($data['categories']) && is_array($data['categories'])) {
-        foreach ($data['categories'] as $cat_name) {
-
-            // 🔍 Step 1: Get category ID using category name
-            $category = $this->Common_model->getSingleRecordById('category', ['category_name' => trim($cat_name)]);
-            $cat_id = $category ? $category['id'] : null;
-
-            if (!$cat_id) {
-                $data['no_data_categories'][] = $cat_name;
-                continue; // skip this category if not found
-            }
-
-            // 🔍 Step 2: Fetch oppounity data using category ID
-            $this->db->select('*');
-            $this->db->from('oppounity');
-            $this->db->where('payment', '1');
-            $this->db->where_in('status', [1, 4]);
-            $this->db->where('category', $cat_id); // filter using ID internally
-
-            // Search filter
-            if (!empty($data['search'])) {
-                $this->db->group_start();
-                $this->db->like('opportunity_title', $data['search']);
-                $this->db->group_end();
-            }
-            // Price filters, search filters...
-
-// 🆕 Deal Type Filter (oppounity_category ke base par)
-if (!empty($data['deal_type'])) {
-    $this->db->where('oppounity_category', $data['deal_type']);
-}
-if (!empty($data['location'])) {
-    $this->db->where('location', $data['location']);
-}
-
-            // Price filters
-            if (!empty($data['min_price'])) {
-                $this->db->where('opportunity_offer_price >=', $data['min_price']);
-            }
-            if (!empty($data['max_price'])) {
-                $this->db->where('opportunity_offer_price <=', $data['max_price']);
-            }
-
-            // Company status filter
-            if (!empty($data['companyStatus'])) {
-                $this->db->where('company_status', $data['companyStatus']);
-            }
-
-            // Ads posted filter
-            if (!empty($data['adsPosted'])) {
-                switch ($data['adsPosted']) {
-                    case 'today':
-                        $this->db->where('DATE(created_date)', date('Y-m-d'));
-                        break;
-                    case '24h':
-                        $this->db->where('created_date >=', date('Y-m-d H:i:s', strtotime('-24 hours')));
-                        break;
-                    case '7d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-7 days')));
-                        break;
-                    case '15d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-15 days')));
-                        break;
-                    case '30d':
-                        $this->db->where('created_date >=', date('Y-m-d', strtotime('-30 days')));
-                        break;
-                }
-            }
-
-            $query = $this->db->get();
-            $results = $query->result_array();
-
-            if (!empty($results)) {
-                $data['taxlist1'] = array_merge($data['taxlist1'], $results);
-            } else {
-                $data['no_data_categories'][] = $cat_name;
-            }
-        }
-    } else {
-        // 🟡 No category selected → show all
-        $this->db->select('*');
-        $this->db->from('oppounity');
-        $this->db->where('payment', '1');
-        $this->db->where_in('status', [1, 4]);
-        $query = $this->db->get();
-        $data['taxlist1'] = $query->result_array();
-    }
-
-    $this->load->view('filterpage', $data);
+    $this->_run_opportunity_filter();
 }
 
 
@@ -2831,9 +3172,30 @@ private function _validate_and_store_contact_attachment($field_name) {
 
 public function contactus(){
     $data = array();
+    $sc_def = rtrim(FCPATH, '/\\') . '/site_content_defaults.php';
+    if (is_file($sc_def)) {
+        require_once $sc_def;
+    }
+    $cc = function_exists('am_sc_load_contact') ? am_sc_load_contact($this) : array();
+    $data['cc'] = $cc;
 
     if ($this->input->post()) {
-        $is_ajax   = $this->input->is_ajax_request();
+        $is_ajax = $this->input->is_ajax_request();
+        if (isset($cc['form']['enabled']) && empty($cc['form']['enabled'])) {
+            $dis_msg = !empty($cc['form']['disabled_message'])
+                ? $cc['form']['disabled_message']
+                : 'Online enquiries are temporarily unavailable. Please contact us directly by email or phone.';
+            if ($is_ajax) {
+                $this->output->set_content_type('application/json')
+                    ->set_status_header(503)
+                    ->set_output(json_encode(['success' => false, 'message' => $dis_msg]));
+                return;
+            }
+            $this->session->set_flashdata('contactus_error', $dis_msg);
+            redirect(base_url('contactus'));
+            return;
+        }
+
         $name      = trim((string)$this->input->post('name', TRUE));
         $email     = trim((string)$this->input->post('email', TRUE));
         $phone_no  = trim((string)$this->input->post('phone_no', TRUE));
@@ -2930,8 +3292,13 @@ public function contactus(){
                 . '<strong>Attachment:</strong> ' . $safe_att . '</p>'
                 . '<p><strong>Message:</strong><br>' . $safe_msg . '</p>';
 
-            $email_sent = $this->_send_auth_email('info@acquimer.com', 'New Contact Enquiry from ' . $name, $notify_html);
-            $ok_msg = 'Thank you for reaching out. Your enquiry has been submitted and our team will respond shortly.';
+            $recipient = (!empty($cc['form']['recipient_email']) && filter_var($cc['form']['recipient_email'], FILTER_VALIDATE_EMAIL))
+                ? $cc['form']['recipient_email']
+                : 'info@acquimer.com';
+            $email_sent = $this->_send_auth_email($recipient, 'New Contact Enquiry from ' . $name, $notify_html);
+            $ok_msg = !empty($cc['form']['success_message'])
+                ? $cc['form']['success_message']
+                : 'Thank you for reaching out. Your enquiry has been submitted and our team will respond shortly.';
 
             if ($is_ajax) {
                 $this->output->set_content_type('application/json')
@@ -4418,6 +4785,20 @@ public function saveoppounity($id = "")
     $userdata = $this->session->userdata(USER_SESSION);
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
 
+    $edit_id = (int)$this->input->post('id');
+    $is_editing_owned = false;
+    if ($edit_id > 0 && !empty($subscriber_id)) {
+        $existing_opp = $this->Common_model->getSingleRecordById('oppounity', ['id' => $edit_id]);
+        if (empty($existing_opp) || (int)$existing_opp['user_id'] !== (int)$subscriber_id) {
+            echo json_encode([
+                'success' => false,
+                'message' => 'Proposal not found or you do not have permission to edit it.'
+            ]);
+            return;
+        }
+        $is_editing_owned = true;
+    }
+
     // -------- Step 1: Fetch Customer Plan -----------
     $plan_id = 0;
     $customer = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
@@ -4426,7 +4807,7 @@ public function saveoppounity($id = "")
     }
 
     // 🚫 Stop if no plan purchased
-    if (empty($plan_id) || $plan_id == 0) {
+    if (!$is_editing_owned && (empty($plan_id) || $plan_id == 0)) {
         echo json_encode([
             'success' => false,
             'message' => '⚠️ Please purchase a plan first and then upload your proposal.'
@@ -4434,19 +4815,21 @@ public function saveoppounity($id = "")
         return;
     }
 
-    // -------- Step 2: Check Plan Limit -----------
-    $plan = $this->Common_model->getSingleRecordById('plan', ['id' => $plan_id]);
-    if (!empty($plan) && isset($plan['oppounity_limit'])) {
-        $opp_limit = trim((string)$plan['oppounity_limit']); 
-        $posted_count = $this->Common_model->countRecords('oppounity', ['user_id' => $subscriber_id]);
+    // -------- Step 2: Check Plan Limit (new proposals only) -----------
+    if (!$is_editing_owned) {
+        $plan = $this->Common_model->getSingleRecordById('plan', ['id' => $plan_id]);
+        if (!empty($plan) && isset($plan['oppounity_limit'])) {
+            $opp_limit = trim((string)$plan['oppounity_limit']); 
+            $posted_count = $this->Common_model->countRecords('oppounity', ['user_id' => $subscriber_id]);
 
-        // Check if limit exceeded
-        if (strtolower($opp_limit) != 'unlimited' && is_numeric($opp_limit) && $posted_count >= (int)$opp_limit) {
-            echo json_encode([
-                'success' => false,
-                'message' => '⚠️ Your plan limit is exceeded. Please update your plan to add more proposals.'
-            ]);
-            return;
+            // Check if limit exceeded
+            if (strtolower($opp_limit) != 'unlimited' && is_numeric($opp_limit) && $posted_count >= (int)$opp_limit) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => '⚠️ Your plan limit is exceeded. Please update your plan to add more proposals.'
+                ]);
+                return;
+            }
         }
     }
 
@@ -4515,12 +4898,24 @@ public function saveoppounity($id = "")
             return;
         }
 
+        // Validate category and optional subcategory pair
+        $pair = $this->_validate_category_pair(
+            $this->input->post('category'),
+            $this->input->post('subcategory_id'),
+            false
+        );
+        if (!$pair['ok']) {
+            echo json_encode(['success' => false, 'message' => $pair['error']]);
+            return;
+        }
+
         // ------------ Common Fields --------------
         $insert_data['brokers_allowed']        = $this->input->post("brokers_allowed");
         $insert_data['opportunity_title']      = $this->input->post("opportunity_title");
         $insert_data['oppounity_category']     = $this->input->post("oppounity_category");
         $insert_data['opportunity_offer_price']= $this->input->post("opportunity_offer_price");
-        $insert_data['category']               = $this->input->post("category");
+        $insert_data['category']               = $pair['category_id'];
+        $insert_data['subcategory_id']         = $pair['subcategory_id'];
         $insert_data['business_id']            = $this->input->post("business_id");
         $insert_data['user_id']                = $subscriber_id;
         $insert_data['opportunity_description']= $this->input->post("opportunity_description");
@@ -4799,7 +5194,30 @@ $this->db->order_by('opportunity_offer_price', 'DESC');
 $this->db->limit(10);
 $data['taxlist4'] = $this->db->get('oppounity')->result_array();
 
-  
+    // Load dynamic Home Page CMS content (falls back cleanly to exact defaults)
+    $defaults_file = rtrim(FCPATH, '/\\') . '/site_content_defaults.php';
+    if (is_file($defaults_file)) {
+        require_once $defaults_file;
+    }
+    $stored_hc = array();
+    if ($this->db->table_exists('site_content')) {
+        $sc_rows = $this->db
+            ->select('section_key, content_json')
+            ->from('site_content')
+            ->where('page_key', 'home')
+            ->get()
+            ->result_array();
+        foreach ($sc_rows as $scr) {
+            $dec = json_decode((string)$scr['content_json'], true);
+            if (is_array($dec)) {
+                $stored_hc[$scr['section_key']] = $dec;
+            }
+        }
+    }
+    $data['hc'] = function_exists('am_sc_merge_sections') && function_exists('am_sc_home_defaults')
+        ? am_sc_merge_sections(am_sc_home_defaults(), $stored_hc)
+        : array();
+
     $this->load->view('index',$data);
 }
 

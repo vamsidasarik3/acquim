@@ -16,6 +16,7 @@ $opp_routes  = array('allopportunities', 'activeopportunitie', 'inactiveopportun
 $emp_routes  = array('allemployee', 'activeemployee', 'inactiveemployee', 'createemployee');
 $inv_routes  = array('investorlist', 'userinvestment');
 $page_routes = array('contentlist', 'contentcreater', 'dealsdroplist', 'createdealsdrop', 'aboutus', 'termcondition', 'privacypolicy', 'frauddisclaim');
+$web_mgmt_routes = array('homepage_settings', 'contactpage_settings');
 $deal_routes = array('alldeals', 'assignagreement', 'dealpayment', 'finacialcloser', 'assetscloser', 'completedeal', 'incompliancedeals');
 $bid_routes  = array('allbids', 'openbids', 'assingbids', 'rejectedbids', 'createbid');
 $user_routes = array('alluserlist', 'activeuserlist', 'deactiveuserlist', 'activeuseredit', 'userdetails', 'createseller');
@@ -199,6 +200,22 @@ $user_routes = array('alluserlist', 'activeuserlist', 'deactiveuserlist', 'activ
     <!-- SYSTEM -->
     <div class="am-nav-section-label">System</div>
     <ul class="am-nav-list">
+      <li class="am-nav-item am-nav-group <?php echo in_array($current_route, $web_mgmt_routes, true) ? 'is-open' : ''; ?>">
+        <a href="#" class="am-nav-link" title="Website Management">
+          <span class="am-nav-icon"><i data-lucide="globe"></i></span>
+          <span class="am-nav-text">Website Management</span>
+          <span class="am-nav-chevron"><i data-lucide="chevron-right"></i></span>
+        </a>
+        <ul class="am-submenu">
+          <li class="am-nav-item <?php echo ($current_route === 'homepage_settings') ? 'is-active' : ''; ?>">
+            <a href="<?php echo base_url('homepage_settings'); ?>" class="am-nav-link"><span class="am-nav-text">Home Page</span></a>
+          </li>
+          <li class="am-nav-item <?php echo ($current_route === 'contactpage_settings') ? 'is-active' : ''; ?>">
+            <a href="<?php echo base_url('contactpage_settings'); ?>" class="am-nav-link"><span class="am-nav-text">Contact Us</span></a>
+          </li>
+        </ul>
+      </li>
+
       <li class="am-nav-item am-nav-group <?php echo in_array($current_route, $page_routes, true) ? 'is-open' : ''; ?>">
         <a href="#" class="am-nav-link" title="Pages and Media">
           <span class="am-nav-icon"><i data-lucide="file-text"></i></span>
@@ -223,6 +240,19 @@ $user_routes = array('alluserlist', 'activeuserlist', 'deactiveuserlist', 'activ
           </li>
           <li class="am-nav-item <?php echo ($current_route === 'frauddisclaim') ? 'is-active' : ''; ?>">
             <a href="<?php echo base_url('Welcome/frauddisclaim/1'); ?>" class="am-nav-link"><span class="am-nav-text">Fraud Disclaimer</span></a>
+          </li>
+        </ul>
+      </li>
+
+      <li class="am-nav-item am-nav-group <?php echo ($current_route === 'email_settings') ? 'is-open' : ''; ?>">
+        <a href="#" class="am-nav-link" title="Settings">
+          <span class="am-nav-icon"><i data-lucide="settings"></i></span>
+          <span class="am-nav-text">Settings</span>
+          <span class="am-nav-chevron"><i data-lucide="chevron-right"></i></span>
+        </a>
+        <ul class="am-submenu">
+          <li class="am-nav-item <?php echo ($current_route === 'email_settings') ? 'is-active' : ''; ?>">
+            <a href="<?php echo base_url('email_settings'); ?>" class="am-nav-link"><span class="am-nav-text">Email Settings</span></a>
           </li>
         </ul>
       </li>

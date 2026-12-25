@@ -132,11 +132,27 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
           <div class="row">
             <div class="col-sm-4 form-group">
               <label>Category <span style="color:#EF4444;">*</span></label>
-              <select name="category" id="of_category" class="form-control" required>
+              <select name="category"
+                      id="of_category"
+                      class="form-control"
+                      data-subcategories-url="<?php echo base_url('get_subcategories'); ?>"
+                      required>
                 <option value="">Select Category</option>
                 <?php if (!empty($categories)): foreach ($categories as $cat): ?>
-                  <option value="<?php echo (int)$cat['id']; ?>"><?php echo htmlspecialchars($cat['category_name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                  <option value="<?php echo (int)$cat['id']; ?>"><?php echo htmlspecialchars(trim($cat['category_name']), ENT_QUOTES, 'UTF-8'); ?></option>
                 <?php endforeach; endif; ?>
+              </select>
+            </div>
+            <div class="col-sm-4 form-group">
+              <label>Subcategory</label>
+              <select name="subcategory_id"
+                      id="of_subcategory"
+                      class="form-control"
+                      data-placeholder="Select Subcategory (Optional)"
+                      data-empty-label="No subcategories available"
+                      data-no-parent-label="Select category first"
+                      disabled>
+                <option value="">Select category first</option>
               </select>
             </div>
             <div class="col-sm-4 form-group">
@@ -148,22 +164,22 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
                 <?php endforeach; endif; ?>
               </select>
             </div>
-            <div class="col-sm-4 form-group">
-              <label>Offer Price</label>
-              <input type="text" name="opportunity_offer_price" id="of_price" class="form-control" placeholder="e.g. 500000">
-            </div>
           </div>
 
           <div class="row">
-            <div class="col-sm-4 form-group">
+            <div class="col-sm-3 form-group">
+              <label>Offer Price</label>
+              <input type="text" name="opportunity_offer_price" id="of_price" class="form-control" placeholder="e.g. 500000">
+            </div>
+            <div class="col-sm-3 form-group">
               <label>Offer Start Date</label>
               <input type="date" name="offer_start_date" id="of_start_date" class="form-control">
             </div>
-            <div class="col-sm-4 form-group">
+            <div class="col-sm-3 form-group">
               <label>Offer End Date</label>
               <input type="date" name="offer_end_date" id="of_end_date" class="form-control">
             </div>
-            <div class="col-sm-4 form-group">
+            <div class="col-sm-3 form-group">
               <label>Status</label>
               <select name="status" id="of_status" class="form-control">
                 <option value="1">Active</option>
@@ -206,6 +222,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
 </div>
 
 <?php $this->load->view('layouts/footer'); ?>
+<script src="/home/assets/js/acquimer-category-cascade.js?v=1.0"></script>
 <script>
 (function ($) {
   var state = {
@@ -383,10 +400,23 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     }
   });
 
+  $('#of_category').on('change', function () {
+    if (window.AcquiMergeCascade) {
+      window.AcquiMergeCascade.load(
+        document.getElementById('of_category'),
+        document.getElementById('of_subcategory'),
+        ''
+      );
+    }
+  });
+
   $('#amAddOppBtn').on('click', function () {
     $('#amOppForm')[0].reset();
     $('#of_id').val('');
     $('#of_status').val('1');
+    if (window.AcquiMergeCascade) {
+      window.AcquiMergeCascade.reset(document.getElementById('of_subcategory'), 'Select category first');
+    }
     $('#amOppModalTitle').text('Add Opportunity');
     $('#amOppFormError').hide();
     $('#amOppFormModal').modal('show');
@@ -405,6 +435,13 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       $('#of_title').val(o.opportunity_title || '');
       $('#of_company').val(o.company_name || '');
       $('#of_category').val(o.category || '');
+      if (window.AcquiMergeCascade) {
+        window.AcquiMergeCascade.load(
+          document.getElementById('of_category'),
+          document.getElementById('of_subcategory'),
+          o.subcategory_id || ''
+        );
+      }
       $('#of_user_id').val(o.user_id || '0');
       $('#of_price').val(o.opportunity_offer_price || '');
       $('#of_start_date').val(o.offer_start_date || '');
@@ -455,6 +492,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
           '<p><strong>Title:</strong> ' + esc(o.opportunity_title || '-') + '</p>' +
           '<p><strong>Company:</strong> ' + esc(o.company_name || '-') + '</p>' +
           '<p><strong>Category:</strong> ' + esc(o.category_name || '-') + '</p>' +
+          '<p><strong>Subcategory:</strong> ' + esc(o.subcategory_name || '-') + '</p>' +
           '<p><strong>Owner:</strong> ' + esc(o.user_name || 'Admin') + '</p>' +
         '</div>' +
         '<div class="col-sm-6">' +

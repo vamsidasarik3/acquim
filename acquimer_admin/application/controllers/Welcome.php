@@ -12,6 +12,30 @@ class Welcome extends CI_Controller {
 		$this->load->database('admin');
      	$this->load->helper('url');
      		$this->load->model('Common_model');
+
+		$migrator = dirname(rtrim(FCPATH, '/\\')) . '/database_category_subcategory_auto.php';
+		if (is_file($migrator)) {
+			require_once $migrator;
+			if (function_exists('acquimer_ensure_category_subcategory_schema')) {
+				acquimer_ensure_category_subcategory_schema($this->db);
+			}
+		}
+
+		$sc_migrator = dirname(rtrim(FCPATH, '/\\')) . '/database_site_content_auto.php';
+		if (is_file($sc_migrator)) {
+			require_once $sc_migrator;
+			if (function_exists('acquimer_ensure_site_content_schema')) {
+				acquimer_ensure_site_content_schema($this->db);
+			}
+		}
+
+		$eo_migrator = dirname(rtrim(FCPATH, '/\\')) . '/database_email_otp_auto.php';
+		if (is_file($eo_migrator)) {
+			require_once $eo_migrator;
+			if (function_exists('acquimer_ensure_email_otp_schema')) {
+				acquimer_ensure_email_otp_schema($this->db);
+			}
+		}
     
 	}
 
@@ -20,6 +44,7 @@ class Welcome extends CI_Controller {
 		$userdata = $this->session->userdata(ADMIN_SESSION);
 		if (empty($userdata) || empty($userdata['id'])) {
 			if ($json) {
+				http_response_code(401);
 				header('Content-Type: application/json');
 				echo json_encode(array('status' => 0, 'msg' => 'Unauthorized session. Please login again.'));
 				exit;
@@ -28,6 +53,84 @@ class Welcome extends CI_Controller {
 			exit;
 		}
 		return $userdata;
+	}
+
+	public function get_subcategories_by_category($category_id = "")
+	{
+		$this->_require_admin(true);
+		header('Content-Type: application/json; charset=utf-8');
+		$this->load->model('Category_model');
+
+		$raw_id = $category_id;
+		if ($raw_id === '' || $raw_id === null) {
+			$raw_id = $this->input->get('category_id', TRUE);
+		}
+		if ($raw_id === '' || $raw_id === null) {
+			$raw_id = $this->input->post('category_id', TRUE);
+		}
+
+		$cat_id = (int)$raw_id;
+		if ($cat_id <= 0) {
+			echo json_encode(array('status' => 1, 'category_id' => 0, 'subcategories' => array()));
+			exit;
+		}
+
+		$cat = $this->Category_model->get_category($cat_id);
+		if (empty($cat)) {
+			http_response_code(400);
+			echo json_encode(array('status' => 0, 'msg' => 'Invalid category ID.', 'subcategories' => array()));
+			exit;
+		}
+
+		$rows = $this->Category_model->get_subcategories_by_category($cat_id);
+		$list = array();
+		foreach ($rows as $r) {
+			$list[] = array(
+				'id'               => (int)$r['id'],
+				'category_id'      => $cat_id,
+				'subcategory_name' => trim((string)$r['subcategory_name']),
+				'note'             => trim((string)$r['note'])
+			);
+		}
+
+		echo json_encode(array('status' => 1, 'category_id' => $cat_id, 'subcategories' => $list));
+		exit;
+	}
+
+	private function _validate_admin_category_pair($raw_category_id, $raw_subcategory_id, $require_category = false)
+	{
+		$this->load->model('Category_model');
+		$cat_id = (int)$raw_category_id;
+		$sub_raw = trim((string)$raw_subcategory_id);
+
+		if ($cat_id <= 0) {
+			if ($require_category) {
+				return array('ok' => false, 'error' => 'Please select a valid category.');
+			}
+			if ($sub_raw !== '' && $sub_raw !== '0') {
+				return array('ok' => false, 'error' => 'Please select a parent category first.');
+			}
+			return array('ok' => true, 'category_id' => 0, 'subcategory_id' => null);
+		}
+
+		if (empty($this->Category_model->get_category($cat_id))) {
+			return array('ok' => false, 'error' => 'Selected category does not exist.');
+		}
+
+		if ($sub_raw === '' || $sub_raw === '0') {
+			return array('ok' => true, 'category_id' => $cat_id, 'subcategory_id' => null);
+		}
+
+		if (!ctype_digit($sub_raw)) {
+			return array('ok' => false, 'error' => 'Selected subcategory is invalid.');
+		}
+
+		$sub = $this->Category_model->get_subcategory((int)$sub_raw);
+		if (empty($sub) || trim((string)$sub['category_name']) !== (string)$cat_id) {
+			return array('ok' => false, 'error' => 'Selected subcategory does not belong to the chosen category.');
+		}
+
+		return array('ok' => true, 'category_id' => $cat_id, 'subcategory_id' => (int)$sub['id']);
 	}
 
 	/**
@@ -835,49 +938,179 @@ public function createdealsdrop($id = "")
 
 
 
+private function _upload_category_image($field_name)
+{
+    if (empty($_FILES[$field_name]) || empty($_FILES[$field_name]['name'])) {
+        return array('ok' => true, 'filename' => '');
+    }
+
+    $file = $_FILES[$field_name];
+    if (!empty($file['error']) && (int)$file['error'] !== UPLOAD_ERR_OK) {
+        if ((int)$file['error'] === UPLOAD_ERR_NO_FILE) {
+            return array('ok' => true, 'filename' => '');
+        }
+        return array('ok' => false, 'error' => 'File upload failed. Please try again.');
+    }
+
+    if ((int)$file['size'] <= 0) {
+        return array('ok' => false, 'error' => 'Uploaded image file is empty.');
+    }
+
+    if ((int)$file['size'] > 2 * 1024 * 1024) {
+        return array('ok' => false, 'error' => 'Image size must be 2 MB or smaller.');
+    }
+
+    $allowed_exts = array('jpg', 'jpeg', 'png', 'gif', 'webp');
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    if (!in_array($ext, $allowed_exts, true)) {
+        return array('ok' => false, 'error' => 'Invalid image format. Allowed: JPG, JPEG, PNG, GIF, WEBP.');
+    }
+
+    $img_info = @getimagesize($file['tmp_name']);
+    if ($img_info === false) {
+        return array('ok' => false, 'error' => 'The uploaded file is not a valid image.');
+    }
+
+    $upload_dir = FCPATH . 'upload/channels/';
+    if (!is_dir($upload_dir) && !mkdir($upload_dir, 0755, true)) {
+        return array('ok' => false, 'error' => 'Upload directory could not be created.');
+    }
+
+    $base = preg_replace('/[^a-zA-Z0-9_-]/', '_', pathinfo($file['name'], PATHINFO_FILENAME));
+    $base = substr(trim($base, '_'), 0, 40);
+    if ($base === '') {
+        $base = 'cat_img';
+    }
+    $filename = $base . '_' . time() . '_' . mt_rand(100, 999) . '.' . $ext;
+    $dest = $upload_dir . $filename;
+
+    if (!move_uploaded_file($file['tmp_name'], $dest)) {
+        return array('ok' => false, 'error' => 'Failed to save uploaded image.');
+    }
+
+    return array('ok' => true, 'filename' => $filename);
+}
+
 public function createcategory($id = "")
 {
-     $data = array();
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			
-		 foreach ($_FILES as $key => $value){
-			        
-			        if($value['size'] > 0) {
-						$filearraydata = $this->uploadchannelfile($key);
-			            $filearray[$key] = $filearraydata;
-			        }else{
-			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
-			        }
-			    }
-			    
-			    	
-				if(isset($filearray['images'])) {
-				$insert_data['images'] = $filearray['images'];
-			}
-                    	$insert_data['category_name'] = $_POST["category_name"];
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('category',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('category',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
-            redirect(base_url('categorylist'));
-        } 
+    $this->_require_admin();
+    $this->load->model('Category_model');
 
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('category', $whr);
-	    
-		}
-	  
-    
-    
-        $this->load->view('createcategory', $data);
+    $edit_id = (int)$id;
+    $existing = null;
+    if ($edit_id > 0) {
+        $existing = $this->Category_model->get_category($edit_id);
+        if (empty($existing)) {
+            $this->session->set_flashdata('error', 'Category not found.');
+            redirect(base_url('categorylist'));
+            return;
+        }
+    }
+
+    $data = array(
+        'tax_data'   => !empty($existing) ? $existing : array(),
+        'form_error' => ''
+    );
+
+    if ($this->input->method() === 'post') {
+        $post_id = (int)$this->input->post('id');
+        if ($post_id > 0) {
+            $edit_id = $post_id;
+            $existing = $this->Category_model->get_category($edit_id);
+            if (empty($existing)) {
+                $this->session->set_flashdata('error', 'Category not found.');
+                redirect(base_url('categorylist'));
+                return;
+            }
+        }
+
+        $category_name = trim((string)$this->input->post('category_name', TRUE));
+        $note          = trim((string)$this->input->post('note', TRUE));
+
+        $submitted_view_data = array(
+            'id'            => $edit_id > 0 ? $edit_id : '',
+            'category_name' => $category_name,
+            'note'          => $note,
+            'images'        => !empty($existing['images']) ? $existing['images'] : ''
+        );
+
+        if ($category_name === '') {
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'Category name is required.';
+            $this->load->view('createcategory', $data);
+            return;
+        }
+
+        if (strlen($category_name) > 255) {
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'Category name must not exceed 255 characters.';
+            $this->load->view('createcategory', $data);
+            return;
+        }
+
+        if (strlen($note) > 255) {
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'Description must not exceed 255 characters.';
+            $this->load->view('createcategory', $data);
+            return;
+        }
+
+        if ($this->Category_model->category_exists($category_name, $edit_id)) {
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'A category with this name already exists.';
+            $this->load->view('createcategory', $data);
+            return;
+        }
+
+        $upload = $this->_upload_category_image('images');
+        if (!$upload['ok']) {
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = $upload['error'];
+            $this->load->view('createcategory', $data);
+            return;
+        }
+
+        $save_data = array(
+            'category_name' => $category_name,
+            'note'          => $note
+        );
+
+        if ($upload['filename'] !== '') {
+            $save_data['images'] = $upload['filename'];
+        } elseif ($edit_id <= 0) {
+            $save_data['images'] = '';
+        }
+
+        if ($edit_id > 0) {
+            $save_data['updated_at'] = time();
+            $ok = $this->Common_model->updateRecords('category', $save_data, array('id' => $edit_id));
+            if ($ok) {
+                if ($upload['filename'] !== '' && !empty($existing['images']) && $existing['images'] !== $upload['filename']) {
+                    $old_path = FCPATH . 'upload/channels/' . basename($existing['images']);
+                    if (is_file($old_path)) {
+                        @unlink($old_path);
+                    }
+                }
+                $this->session->set_flashdata('success', 'Category updated successfully.');
+                redirect(base_url('categorylist'));
+                return;
+            }
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'Unable to update category. Please try again.';
+        } else {
+            $save_data['updated_at'] = time();
+            $new_id = $this->Common_model->addRecords('category', $save_data);
+            if ($new_id) {
+                $this->session->set_flashdata('success', 'Category created successfully.');
+                redirect(base_url('categorylist'));
+                return;
+            }
+            $data['tax_data']   = $submitted_view_data;
+            $data['form_error'] = 'Unable to create category. Please try again.';
+        }
+    }
+
+    $this->load->view('createcategory', $data);
 }
 
 public function createperposal($id = "")
@@ -926,7 +1159,19 @@ public function createperposal($id = "")
         $insert_data['deal_manager_name'] = $_POST["deal_manager_name"];
         $insert_data['deal_manager_phone'] = $_POST["deal_manager_phone"];
         $insert_data['deal_manager_email'] = $_POST["deal_manager_email"];
-        $insert_data['category'] = $_POST["category"];
+        $pair = $this->_validate_admin_category_pair(
+            $this->input->post('category'),
+            $this->input->post('subcategory_id'),
+            false
+        );
+        if (!$pair['ok']) {
+            $this->session->set_flashdata('error', $pair['error']);
+            redirect(base_url('createperposal' . (!empty($_POST['id']) ? '/' . (int)$_POST['id'] : '')));
+            return;
+        }
+
+        $insert_data['category'] = $pair['category_id'];
+        $insert_data['subcategory_id'] = $pair['subcategory_id'];
         $insert_data['user_id'] = $_POST["user_id"];
         $insert_data['oppounity_category'] = $_POST["oppounity_category"];
                 $insert_data['created_by'] = 'Admin';
@@ -1212,13 +1457,53 @@ $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subcategory', '
 }
 
 
-public function subcategorylist(){
-    
-      $whr1 = array('1'=>'1');  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('subsubcategory', 'id', 'ASC', $whr1);
+public function subcategorylist($category_id = "")
+{
+    $this->_require_admin();
+    $this->load->model('Category_model');
 
+    if (strtolower(trim((string)$category_id)) === 'unassigned' || (string)$this->input->get('unassigned') === '1') {
+        $data = array(
+            'is_unassigned'  => true,
+            'category'       => array(
+                'id'            => 0,
+                'category_name' => 'Unassigned / Legacy Subcategories',
+                'note'          => 'Subcategories referencing removed category IDs — edit to assign to an active category or delete if unused.',
+                'images'        => ''
+            ),
+            'subcategories'  => $this->Category_model->get_unassigned_subcategories(),
+            'all_categories' => $this->Category_model->get_all_categories()
+        );
+        $this->load->view('subcategorylist', $data);
+        return;
+    }
 
-            $this->load->view('subcategorylist', $data);
+    $cat_id = (int)$category_id;
+    if ($cat_id <= 0) {
+        $cat_id = (int)$this->input->get('category_id');
+    }
+
+    if ($cat_id <= 0) {
+        $this->session->set_flashdata('error', 'Please select a category to manage its subcategories.');
+        redirect(base_url('categorylist'));
+        return;
+    }
+
+    $category = $this->Category_model->get_category($cat_id);
+    if (empty($category)) {
+        $this->session->set_flashdata('error', 'Selected category was not found.');
+        redirect(base_url('categorylist'));
+        return;
+    }
+
+    $data = array(
+        'is_unassigned'  => false,
+        'category'       => $category,
+        'subcategories'  => $this->Category_model->get_subcategories_by_category($cat_id),
+        'all_categories' => $this->Category_model->get_all_categories()
+    );
+
+    $this->load->view('subcategorylist', $data);
 }
 public function postjoblist(){
     
@@ -1229,19 +1514,17 @@ public function postjoblist(){
             $this->load->view('postjoblist', $data);
 }
 
-public function categorylist() {
-    $userdata = $this->session->userdata(ADMIN_SESSION);
+public function categorylist()
+{
+    $this->_require_admin();
+    $this->load->model('Category_model');
 
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('')); 
-        exit;
-    }
-
-    $subscriber_id = $userdata['id'];
-
-    $whr1 = array('1' => '1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+    $categories = $this->Category_model->get_all_categories_with_counts();
+    $data = array(
+        'categories'       => $categories,
+        'taxlist'          => $categories,
+        'unassigned_count' => $this->Category_model->count_unassigned_subcategories()
+    );
 
     $this->load->view('categorylist', $data);
 }
@@ -1273,34 +1556,156 @@ public function employeelist(){
 
 public function createsubcategory($id = "")
 {
-    $data = array();
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['category_name'] = $_POST["category_name"];
-        $insert_data['subcategory_name'] = $_POST["subcategory_name"];
-        $insert_data['image'] = $_POST["image"];
-        $insert_data['note'] = $_POST["note"];
-       
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('subcategory', $insert_data, array('id' => $_POST['id']));
+    $this->_require_admin();
+    $this->load->model('Category_model');
+
+    $edit_id = (int)$id;
+    $existing = null;
+    if ($edit_id > 0) {
+        $existing = $this->Category_model->get_subcategory($edit_id);
+        if (empty($existing)) {
+            $this->session->set_flashdata('error', 'Subcategory not found.');
+            redirect(base_url('categorylist'));
+            return;
+        }
+    }
+
+    $all_categories = $this->Category_model->get_all_categories();
+    if (empty($all_categories)) {
+        $this->session->set_flashdata('error', 'Please create a category before adding subcategories.');
+        redirect(base_url('categorylist'));
+        return;
+    }
+
+    $selected_category_id = 0;
+    if (!empty($existing)) {
+        $selected_category_id = (int)$existing['category_name'];
+    } elseif ((int)$this->input->get('category_id') > 0) {
+        $selected_category_id = (int)$this->input->get('category_id');
+    }
+
+    $parent_category = $selected_category_id > 0 ? $this->Category_model->get_category($selected_category_id) : null;
+    if ($selected_category_id > 0 && empty($parent_category) && empty($existing)) {
+        $this->session->set_flashdata('error', 'Selected parent category does not exist.');
+        redirect(base_url('categorylist'));
+        return;
+    }
+
+    $data = array(
+        'tax_data'             => !empty($existing) ? $existing : array(),
+        'all_categories'       => $all_categories,
+        'selected_category_id' => $selected_category_id,
+        'parent_category'      => $parent_category,
+        'form_error'           => ''
+    );
+
+    if ($this->input->method() === 'post') {
+        $post_id = (int)$this->input->post('id');
+        if ($post_id > 0) {
+            $edit_id = $post_id;
+            $existing = $this->Category_model->get_subcategory($edit_id);
+            if (empty($existing)) {
+                $this->session->set_flashdata('error', 'Subcategory not found.');
+                redirect(base_url('categorylist'));
+                return;
+            }
+        }
+
+        $parent_id = (int)$this->input->post('category_name');
+        if ($parent_id <= 0) {
+            $parent_id = (int)$this->input->post('category_id');
+        }
+        $subcategory_name = trim((string)$this->input->post('subcategory_name', TRUE));
+        $note             = trim((string)$this->input->post('note', TRUE));
+
+        $submitted_view_data = array(
+            'id'               => $edit_id > 0 ? $edit_id : '',
+            'category_name'    => (string)$parent_id,
+            'subcategory_name' => $subcategory_name,
+            'note'             => $note,
+            'image'            => !empty($existing['image']) ? $existing['image'] : ''
+        );
+
+        $parent_category = $this->Category_model->get_category($parent_id);
+        $data['tax_data']             = $submitted_view_data;
+        $data['selected_category_id'] = $parent_id;
+        $data['parent_category']      = $parent_category;
+
+        if (empty($parent_category)) {
+            $data['form_error'] = 'Please select a valid parent category.';
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        if ($subcategory_name === '') {
+            $data['form_error'] = 'Subcategory name is required.';
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        if (strlen($subcategory_name) > 255) {
+            $data['form_error'] = 'Subcategory name must not exceed 255 characters.';
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        if (strlen($note) > 255) {
+            $data['form_error'] = 'Description must not exceed 255 characters.';
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        if ($this->Category_model->subcategory_exists($parent_id, $subcategory_name, $edit_id)) {
+            $data['form_error'] = 'A subcategory with this name already exists under "' . $parent_category['category_name'] . '".';
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        $upload = $this->_upload_category_image('image');
+        if (!$upload['ok']) {
+            $data['form_error'] = $upload['error'];
+            $this->load->view('subcategorycreate', $data);
+            return;
+        }
+
+        $save_data = array(
+            'category_name'    => (string)$parent_id,
+            'subcategory_name' => $subcategory_name,
+            'note'             => $note,
+            'updated_at'       => time()
+        );
+
+        if ($upload['filename'] !== '') {
+            $save_data['image'] = $upload['filename'];
+        } elseif ($edit_id <= 0) {
+            $save_data['image'] = '';
+        }
+
+        if ($edit_id > 0) {
+            $ok = $this->Common_model->updateRecords('subcategory', $save_data, array('id' => $edit_id));
+            if ($ok) {
+                if ($upload['filename'] !== '' && !empty($existing['image']) && $existing['image'] !== $upload['filename']) {
+                    $old_path = FCPATH . 'upload/channels/' . basename($existing['image']);
+                    if (is_file($old_path)) {
+                        @unlink($old_path);
+                    }
+                }
+                $this->session->set_flashdata('success', 'Subcategory updated successfully.');
+                redirect(base_url('subcategorylist/' . $parent_id));
+                return;
+            }
+            $data['form_error'] = 'Unable to update subcategory. Please try again.';
         } else {
-            $result_id = $this->Common_model->addRecords('subcategory', $insert_data);
-        }
-
-        if ($result_id) {
-            redirect(base_url('subcategorylist'));
+            $save_data['created_at'] = time();
+            $new_id = $this->Common_model->addRecords('subcategory', $save_data);
+            if ($new_id) {
+                $this->session->set_flashdata('success', 'Subcategory created successfully.');
+                redirect(base_url('subcategorylist/' . $parent_id));
+                return;
+            }
+            $data['form_error'] = 'Unable to create subcategory. Please try again.';
         }
     }
-
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('category', $whr);
-    }
-
-    $whr2 = array('1'=>1);
-
-$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('createuser', 'id', 'DESC',$whr2);
 
     $this->load->view('subcategorycreate', $data);
 }
@@ -1584,7 +1989,8 @@ public function opportunities_data()
 
     $offset = ($page - 1) * $per_page;
     $apply_filters($this->db);
-    $this->db->select('o.id, o.unique_id, o.user_id, o.category, o.company_name, o.opportunity_title, o.opportunity_offer_price, o.opportunity_description, o.offer_start_date, o.offer_end_date, o.status, o.industry, u.full_name as user_name, c.category_name');
+    $this->db->select('o.id, o.unique_id, o.user_id, o.category, o.subcategory_id, o.company_name, o.opportunity_title, o.opportunity_offer_price, o.opportunity_description, o.offer_start_date, o.offer_end_date, o.status, o.industry, u.full_name as user_name, c.category_name, s.subcategory_name');
+    $this->db->join('subcategory s', 's.id = o.subcategory_id', 'left');
     $this->db->order_by($sort_col, $sort_dir);
     $this->db->limit($per_page, $offset);
     $rows = $this->db->get()->result_array();
@@ -1609,10 +2015,11 @@ public function opportunity_detail($id = "")
         exit;
     }
 
-    $this->db->select('o.*, u.full_name as user_name, u.email as user_email, c.category_name');
+    $this->db->select('o.*, u.full_name as user_name, u.email as user_email, c.category_name, s.subcategory_name');
     $this->db->from('oppounity o');
     $this->db->join('customerlist u', 'u.id = o.user_id', 'left');
     $this->db->join('category c', 'c.id = o.category', 'left');
+    $this->db->join('subcategory s', 's.id = o.subcategory_id', 'left');
     $this->db->where('o.id', $oid);
     $opp = $this->db->get()->row_array();
 
@@ -1646,9 +2053,16 @@ public function opportunity_save()
         exit;
     }
 
+    $pair = $this->_validate_admin_category_pair($category, $this->input->post('subcategory_id'), true);
+    if (!$pair['ok']) {
+        echo json_encode(array('status' => 0, 'msg' => $pair['error']));
+        exit;
+    }
+
     $payload = array(
         'user_id'                 => $user_id,
-        'category'                => $category,
+        'category'                => $pair['category_id'],
+        'subcategory_id'          => $pair['subcategory_id'],
         'opportunity_title'       => $title,
         'company_name'            => $company,
         'opportunity_offer_price' => $price,
@@ -2551,133 +2965,114 @@ public function statusupdatebids($id = "") {
 
 public function addbusiness($id = "")
 {
-     $data = array();
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			
-		 foreach ($_FILES as $key => $value){
-			        
-			        if($value['size'] > 0) {
-						$filearraydata = $this->uploadchannelfile($key);
-			            $filearray[$key] = $filearraydata;
-			        }else{
-			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
-			        }
-			    }
-			    
-			    	
-				if(isset($filearray['article_of_incorporation'])) {
-				$insert_data['article_of_incorporation'] = $filearray['article_of_incorporation'];
-			}
-				if(isset($filearray['shareholder_agree'])) {
-				$insert_data['shareholder_agree'] = $filearray['shareholder_agree'];
-			}
-				if(isset($filearray['ip_registration'])) {
-				$insert_data['ip_registration'] = $filearray['ip_registration'];
-			}
-			
-			if(isset($filearray['litigation_history'])) {
-				$insert_data['litigation_history'] = $filearray['litigation_history'];
-			}
-			
-			if(isset($filearray['regularity_filings'])) {
-				$insert_data['regularity_filings'] = $filearray['regularity_filings'];
-			}
-				if(isset($filearray['audited_finance'])) {
-				$insert_data['audited_finance'] = $filearray['audited_finance'];
-			}
-				if(isset($filearray['p&l_document'])) {
-				$insert_data['p&l_document'] = $filearray['p&l_document'];
-			}
-			
-				if(isset($filearray['balance_sheet'])) {
-				$insert_data['balance_sheet'] = $filearray['balance_sheet'];
-			}
-				if(isset($filearray['bank_statement'])) {
-				$insert_data['bank_statement'] = $filearray['bank_statement'];
-			}
-			if(isset($filearray['tax_return'])) {
-				$insert_data['tax_return'] = $filearray['tax_return'];
-			}
-			
-			if(isset($filearray['financial_projection'])) {
-				$insert_data['financial_projection'] = $filearray['financial_projection'];
-			}
-			
-			if(isset($filearray['auditor_report'])) {
-				$insert_data['auditor_report'] = $filearray['auditor_report'];
-			}
-			
-				if(isset($filearray['financial_projection'])) {
-				$insert_data['financial_projection'] = $filearray['financial_projection'];
-			}
-			
-			if(isset($filearray['auditor_report'])) {
-				$insert_data['auditor_report'] = $filearray['auditor_report'];
-			}
-				if(isset($filearray['market_analysis'])) {
-				$insert_data['market_analysis'] = $filearray['market_analysis'];
-			}
-			if(isset($filearray['customer_contract'])) {
-				$insert_data['customer_contract'] = $filearray['customer_contract'];
-			}
-			if(isset($filearray['sales_data_crm'])) {
-				$insert_data['sales_data_crm'] = $filearray['sales_data_crm'];
-			}
-			if(isset($filearray['org_chart'])) {
-				$insert_data['org_chart'] = $filearray['org_chart'];
-			}
-			if(isset($filearray['facility_info'])) {
-				$insert_data['facility_info'] = $filearray['facility_info'];
-			}
-			if(isset($filearray['it_intrastructure'])) {
-				$insert_data['it_intrastructure'] = $filearray['it_intrastructure'];
-			}
-			
-                  
-                    	$insert_data['company_name'] = $_POST["company_name"];
-                    	$insert_data['type'] = $_POST["type"];
-                    	$insert_data['industry'] = $_POST["industry"];
-                    	                    	$insert_data['country'] = $_POST["country"];
-                    	                    		$insert_data['headquater'] = $_POST["headquater"];
-                    	                    			$insert_data['leger_structure'] = $_POST["leger_structure"];
-$insert_data['cin'] = $_POST["cin"];
-$insert_data['no_of_employee'] = $_POST["no_of_employee"];
+    $this->_require_admin();
+    $this->load->model('Category_model');
 
+    $edit_id = (int)$id;
+    $existing = null;
+    if ($edit_id > 0) {
+        $existing = $this->Common_model->getSingleRecordById('business', array('id' => $edit_id));
+        if (empty($existing)) {
+            $this->session->set_flashdata('error', 'Business record not found.');
+            redirect(base_url('businesslist'));
+            return;
+        }
+    }
 
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('business',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('business',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
-            redirect(base_url('activeopportunitie'));
-        } 
+    $file_fields = array(
+        'article_of_incorporation', 'shareholder_agree', 'ip_registration', 'litigation_history',
+        'regularity_filings', 'audited_finance', 'p&l_document', 'balance_sheet',
+        'tax_return', 'bank_statement', 'financial_projection', 'auditor_report',
+        'market_analysis', 'customer_contract', 'sales_data_crm', 'compititive_podition',
+        'org_chart', 'facility_info', 'it_intrastructure', 'vendor_constract', 'industry_data'
+    );
 
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('business', $whr);
-	    
-		}
-     $whr1 = array('1'=>'1','status'=>1);  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('employee', 'id', 'DESC', $whr1);
-            
-            // Fetch brokers who have shown interest for a deal
-$deal_id = $id; // or from $_GET / route parameter
-$this->db->select('bi.broker_id, c.full_name');
-$this->db->from('broker_interest bi');
-$this->db->join('customerlist c', 'c.id = bi.broker_id', 'left');
-$this->db->where('bi.deal_id', $deal_id);
-$this->db->group_by('bi.broker_id');
-$query = $this->db->get();
-$data['broker_list'] = $query->result_array();
+    if ($this->input->method() === 'post') {
+        $post_id = (int)$this->input->post('id');
+        if ($post_id > 0) {
+            $edit_id = $post_id;
+        }
 
-    
-   
+        $company_name = trim((string)$this->input->post('company_name', TRUE));
+        if ($company_name === '') {
+            $this->session->set_flashdata('error', 'Company name is required.');
+            redirect(base_url('Welcome/addbusiness' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+
+        $pair = $this->_validate_admin_category_pair(
+            $this->input->post('category'),
+            $this->input->post('subcategory_id'),
+            false
+        );
+        if (!$pair['ok']) {
+            $this->session->set_flashdata('error', $pair['error']);
+            redirect(base_url('Welcome/addbusiness' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+
+        $save_data = array(
+            'company_name'    => $company_name,
+            'type'            => trim((string)$this->input->post('type', TRUE)),
+            'industry'        => trim((string)$this->input->post('industry', TRUE)),
+            'country'         => trim((string)$this->input->post('country', TRUE)),
+            'headquater'      => trim((string)$this->input->post('headquater', TRUE)),
+            'leger_structure' => trim((string)$this->input->post('leger_structure', TRUE)),
+            'cin'             => trim((string)$this->input->post('cin', TRUE)),
+            'no_of_employee'  => trim((string)$this->input->post('no_of_employee', TRUE)),
+            'additional_info' => trim((string)$this->input->post('additional_info', TRUE)),
+            'category'        => $pair['category_id'],
+            'subcategory_id'  => $pair['subcategory_id'],
+            'updated_at'      => date('Y-m-d'),
+        );
+
+        foreach ($file_fields as $field) {
+            if (!empty($_FILES[$field]['name']) && (int)$_FILES[$field]['size'] > 0) {
+                $uploaded = $this->uploadchannelfile($field);
+                if (!empty($uploaded) && is_string($uploaded) && $uploaded !== 'Your uploaded image file is blank.') {
+                    $save_data[$field] = $uploaded;
+                }
+            }
+        }
+
+        if ($edit_id > 0) {
+            $ok = $this->Common_model->updateRecords('business', $save_data, array('id' => $edit_id));
+            if ($ok) {
+                $this->session->set_flashdata('success', 'Business updated successfully.');
+                redirect(base_url('businesslist'));
+                return;
+            }
+            $this->session->set_flashdata('error', 'Unable to update business.');
+            redirect(base_url('Welcome/addbusiness/' . $edit_id));
+            return;
+        }
+
+        $new_id = $this->Common_model->addRecords('business', $save_data);
+        if ($new_id) {
+            $this->session->set_flashdata('success', 'Business created successfully.');
+            redirect(base_url('businesslist'));
+            return;
+        }
+        $this->session->set_flashdata('error', 'Unable to create business.');
+        redirect(base_url('Welcome/addbusiness'));
+        return;
+    }
+
+    $data = array(
+        'tax_data'    => !empty($existing) ? $existing : array(),
+        'categories'  => $this->Category_model->get_all_categories(),
+        'taxlist'     => $this->Common_model->getAllRecordsOrderById('employee', 'id', 'DESC', array('1' => '1', 'status' => 1)),
+        'broker_list' => array(),
+    );
+
+    if ($edit_id > 0) {
+        $this->db->select('bi.broker_id, c.full_name');
+        $this->db->from('broker_interest bi');
+        $this->db->join('customerlist c', 'c.id = bi.broker_id', 'left');
+        $this->db->where('bi.deal_id', $edit_id);
+        $this->db->group_by('bi.broker_id');
+        $data['broker_list'] = $this->db->get()->result_array();
+    }
 
     $this->load->view('addbusiness', $data);
 }
@@ -3659,7 +4054,734 @@ function uploadchannelfile($key)
 	
 	
 	
-		public function contentcreater($id="")
+public function homepage_settings()
+{
+    $admin = $this->_require_admin();
+    $admin_id = (int)$admin['id'];
+    $this->load->model('Site_content_model');
+
+    $defaults_file = dirname(rtrim(FCPATH, '/\\')) . '/site_content_defaults.php';
+    if (is_file($defaults_file)) {
+        require_once $defaults_file;
+    }
+
+    $current = $this->Site_content_model->get_home_sections();
+    $allowed_tabs = array('hero', 'search', 'deals', 'how_it_works', 'why_choose', 'referral', 'partner_network', 'faqs');
+    $active_tab = trim((string)$this->input->get('tab', TRUE));
+    if (!in_array($active_tab, $allowed_tabs, true)) {
+        $active_tab = 'hero';
+    }
+
+    if ($this->input->method() === 'post') {
+        $section_key = trim((string)$this->input->post('section_key', TRUE));
+        $return_tab  = trim((string)$this->input->post('return_tab', TRUE));
+        if (!in_array($return_tab, $allowed_tabs, true)) {
+            $return_tab = 'hero';
+        }
+
+        $redirect_url = base_url('homepage_settings?tab=' . $return_tab);
+        $valid_sections = array(
+            'seo', 'hero', 'search', 'stats', 'industries',
+            'deals_acq', 'deals_mrg', 'deals_inv',
+            'how_it_works', 'why_choose', 'trust_band',
+            'referral', 'partner_network', 'faqs'
+        );
+
+        if (!in_array($section_key, $valid_sections, true)) {
+            $this->session->set_flashdata('error', 'Unknown homepage section.');
+            redirect($redirect_url);
+            return;
+        }
+
+        $existing = isset($current[$section_key]) ? $current[$section_key] : array();
+        $payload  = array();
+        $text = function ($key, $max = 1000) {
+            $v = trim((string)$this->input->post($key, FALSE));
+            return function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max);
+        };
+        $flag = function ($key) {
+            return $this->input->post($key) ? 1 : 0;
+        };
+        $safe_url_val = function ($key, $fallback = '') {
+            $u = trim((string)$this->input->post($key, FALSE));
+            if ($u === '') return '';
+            if (preg_match('/^(javascript|data|vbscript):/i', $u)) {
+                return $fallback;
+            }
+            return $u;
+        };
+        $safe_icon_val = function ($val, $fallback = 'fa-solid fa-circle-check') {
+            $v = trim((string)$val);
+            return ($v !== '' && preg_match('/^[a-z0-9\-\s]+$/i', $v)) ? $v : $fallback;
+        };
+        $safe_hex = function ($key) {
+            $v = trim((string)$this->input->post($key, FALSE));
+            return preg_match('/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $v) ? $v : '';
+        };
+
+        $old_image_to_delete = '';
+
+        switch ($section_key) {
+            case 'seo':
+                $meta_title = $text('meta_title', 160);
+                if ($meta_title === '') {
+                    $this->session->set_flashdata('error', 'Page title is required.');
+                    redirect($redirect_url);
+                    return;
+                }
+                $payload = array(
+                    'meta_title'       => $meta_title,
+                    'meta_description' => $text('meta_description', 320),
+                );
+                break;
+
+            case 'hero':
+                $title = $text('title', 200);
+                if ($title === '') {
+                    $this->session->set_flashdata('error', 'Hero heading is required.');
+                    redirect($redirect_url);
+                    return;
+                }
+
+                $bg_image = !empty($existing['bg_image']) ? (string)$existing['bg_image'] : '';
+                if ($this->input->post('remove_bg_image')) {
+                    if ($bg_image !== '') $old_image_to_delete = $bg_image;
+                    $bg_image = '';
+                } else {
+                    $up = $this->Site_content_model->upload_cms_image('bg_image', 'home_hero');
+                    if (!$up['ok']) {
+                        $this->session->set_flashdata('error', $up['error']);
+                        redirect($redirect_url);
+                        return;
+                    }
+                    if ($up['filename'] !== '') {
+                        if ($bg_image !== '') $old_image_to_delete = $bg_image;
+                        $bg_image = $up['filename'];
+                    }
+                }
+
+                $trust_icons = $this->input->post('trust_icon', FALSE);
+                $trust_texts = $this->input->post('trust_text', FALSE);
+                $trust_items = array();
+                if (is_array($trust_texts)) {
+                    foreach ($trust_texts as $idx => $tt) {
+                        $lbl = trim((string)$tt);
+                        if ($lbl === '') continue;
+                        $ic = isset($trust_icons[$idx]) ? $safe_icon_val($trust_icons[$idx], 'fa-solid fa-circle-check') : 'fa-solid fa-circle-check';
+                        $trust_items[] = array('icon' => $ic, 'text' => substr($lbl, 0, 80));
+                    }
+                }
+
+                $payload = array(
+                    'enabled'             => $flag('enabled'),
+                    'eyebrow'             => $text('eyebrow', 120),
+                    'title'               => $title,
+                    'subtitle'            => $text('subtitle', 500),
+                    'primary_btn_text'    => $text('primary_btn_text', 60),
+                    'primary_btn_url'     => $safe_url_val('primary_btn_url', '#businessesForSale'),
+                    'secondary_btn_text'  => $text('secondary_btn_text', 60),
+                    'secondary_btn_url'   => $safe_url_val('secondary_btn_url', 'sellerpanel'),
+                    'floating_card_label' => $text('floating_card_label', 60),
+                    'bg_image'            => $bg_image,
+                    'bg_color'            => $safe_hex('bg_color'),
+                    'trust_items'         => $trust_items,
+                );
+                break;
+
+            case 'search':
+                $payload = array(
+                    'enabled'              => $flag('enabled'),
+                    'tab_all'              => $text('tab_all', 60),
+                    'tab_acq'              => $text('tab_acq', 60),
+                    'tab_mrg'              => $text('tab_mrg', 60),
+                    'tab_inv'              => $text('tab_inv', 60),
+                    'keyword_placeholder'  => $text('keyword_placeholder', 100),
+                    'location_placeholder' => $text('location_placeholder', 100),
+                    'button_text'          => $text('button_text', 40),
+                );
+                break;
+
+            case 'stats':
+                $payload = array(
+                    'enabled'     => $flag('enabled'),
+                    'label_opps'  => $text('label_opps', 80),
+                    'label_users' => $text('label_users', 80),
+                    'label_deals' => $text('label_deals', 80),
+                    'label_cats'  => $text('label_cats', 80),
+                );
+                break;
+
+            case 'industries':
+                $payload = array(
+                    'enabled'  => $flag('enabled'),
+                    'heading'  => $text('heading', 160),
+                    'subtitle' => $text('subtitle', 300),
+                );
+                break;
+
+            case 'deals_acq':
+            case 'deals_inv':
+                $payload = array(
+                    'enabled'        => $flag('enabled'),
+                    'tag'            => $text('tag', 80),
+                    'heading'        => $text('heading', 140),
+                    'subtitle'       => $text('subtitle', 300),
+                    'view_all_text'  => $text('view_all_text', 40),
+                    'view_all_url'   => $safe_url_val('view_all_url', 'Welcome/pagelisting/1'),
+                    'promo_tag'      => $text('promo_tag', 60),
+                    'promo_heading'  => $text('promo_heading', 140),
+                    'promo_text'     => $text('promo_text', 400),
+                    'promo_btn_text' => $text('promo_btn_text', 60),
+                    'promo_btn_url'  => $safe_url_val('promo_btn_url', 'sellerpanel'),
+                );
+                break;
+
+            case 'deals_mrg':
+                $payload = array(
+                    'enabled'        => $flag('enabled'),
+                    'tag'            => $text('tag', 80),
+                    'heading'        => $text('heading', 140),
+                    'subtitle'       => $text('subtitle', 300),
+                    'view_all_text'  => $text('view_all_text', 40),
+                    'view_all_url'   => $safe_url_val('view_all_url', 'Welcome/pagelisting/2'),
+                    'empty_heading'  => $text('empty_heading', 140),
+                    'empty_text'     => $text('empty_text', 350),
+                    'empty_btn_text' => $text('empty_btn_text', 60),
+                    'empty_btn_url'  => $safe_url_val('empty_btn_url', 'sellerpanel'),
+                );
+                break;
+
+            case 'how_it_works':
+                $titles = $this->input->post('item_title', FALSE);
+                $descs  = $this->input->post('item_desc', FALSE);
+                $steps  = array();
+                if (is_array($titles)) {
+                    foreach ($titles as $idx => $t) {
+                        $tt = trim((string)$t);
+                        $dd = isset($descs[$idx]) ? trim((string)$descs[$idx]) : '';
+                        if ($tt === '' && $dd === '') continue;
+                        $steps[] = array(
+                            'title'       => substr($tt, 0, 120),
+                            'description' => substr($dd, 0, 400),
+                        );
+                    }
+                }
+                $payload = array(
+                    'enabled'  => $flag('enabled'),
+                    'heading'  => $text('heading', 160),
+                    'subtitle' => $text('subtitle', 300),
+                    'steps'    => $steps,
+                );
+                break;
+
+            case 'why_choose':
+            case 'trust_band':
+            case 'partner_network':
+                $icons  = $this->input->post('item_icon', FALSE);
+                $colors = $this->input->post('item_color', FALSE);
+                $titles = $this->input->post('item_title', FALSE);
+                $descs  = $this->input->post('item_desc', FALSE);
+                $items  = array();
+                if (is_array($titles)) {
+                    foreach ($titles as $idx => $t) {
+                        $tt = trim((string)$t);
+                        $dd = isset($descs[$idx]) ? trim((string)$descs[$idx]) : '';
+                        if ($tt === '' && $dd === '') continue;
+                        $entry = array(
+                            'icon'        => $safe_icon_val(isset($icons[$idx]) ? $icons[$idx] : '', 'fa-solid fa-star'),
+                            'title'       => substr($tt, 0, 120),
+                            'description' => substr($dd, 0, 400),
+                        );
+                        if ($section_key === 'partner_network') {
+                            $cval = isset($colors[$idx]) ? trim((string)$colors[$idx]) : '';
+                            if (preg_match('/^(#[0-9a-fA-F]{3,6}|var\(--[a-z0-9\-]+\))$/', $cval)) {
+                                $entry['color'] = $cval;
+                            } else {
+                                $entry['color'] = 'var(--am-gold-dark)';
+                            }
+                        }
+                        $items[] = $entry;
+                    }
+                }
+                $payload = array(
+                    'enabled'  => $flag('enabled'),
+                    'heading'  => $text('heading', 160),
+                    'subtitle' => $text('subtitle', 300),
+                    'items'    => $items,
+                );
+                if ($section_key === 'trust_band') {
+                    $payload['eyebrow']  = $text('eyebrow', 100);
+                    $payload['bg_color'] = $safe_hex('bg_color');
+                }
+                break;
+
+            case 'referral':
+                $banner_image = !empty($existing['banner_image']) ? (string)$existing['banner_image'] : '';
+                if ($this->input->post('remove_banner_image')) {
+                    if ($banner_image !== '') $old_image_to_delete = $banner_image;
+                    $banner_image = '';
+                } else {
+                    $up = $this->Site_content_model->upload_cms_image('banner_image', 'home_referral');
+                    if (!$up['ok']) {
+                        $this->session->set_flashdata('error', $up['error']);
+                        redirect($redirect_url);
+                        return;
+                    }
+                    if ($up['filename'] !== '') {
+                        if ($banner_image !== '') $old_image_to_delete = $banner_image;
+                        $banner_image = $up['filename'];
+                    }
+                }
+
+                $raw_desc = (string)$this->input->post('description', FALSE);
+                $safe_desc = function_exists('am_sc_sanitize_richtext') ? am_sc_sanitize_richtext($raw_desc) : strip_tags($raw_desc);
+
+                $payload = array(
+                    'enabled'      => $flag('enabled'),
+                    'eyebrow'      => $text('eyebrow', 100),
+                    'heading'      => $text('heading', 160),
+                    'description'  => substr($safe_desc, 0, 2000),
+                    'btn_text'     => $text('btn_text', 60),
+                    'btn_url'      => $safe_url_val('btn_url', 'contactus'),
+                    'bg_color'     => $safe_hex('bg_color'),
+                    'banner_image' => $banner_image,
+                );
+                break;
+
+            case 'faqs':
+                $qs = $this->input->post('faq_q', FALSE);
+                $as = $this->input->post('faq_a', FALSE);
+                $items = array();
+                if (is_array($qs)) {
+                    foreach ($qs as $idx => $q) {
+                        $qq = trim((string)$q);
+                        $aa = isset($as[$idx]) ? trim((string)$as[$idx]) : '';
+                        if ($qq === '' && $aa === '') continue;
+                        $items[] = array(
+                            'q' => substr($qq, 0, 240),
+                            'a' => substr($aa, 0, 1200),
+                        );
+                    }
+                }
+                $payload = array(
+                    'enabled'  => $flag('enabled'),
+                    'heading'  => $text('heading', 160),
+                    'subtitle' => $text('subtitle', 300),
+                    'items'    => $items,
+                );
+                break;
+        }
+
+        $saved = $this->Site_content_model->save_section('home', $section_key, $payload, $admin_id);
+        if ($saved) {
+            if ($old_image_to_delete !== '') {
+                $this->Site_content_model->remove_cms_image($old_image_to_delete);
+            }
+            $nice_label = ucwords(str_replace('_', ' ', $section_key));
+            $this->session->set_flashdata('success', $nice_label . ' section saved successfully. Changes are now live on the Home Page.');
+        } else {
+            $this->session->set_flashdata('error', 'Unable to save section changes. Please try again.');
+        }
+
+        redirect($redirect_url);
+        return;
+    }
+
+    $data = array(
+        'hc'         => $current,
+        'active_tab' => $active_tab
+    );
+    $this->load->view('homepage_settings', $data);
+}
+
+public function contactpage_settings()
+{
+    $admin = $this->_require_admin();
+    $admin_id = (int)$admin['id'];
+    $this->load->model('Site_content_model');
+
+    $defaults_file = dirname(rtrim(FCPATH, '/\\')) . '/site_content_defaults.php';
+    if (is_file($defaults_file)) {
+        require_once $defaults_file;
+    }
+
+    $current = $this->Site_content_model->get_contact_sections();
+    $allowed_tabs = array('header', 'info', 'form', 'map', 'social', 'trust');
+    $active_tab = trim((string)$this->input->get('tab', TRUE));
+    if (!in_array($active_tab, $allowed_tabs, true)) {
+        $active_tab = 'header';
+    }
+
+    if ($this->input->method() === 'post') {
+        $section_key = trim((string)$this->input->post('section_key', TRUE));
+        $return_tab  = trim((string)$this->input->post('return_tab', TRUE));
+        if (!in_array($return_tab, $allowed_tabs, true)) {
+            $return_tab = 'header';
+        }
+        $redirect_url = base_url('contactpage_settings?tab=' . $return_tab);
+
+        $valid_sections = array('seo', 'header', 'info', 'form', 'map', 'social', 'trust');
+        if (!in_array($section_key, $valid_sections, true)) {
+            $this->session->set_flashdata('error', 'Unknown Contact Us section.');
+            redirect($redirect_url);
+            return;
+        }
+
+        $existing = isset($current[$section_key]) ? $current[$section_key] : array();
+        $payload  = array();
+        $text = function ($key, $max = 1000) {
+            $v = trim((string)$this->input->post($key, FALSE));
+            return function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max);
+        };
+        $flag = function ($key) {
+            return $this->input->post($key) ? 1 : 0;
+        };
+        $validate_http_url = function ($url, $label) {
+            $u = trim((string)$url);
+            if ($u === '') return array('ok' => true, 'val' => '');
+            if (!filter_var($u, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $u)) {
+                return array('ok' => false, 'error' => $label . ' must be a valid URL starting with https:// or http://.');
+            }
+            return array('ok' => true, 'val' => $u);
+        };
+        $old_image_to_delete = '';
+
+        switch ($section_key) {
+            case 'seo':
+                $meta_title = $text('meta_title', 160);
+                if ($meta_title === '') {
+                    $this->session->set_flashdata('error', 'Page title is required.');
+                    redirect($redirect_url);
+                    return;
+                }
+                $payload = array(
+                    'meta_title'       => $meta_title,
+                    'meta_description' => $text('meta_description', 320),
+                );
+                break;
+
+            case 'header':
+                $title = $text('title', 180);
+                if ($title === '') {
+                    $this->session->set_flashdata('error', 'Header heading is required.');
+                    redirect($redirect_url);
+                    return;
+                }
+                $bg_image = !empty($existing['bg_image']) ? (string)$existing['bg_image'] : '';
+                if ($this->input->post('remove_bg_image')) {
+                    if ($bg_image !== '') $old_image_to_delete = $bg_image;
+                    $bg_image = '';
+                } else {
+                    $up = $this->Site_content_model->upload_cms_image('bg_image', 'contact_hero');
+                    if (!$up['ok']) {
+                        $this->session->set_flashdata('error', $up['error']);
+                        redirect($redirect_url);
+                        return;
+                    }
+                    if ($up['filename'] !== '') {
+                        if ($bg_image !== '') $old_image_to_delete = $bg_image;
+                        $bg_image = $up['filename'];
+                    }
+                }
+                $payload = array(
+                    'eyebrow'     => $text('eyebrow', 100),
+                    'title'       => $title,
+                    'subtitle'    => $text('subtitle', 180),
+                    'description' => $text('description', 500),
+                    'bg_image'    => $bg_image,
+                );
+                break;
+
+            case 'info':
+                $email1 = $text('email_primary', 255);
+                $email2 = $text('email_secondary', 255);
+                if ($email1 === '' || !filter_var($email1, FILTER_VALIDATE_EMAIL)) {
+                    $this->session->set_flashdata('error', 'Please enter a valid primary company email address.');
+                    redirect($redirect_url);
+                    return;
+                }
+                if ($email2 !== '' && !filter_var($email2, FILTER_VALIDATE_EMAIL)) {
+                    $this->session->set_flashdata('error', 'Please enter a valid secondary email address (or leave it empty).');
+                    redirect($redirect_url);
+                    return;
+                }
+
+                $days  = $this->input->post('hour_day', FALSE);
+                $times = $this->input->post('hour_time', FALSE);
+                $hours = array();
+                if (is_array($days)) {
+                    foreach ($days as $idx => $d) {
+                        $dd = trim((string)$d);
+                        $tt = isset($times[$idx]) ? trim((string)$times[$idx]) : '';
+                        if ($dd === '' && $tt === '') continue;
+                        $hours[] = array('day' => substr($dd, 0, 80), 'time' => substr($tt, 0, 80));
+                    }
+                }
+
+                $payload = array(
+                    'company_name'    => $text('company_name', 120),
+                    'email_primary'   => $email1,
+                    'email_secondary' => $email2,
+                    'phone_primary'   => $text('phone_primary', 40),
+                    'phone_secondary' => $text('phone_secondary', 40),
+                    'address_short'   => $text('address_short', 300),
+                    'address_full'    => $text('address_full', 400),
+                    'additional_info' => $text('additional_info', 500),
+                    'footer_tagline'  => $text('footer_tagline', 350),
+                    'hours'           => $hours,
+                );
+                break;
+
+            case 'form':
+                $rec_email = $text('recipient_email', 255);
+                if ($rec_email === '' || !filter_var($rec_email, FILTER_VALIDATE_EMAIL)) {
+                    $this->session->set_flashdata('error', 'Please enter a valid recipient email address to receive enquiries.');
+                    redirect($redirect_url);
+                    return;
+                }
+                $payload = array(
+                    'enabled'              => $flag('enabled'),
+                    'heading'              => $text('heading', 140),
+                    'description'          => $text('description', 350),
+                    'submit_text'          => $text('submit_text', 60),
+                    'success_message'      => $text('success_message', 400),
+                    'confidentiality_note' => $text('confidentiality_note', 200),
+                    'recipient_email'      => $rec_email,
+                    'disabled_message'     => $text('disabled_message', 350),
+                );
+                break;
+
+            case 'map':
+                $embed_raw = trim((string)$this->input->post('embed_url', FALSE));
+                if ($embed_raw !== '' && !preg_match('#^https://(www\.google\.com/maps|maps\.google\.com/)#i', $embed_raw)) {
+                    $this->session->set_flashdata('error', 'Google Maps embed URL must start with https://www.google.com/maps or https://maps.google.com/.');
+                    redirect($redirect_url);
+                    return;
+                }
+                $payload = array(
+                    'enabled'        => $flag('enabled'),
+                    'heading'        => $text('heading', 140),
+                    'subtitle'       => $text('subtitle', 250),
+                    'location_query' => $text('location_query', 300),
+                    'embed_url'      => $embed_raw,
+                );
+                break;
+
+            case 'social':
+                $checks = array(
+                    'facebook_url'  => 'Facebook URL',
+                    'linkedin_url'  => 'LinkedIn URL',
+                    'instagram_url' => 'Instagram URL',
+                    'twitter_url'   => 'Twitter / X URL',
+                    'youtube_url'   => 'YouTube URL',
+                    'other_url'     => 'Other Social URL',
+                );
+                $payload = array('other_label' => $text('other_label', 60));
+                foreach ($checks as $field => $label) {
+                    $res = $validate_http_url($this->input->post($field, FALSE), $label);
+                    if (!$res['ok']) {
+                        $this->session->set_flashdata('error', $res['error']);
+                        redirect($redirect_url);
+                        return;
+                    }
+                    $payload[$field] = $res['val'];
+                }
+                break;
+
+            case 'trust':
+                $icons  = $this->input->post('item_icon', FALSE);
+                $titles = $this->input->post('item_title', FALSE);
+                $descs  = $this->input->post('item_desc', FALSE);
+                $items  = array();
+                if (is_array($titles)) {
+                    foreach ($titles as $idx => $t) {
+                        $tt = trim((string)$t);
+                        $dd = isset($descs[$idx]) ? trim((string)$descs[$idx]) : '';
+                        if ($tt === '' && $dd === '') continue;
+                        $ic = isset($icons[$idx]) ? trim((string)$icons[$idx]) : 'fa-solid fa-lock';
+                        if ($ic === '' || !preg_match('/^[a-z0-9\-\s]+$/i', $ic)) {
+                            $ic = 'fa-solid fa-lock';
+                        }
+                        $items[] = array(
+                            'icon'        => $ic,
+                            'title'       => substr($tt, 0, 120),
+                            'description' => substr($dd, 0, 400),
+                        );
+                    }
+                }
+                $payload = array(
+                    'enabled'  => $flag('enabled'),
+                    'heading'  => $text('heading', 180),
+                    'subtitle' => $text('subtitle', 320),
+                    'items'    => $items,
+                );
+                break;
+        }
+
+        $saved = $this->Site_content_model->save_section('contact', $section_key, $payload, $admin_id);
+        if ($saved) {
+            if ($old_image_to_delete !== '') {
+                $this->Site_content_model->remove_cms_image($old_image_to_delete);
+            }
+            $nice_label = ucwords(str_replace('_', ' ', $section_key));
+            $this->session->set_flashdata('success', 'Contact Us "' . $nice_label . '" section saved successfully. Changes are now live.');
+        } else {
+            $this->session->set_flashdata('error', 'Unable to save Contact Us changes. Please try again.');
+        }
+
+        redirect($redirect_url);
+        return;
+    }
+
+    $data = array(
+        'cc'         => $current,
+        'active_tab' => $active_tab
+    );
+    $this->load->view('contactpage_settings', $data);
+}
+
+public function email_settings()
+{
+    $admin = $this->_require_admin();
+    $admin_id = (int)$admin['id'];
+    $this->load->model('Site_content_model');
+
+    $helper = dirname(rtrim(FCPATH, '/\\')) . '/site_email_helper.php';
+    if (is_file($helper)) {
+        require_once $helper;
+    }
+
+    $current = function_exists('acquimer_get_email_settings')
+        ? acquimer_get_email_settings($this->db, false)
+        : array();
+
+    if ($this->input->method() === 'post') {
+        $enabled    = $this->input->post('enabled') ? 1 : 0;
+        $host       = trim((string)$this->input->post('smtp_host', TRUE));
+        $port       = (int)$this->input->post('smtp_port');
+        $crypto     = strtolower(trim((string)$this->input->post('smtp_crypto', TRUE)));
+        $user       = trim((string)$this->input->post('smtp_user', TRUE));
+        $plain_pass = (string)$this->input->post('smtp_pass', FALSE);
+        $from_name  = trim((string)$this->input->post('from_name', TRUE));
+        $from_email = trim((string)$this->input->post('from_email', TRUE));
+
+        if (!in_array($crypto, array('ssl', 'tls', 'none'), true)) {
+            $crypto = 'ssl';
+        }
+
+        if ($host === '' || $port <= 0 || $port > 65535) {
+            $this->session->set_flashdata('error', 'Please enter a valid SMTP Host and Port (1–65535).');
+            redirect(base_url('email_settings'));
+            return;
+        }
+        if ($user === '') {
+            $this->session->set_flashdata('error', 'SMTP Username is required.');
+            redirect(base_url('email_settings'));
+            return;
+        }
+        if ($from_email === '' || !filter_var($from_email, FILTER_VALIDATE_EMAIL)) {
+            $this->session->set_flashdata('error', 'Please enter a valid Sender Email address.');
+            redirect(base_url('email_settings'));
+            return;
+        }
+        if ($from_name === '') {
+            $from_name = 'AcquiMerge';
+        }
+
+        $pass_enc = !empty($current['smtp_pass_enc']) ? (string)$current['smtp_pass_enc'] : '';
+        if (trim($plain_pass) !== '') {
+            $pass_enc = acquimer_encrypt_smtp_password($plain_pass);
+            if ($pass_enc === '') {
+                $this->session->set_flashdata('error', 'Failed to encrypt SMTP password. Check OpenSSL extension.');
+                redirect(base_url('email_settings'));
+                return;
+            }
+        }
+
+        $payload = array(
+            'enabled'       => $enabled,
+            'smtp_host'     => substr($host, 0, 180),
+            'smtp_port'     => $port,
+            'smtp_crypto'   => $crypto,
+            'smtp_user'     => substr($user, 0, 180),
+            'smtp_pass_enc' => $pass_enc,
+            'from_name'     => substr($from_name, 0, 120),
+            'from_email'    => substr($from_email, 0, 255),
+        );
+
+        $saved = $this->Site_content_model->save_section('settings', 'email', $payload, $admin_id);
+        if ($saved) {
+            $this->session->set_flashdata('success', 'SMTP Email settings saved successfully.');
+        } else {
+            $this->session->set_flashdata('error', 'Unable to save SMTP Email settings.');
+        }
+        redirect(base_url('email_settings'));
+        return;
+    }
+
+    $this->load->view('email_settings', array('es' => $current));
+}
+
+public function email_settings_test_connection()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+
+    $helper = dirname(rtrim(FCPATH, '/\\')) . '/site_email_helper.php';
+    if (is_file($helper)) {
+        require_once $helper;
+    }
+
+    $saved = acquimer_get_email_settings($this->db, true);
+    $plain_pass = (string)$this->input->post('smtp_pass', FALSE);
+
+    $test_cfg = array(
+        'smtp_host'   => trim((string)($this->input->post('smtp_host', TRUE) ?: ($saved['smtp_host'] ?? ''))),
+        'smtp_port'   => (int)($this->input->post('smtp_port') ?: ($saved['smtp_port'] ?? 465)),
+        'smtp_crypto' => strtolower(trim((string)($this->input->post('smtp_crypto', TRUE) ?: ($saved['smtp_crypto'] ?? 'ssl')))),
+        'smtp_user'   => trim((string)($this->input->post('smtp_user', TRUE) ?: ($saved['smtp_user'] ?? ''))),
+        'smtp_pass'   => (trim($plain_pass) !== '') ? $plain_pass : (string)($saved['smtp_pass'] ?? ''),
+    );
+
+    $res = acquimer_test_smtp_connection($test_cfg);
+    echo json_encode(array(
+        'status' => !empty($res['ok']) ? 1 : 0,
+        'msg'    => $res['msg'] ?? 'Connection test completed.',
+    ));
+    exit;
+}
+
+public function email_settings_send_test()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+
+    $helper = dirname(rtrim(FCPATH, '/\\')) . '/site_email_helper.php';
+    if (is_file($helper)) {
+        require_once $helper;
+    }
+
+    $to = trim((string)$this->input->post('test_recipient', TRUE));
+    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        echo json_encode(array('status' => 0, 'msg' => 'Please enter a valid test recipient email address.'));
+        exit;
+    }
+
+    $html = '<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;border:1px solid #E2E8F0;border-radius:10px;">'
+        . '<h2 style="color:#071B30;margin:0 0 12px;">AcquiMerge SMTP Test Email</h2>'
+        . '<p style="color:#334155;font-size:14px;line-height:1.6;">This is a test email sent from <strong>AcquiMerge Admin &rarr; Settings &rarr; Email Settings</strong>.</p>'
+        . '<p style="color:#64748B;font-size:12.5px;margin-top:20px;">Sent at: ' . date('Y-m-d H:i:s T') . '</p>'
+        . '</div>';
+
+    $res = acquimer_send_email($this, $to, 'AcquiMerge — SMTP Test Email', $html);
+    echo json_encode(array(
+        'status' => !empty($res['ok']) ? 1 : 0,
+        'msg'    => !empty($res['ok']) ? ('Test email sent successfully to ' . $to . '.') : ($res['error'] ?? 'Failed to send test email.'),
+    ));
+    exit;
+}
+
+public function contentcreater($id="")
 	{
 		 $data = array();
 		   $userdata = $this->session->userdata(ADMIN_SESSION);
@@ -4018,25 +5140,72 @@ elseif ($status == 1 && $tablename == 'investor') {
 
  
 
-  public function deleteRecord()   
+  public function deleteRecord()
     {
-    
-        $id = $_POST['id'];
+        $this->_require_admin(true);
+        header('Content-Type: application/json');
 
-        $table = $_POST['table'];
+        $id     = $this->input->post('id', TRUE);
+        $table  = trim((string)$this->input->post('table', TRUE));
+        $colwhr = trim((string)$this->input->post('colwhr', TRUE));
 
-        $colwhr = $_POST['colwhr'];
+        if ($id === null || $id === '' || $table === '' || $colwhr === '') {
+            echo json_encode(array('status' => 0, 'msg' => 'Invalid delete request.'));
+            exit();
+        }
 
-      	$this->Common_model->deleteRecords($table,array($colwhr=>$id));
-      	
-      	$msg = array('status'=>1, 'msg'=>'Deleted successfully!');
+        if ($table === 'category') {
+            $this->load->model('Category_model');
+            $cat_id = (int)$id;
+            $category = $this->Category_model->get_category($cat_id);
+            if (empty($category)) {
+                echo json_encode(array('status' => 0, 'msg' => 'Category not found.'));
+                exit();
+            }
 
-		echo json_encode($msg);
+            $deps = $this->Category_model->get_category_dependencies($cat_id);
+            if ($deps['total'] > 0) {
+                $parts = array();
+                if ($deps['subcategories'] > 0) {
+                    $parts[] = $deps['subcategories'] . ' subcategor' . ($deps['subcategories'] === 1 ? 'y' : 'ies');
+                }
+                if ($deps['proposals'] > 0) {
+                    $parts[] = $deps['proposals'] . ' proposal' . ($deps['proposals'] === 1 ? '' : 's');
+                }
+                if ($deps['businesses'] > 0) {
+                    $parts[] = $deps['businesses'] . ' business' . ($deps['businesses'] === 1 ? '' : 'es');
+                }
+                echo json_encode(array(
+                    'status'       => 0,
+                    'msg'          => 'Cannot delete "' . trim($category['category_name']) . '" because it is linked to ' . implode(', ', $parts) . '. Please remove or reassign those records first.',
+                    'dependencies' => $deps
+                ));
+                exit();
+            }
 
-		exit();
+            $this->Common_model->deleteRecords('category', array('id' => $cat_id));
+            echo json_encode(array('status' => 1, 'msg' => 'Category deleted successfully!'));
+            exit();
+        }
 
-     	// redirect(base_url().'adminnew/Service_list', 'refresh');
+        if ($table === 'subcategory') {
+            $this->load->model('Category_model');
+            $sub_id = (int)$id;
+            $sub = $this->Category_model->get_subcategory($sub_id);
+            if (empty($sub)) {
+                echo json_encode(array('status' => 0, 'msg' => 'Subcategory not found.'));
+                exit();
+            }
 
+            $this->Common_model->deleteRecords('subcategory', array('id' => $sub_id));
+            echo json_encode(array('status' => 1, 'msg' => 'Subcategory deleted successfully!'));
+            exit();
+        }
+
+        $this->Common_model->deleteRecords($table, array($colwhr => $id));
+
+        echo json_encode(array('status' => 1, 'msg' => 'Deleted successfully!'));
+        exit();
     }
 
     public function logout()

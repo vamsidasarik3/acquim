@@ -72,34 +72,57 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
   <!-- Category & Seller -->
   <div class="row">
-    <div class="col-md-6 mb-3">
-      <label for="category" class="form-label">Category Name</label>
-      <select class="form-control custom-select2" name="category" style="width: 100%;">
+    <div class="col-md-4 mb-3">
+      <label for="cpCategory" class="form-label">Category Name</label>
+      <select id="cpCategory"
+              class="form-control custom-select2"
+              name="category"
+              data-subcategory-target="#cpSubcategory"
+              data-subcategories-url="<?php echo base_url('get_subcategories'); ?>"
+              style="width: 100%;">
+        <option value="">Select Category</option>
         <?php 
+          $cp_sel_cat = !empty($tax_data['category']) ? (int)$tax_data['category'] : 0;
           if(!empty($taxlist)){
             foreach($taxlist as $key => $value){
-              $selected = ($value['id'] == $tax_data['category_name']) ? 'selected' : '';
-              echo "<option value='{$value['id']}' {$selected}>{$value['category_name']}</option>";
+              $selected = ($cp_sel_cat === (int)$value['id']) ? 'selected' : '';
+              echo "<option value='" . (int)$value['id'] . "' {$selected}>" . htmlspecialchars(trim($value['category_name']), ENT_QUOTES, 'UTF-8') . "</option>";
             }
           }
         ?>
       </select>
     </div>
 
-    <div class="col-md-6 mb-3">
+    <div class="col-md-4 mb-3">
+      <label for="cpSubcategory" class="form-label">Subcategory</label>
+      <?php $cp_sel_sub = !empty($tax_data['subcategory_id']) ? (int)$tax_data['subcategory_id'] : 0; ?>
+      <select id="cpSubcategory"
+              class="form-control"
+              name="subcategory_id"
+              data-placeholder="Select Subcategory (Optional)"
+              data-empty-label="No subcategories available"
+              data-no-parent-label="Select category first"
+              data-selected-subcategory="<?php echo $cp_sel_sub > 0 ? $cp_sel_sub : ''; ?>"
+              style="width: 100%;" disabled>
+        <option value="">Select category first</option>
+      </select>
+    </div>
+
+    <div class="col-md-4 mb-3">
       <label for="user_id" class="form-label">Seller Name</label>
       <select class="form-control custom-select2" name="user_id" style="width: 100%;">
         <?php 
           if(!empty($taxlist2)){
             foreach($taxlist2 as $key => $value){
-              $selected = ($value['id'] == $tax_data['full_name']) ? 'selected' : '';
-              echo "<option value='{$value['id']}' {$selected}>{$value['full_name']}</option>";
+              $selected = (!empty($tax_data['user_id']) && (int)$value['id'] === (int)$tax_data['user_id']) ? 'selected' : '';
+              echo "<option value='" . (int)$value['id'] . "' {$selected}>" . htmlspecialchars($value['full_name'], ENT_QUOTES, 'UTF-8') . "</option>";
             }
           }
         ?>
       </select>
     </div>
   </div>
+  <script src="/home/assets/js/acquimer-category-cascade.js?v=1.0"></script>
 
   <!-- Proposal Category -->
   <div class="row">

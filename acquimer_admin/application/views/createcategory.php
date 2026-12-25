@@ -1,150 +1,146 @@
 <?php
-$page_title = 'Createcategory';
-$this->load->view('layouts/head', array('page_title' => $page_title));
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+$tax_data   = !empty($tax_data) ? $tax_data : array();
+$is_edit    = !empty($tax_data['id']);
+$cat_id     = $is_edit ? (int)$tax_data['id'] : 0;
+$cat_name   = isset($tax_data['category_name']) ? (string)$tax_data['category_name'] : '';
+$cat_note   = isset($tax_data['note']) ? (string)$tax_data['note'] : '';
+$cat_image  = isset($tax_data['images']) ? trim((string)$tax_data['images']) : '';
+$has_img    = ($cat_image !== '' && is_file(FCPATH . 'upload/channels/' . basename($cat_image)));
+$img_url    = $has_img ? base_url('upload/channels/' . rawurlencode(basename($cat_image))) : '';
+$form_error = !empty($form_error) ? (string)$form_error : '';
+
+$page_title = $is_edit ? 'Edit Category' : 'Add Category';
+$this->load->view('layouts/head', array(
+    'page_title'            => $page_title,
+    'breadcrumb_parent'     => 'Categories',
+    'breadcrumb_parent_url' => base_url('categorylist')
+));
 ?>
-<!-- Content Header (Page header) -->
-        <section class="content-header" >
-          <h1>
- Create Category            
-          </h1>
-          <ol class="breadcrumb">
-            <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">Forms</a></li>
-            <li class="active">Advanced Elements</li>
-          </ol>
-        </section>
 
-        <!-- Main content -->
-        <section class="content">
-          <div class="row">
-            <div class="col-md-12">
-
-              <div class="box box-danger">
-                <div class="box-header">
-                    <div style="float: right;">
-                        <a href="<?php echo base_url();?>categorylist" >
-                        <button  class="btn btn-danger">Back</button>
-                      </a>
-                      </div>
-                </div>
-       <div class="box-body">
- <form role="form" enctype="multipart/form-data" method="post" action="">
-     
-    <div class="row">
-        <div class="col-md-6 mt-3">
-            <label for="password">Main Category</label>
-<input type="text" class="form-control" id="exampleInputEmail1" value="<?php echo !empty($tax_data['category_name']) ? $tax_data['category_name'] : ''; ?>" name="category_name" aria-describedby="emailHelp" placeholder="Enter Main Category Name" required>       
-</div>
-
-  <div class="col-md-6 mt-3">
-    <label for="images">Images</label>
-    <input type="file" class="form-control" name="images" id="images">
-    
-    <?php if (!empty($tax_data['images'])): ?>
-        <br>
-        <img src="https://acquimer.com/acquimerger_admin/upload/channels/<?php echo ($tax_data['images']); ?>" alt="Uploaded Image" style="width: 100px; height: auto;">
+<div class="am-page-header">
+  <div>
+    <h1 class="am-page-title"><?php echo $is_edit ? 'Edit Category' : 'Add Category'; ?></h1>
+    <p class="am-page-subtitle"><?php echo $is_edit ? 'Update category details and image' : 'Create a new marketplace category'; ?></p>
+  </div>
+  <div class="am-page-actions">
+    <?php if ($is_edit): ?>
+      <a href="<?php echo base_url('subcategorylist/' . $cat_id); ?>" class="am-btn am-btn-secondary">
+        <i data-lucide="layers" style="width:16px;height:16px;"></i> Manage Subcategories
+      </a>
     <?php endif; ?>
+    <a href="<?php echo base_url('categorylist'); ?>" class="am-btn am-btn-secondary">
+      <i data-lucide="arrow-left" style="width:16px;height:16px;"></i> Back to Categories
+    </a>
+  </div>
 </div>
 
-</div>
-<br>
+<?php if ($form_error !== ''): ?>
+  <div class="am-alert am-alert-danger">
+    <span><i class="fa fa-exclamation-circle"></i> <?php echo htmlspecialchars($form_error, ENT_QUOTES, 'UTF-8'); ?></span>
+    <button type="button" class="close" onclick="this.parentElement.remove();" style="opacity:0.7;">&times;</button>
+  </div>
+<?php endif; ?>
 
-    <input type="hidden" name="id" value="<?php echo !empty($tax_data['id']) ? $tax_data['id'] : ''; ?>">
-    <button type="submit" name="submit" class="btn btn-primary mt-5">Submit</button>
-</form>
+<div class="row">
+  <div class="col-md-8">
+    <div class="am-card">
+      <div class="am-card-header">
+        <h3 class="am-card-title">
+          <i data-lucide="tags" style="width:18px;height:18px;color:#3185C5;"></i>
+          Category Details
+        </h3>
+      </div>
+      <div class="am-card-body">
+        <form id="amCategoryForm" method="post" action="<?php echo $is_edit ? base_url('createcategory/' . $cat_id) : base_url('createcategory'); ?>" enctype="multipart/form-data">
+          <input type="hidden" name="id" value="<?php echo $is_edit ? $cat_id : ''; ?>">
 
-               
+          <div class="form-group">
+            <label for="category_name" style="font-weight:600;margin-bottom:6px;">
+              Category Name <span style="color:#EF4444;">*</span>
+            </label>
+            <input type="text"
+                   class="form-control"
+                   id="category_name"
+                   name="category_name"
+                   maxlength="255"
+                   value="<?php echo htmlspecialchars($cat_name, ENT_QUOTES, 'UTF-8'); ?>"
+                   placeholder="e.g. Information Technology, Healthcare, Retail"
+                   required>
+          </div>
+
+          <div class="form-group">
+            <label for="note" style="font-weight:600;margin-bottom:6px;">Description</label>
+            <textarea class="form-control"
+                      id="note"
+                      name="note"
+                      rows="3"
+                      maxlength="255"
+                      placeholder="Optional short description (max 255 characters)"><?php echo htmlspecialchars($cat_note, ENT_QUOTES, 'UTF-8'); ?></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="images" style="font-weight:600;margin-bottom:6px;">Category Image</label>
+            <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;">
+              <div style="width:72px;height:72px;border-radius:8px;overflow:hidden;background:#FFFFFF;border:1px solid #E2E8F0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <?php if ($img_url !== ''): ?>
+                  <img id="amCatImgPreview" src="<?php echo $img_url; ?>" alt="Category image" style="width:100%;height:100%;object-fit:cover;">
+                  <i id="amCatImgPlaceholder" data-lucide="image" style="display:none;width:24px;height:24px;color:#94A3B8;"></i>
+                <?php else: ?>
+                  <img id="amCatImgPreview" src="" alt="Category image" style="display:none;width:100%;height:100%;object-fit:cover;">
+                  <i id="amCatImgPlaceholder" data-lucide="image" style="width:24px;height:24px;color:#94A3B8;"></i>
+                <?php endif; ?>
               </div>
+              <div style="flex:1;min-width:200px;">
+                <input type="file" class="form-control" name="images" id="images" accept="image/jpeg,image/png,image/gif,image/webp" style="height:auto;padding:6px;">
+                <small style="color:#718096;display:block;margin-top:5px;">
+                  Allowed formats: JPG, JPEG, PNG, GIF, WEBP. Max size: 2 MB.<?php echo $is_edit ? ' Leave empty to keep current image.' : ''; ?>
+                </small>
+                <div id="amCatImgError" style="color:#EF4444;font-size:12px;margin-top:4px;display:none;"></div>
+              </div>
+            </div>
+          </div>
 
-             
- </div>
-            </div><!-- /.col (left) -->
-            <!-- /.col (right) -->
-          </div><!-- /.row -->
-
-        </section><!-- /.content -->
+          <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #E2E8F0;">
+            <a href="<?php echo base_url('categorylist'); ?>" class="am-btn am-btn-secondary">Cancel</a>
+            <button type="submit" name="submit" class="am-btn am-btn-primary">
+              <i data-lucide="save" style="width:16px;height:16px;"></i>
+              <?php echo $is_edit ? 'Update Category' : 'Create Category'; ?>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
 
 <?php $this->load->view('layouts/footer'); ?>
-<script src="<?php echo base_url();?>home/assets/plugins/jQuery/jQuery-2.1.3.min.js"></script>
-    
-    <script src="<?php echo base_url();?>home/assets/bootstrap/js/bootstrap.min.js" type="text/javascript"></script>
-    <!-- InputMask -->
-    <script src="<?php echo base_url();?>home/assets/plugins/input-mask/jquery.inputmask.js" type="text/javascript"></script>
-    <script src="<?php echo base_url();?>home/assets/plugins/input-mask/jquery.inputmask.date.extensions.js" type="text/javascript"></script>
-    <script src="<?php echo base_url();?>home/assets/plugins/input-mask/jquery.inputmask.extensions.js" type="text/javascript"></script>
-    <!-- date-range-picker -->
-    <script src="<?php echo base_url();?>home/assets/plugins/daterangepicker/daterangepicker.js" type="text/javascript"></script>
-    <!-- bootstrap color picker -->
-    <script src="<?php echo base_url();?>home/assets/plugins/colorpicker/bootstrap-colorpicker.min.js" type="text/javascript"></script>
-    <!-- bootstrap time picker -->
-    <script src="<?php echo base_url();?>home/assets/plugins/timepicker/bootstrap-timepicker.min.js" type="text/javascript"></script>
-    <!-- SlimScroll 1.3.0 -->
-    <script src="<?php echo base_url();?>home/assets/plugins/slimScroll/jquery.slimscroll.min.js" type="text/javascript"></script>
-    <!-- iCheck 1.0.1 -->
-    <script src="<?php echo base_url();?>home/assets/plugins/iCheck/icheck.min.js" type="text/javascript"></script>
-    
-    <script src='<?php echo base_url();?>home/assets/plugins/fastclick/fastclick.min.js'></script>
-    
-    <script src="<?php echo base_url();?>home/assets/dist/js/app.min.js" type="text/javascript"></script>
-    
-    <script src="<?php echo base_url();?>home/assets/dist/js/demo.js" type="text/javascript"></script>
-    <!-- Page script -->
-    <script type="text/javascript">
-      $(function () {
-        //Datemask dd/mm/yyyy
-        $("#datemask").inputmask("dd/mm/yyyy", {"placeholder": "dd/mm/yyyy"});
-        //Datemask2 mm/dd/yyyy
-        $("#datemask2").inputmask("mm/dd/yyyy", {"placeholder": "mm/dd/yyyy"});
-        //Money Euro
-        $("[data-mask]").inputmask();
+<script>
+(function ($) {
+  $('#images').on('change', function () {
+    var file = this.files && this.files[0];
+    var $err = $('#amCatImgError');
+    $err.hide().text('');
+    if (!file) return;
 
-        //Date range picker
-        $('#reservation').daterangepicker();
-        //Date range picker with time picker
-        $('#reservationtime').daterangepicker({timePicker: true, timePickerIncrement: 30, format: 'MM/DD/YYYY h:mm A'});
-        //Date range as a button
-        $('#daterange-btn').daterangepicker(
-                {
-                  ranges: {
-                    'Today': [moment(), moment()],
-                    'Yesterday': [moment().subtract('days', 1), moment().subtract('days', 1)],
-                    'Last 7 Days': [moment().subtract('days', 6), moment()],
-                    'Last 30 Days': [moment().subtract('days', 29), moment()],
-                    'This Month': [moment().startOf('month'), moment().endOf('month')],
-                    'Last Month': [moment().subtract('month', 1).startOf('month'), moment().subtract('month', 1).endOf('month')]
-                  },
-                  startDate: moment().subtract('days', 29),
-                  endDate: moment()
-                },
-        function (start, end) {
-          $('#reportrange span').html(start.format('MMMM D, YYYY') + ' - ' + end.format('MMMM D, YYYY'));
-        }
-        );
-
-        //iCheck for checkbox and radio inputs
-        $('input[type="checkbox"].minimal, input[type="radio"].minimal').iCheck({
-          checkboxClass: 'icheckbox_minimal-blue',
-          radioClass: 'iradio_minimal-blue'
-        });
-        //Red color scheme for iCheck
-        $('input[type="checkbox"].minimal-red, input[type="radio"].minimal-red').iCheck({
-          checkboxClass: 'icheckbox_minimal-red',
-          radioClass: 'iradio_minimal-red'
-        });
-        //Flat red color scheme for iCheck
-        $('input[type="checkbox"].flat-red, input[type="radio"].flat-red').iCheck({
-          checkboxClass: 'icheckbox_flat-green',
-          radioClass: 'iradio_flat-green'
-        });
-
-        //Colorpicker
-        $(".my-colorpicker1").colorpicker();
-        //color picker with addon
-        $(".my-colorpicker2").colorpicker();
-
-        //Timepicker
-        $(".timepicker").timepicker({
-          showInputs: false
-        });
-      });
-    </script>
+    var allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+    if (allowed.indexOf(file.type) === -1) {
+      $err.text('Invalid file format. Please choose JPG, PNG, GIF, or WEBP.').show();
+      this.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      $err.text('Image must be 2 MB or smaller.').show();
+      this.value = '';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      $('#amCatImgPlaceholder').hide();
+      $('#amCatImgPreview').attr('src', ev.target.result).show();
+    };
+    reader.readAsDataURL(file);
+  });
+})(jQuery);
+</script>
