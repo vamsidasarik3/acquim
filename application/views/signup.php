@@ -53,6 +53,10 @@
     <div class="amf-divider my-3">Or register with email</div>
 
     <form role="form" enctype="multipart/form-data" method="post" action="" id="amfSignupForm">
+      <div style="position:absolute;left:-9999px;top:-9999px;height:0;overflow:hidden;" aria-hidden="true">
+        <label for="website_url">Website</label>
+        <input type="text" id="website_url" name="website_url" tabindex="-1" autocomplete="off" value="">
+      </div>
       <div class="row g-2">
         <div class="col-md-6">
           <div class="amf-auth-field mb-2">

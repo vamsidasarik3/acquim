@@ -2270,6 +2270,31 @@ public function change_signup_email()
 }
 
 
+private function _is_rate_limited($bucket, $key, $max_attempts = 5, $window_seconds = 900)
+{
+    $safe_key = md5($bucket . '|' . (string)$key);
+    $file = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'am_rl_' . $safe_key . '.json';
+    $now = time();
+    $hits = array();
+    if (@is_file($file)) {
+        $raw = @file_get_contents($file);
+        $dec = json_decode((string)$raw, true);
+        if (is_array($dec)) {
+            foreach ($dec as $ts) {
+                if ((int)$ts > ($now - $window_seconds)) {
+                    $hits[] = (int)$ts;
+                }
+            }
+        }
+    }
+    if (count($hits) >= $max_attempts) {
+        return true;
+    }
+    $hits[] = $now;
+    @file_put_contents($file, json_encode($hits));
+    return false;
+}
+
 public function signup()
 {
     $data = [];
@@ -2279,13 +2304,33 @@ public function signup()
     }
 
     if ($this->input->post()) {
-        $full_name  = trim((string)$this->input->post('full_name', TRUE));
-        $email      = strtolower(trim((string)$this->input->post('email', TRUE)));
+        // Honeypot check: bots fill hidden fields
+        if (trim((string)$this->input->post('website_url', FALSE)) !== '') {
+            log_message('warning', 'Blocked signup bot via honeypot from IP ' . $this->input->ip_address());
+            $this->output->set_status_header(400);
+            $data['error'] = 'Invalid registration request.';
+            $this->load->view('signup', $data);
+            return;
+        }
+
+        // Per-IP rate limit (max 5 signup attempts per 15 minutes)
+        if ($this->_is_rate_limited('signup_ip', $this->input->ip_address(), 5, 900)) {
+            log_message('warning', 'Rate-limited signup from IP ' . $this->input->ip_address());
+            $this->output->set_status_header(429);
+            $data['error'] = 'Too many registration attempts. Please wait 15 minutes and try again.';
+            $this->load->view('signup', $data);
+            return;
+        }
+
+        $raw_full_name = (string)$this->input->post('full_name', FALSE);
+        $full_name     = trim((string)$this->input->post('full_name', TRUE));
+        $email         = strtolower(trim((string)$this->input->post('email', TRUE)));
         // Never trust browser-submitted email when OAuth profile is in server-side session
         if (!empty($oauth_profile) && !empty($oauth_profile['email'])) {
             $email = strtolower(trim((string)$oauth_profile['email']));
             if ($full_name === '' && !empty($oauth_profile['full_name'])) {
                 $full_name = trim((string)$oauth_profile['full_name']);
+                $raw_full_name = $full_name;
             }
         }
         $password   = (string)$this->input->post('password');
@@ -2296,8 +2341,13 @@ public function signup()
 
         if ($full_name === '' || $email === '' || $user_id === '' || $password === '' || $type === '') {
             $data['error'] = 'All required fields must be filled out.';
+        } elseif (preg_match('/[<>]|xss=removed|https?:\/\//i', $raw_full_name) || strip_tags($raw_full_name) !== $raw_full_name || !preg_match("/^[a-zA-Z\s.\-']{2,80}$/", $full_name)) {
+            log_message('warning', 'Blocked invalid/spam full_name on signup from IP ' . $this->input->ip_address());
+            $data['error'] = 'Full Name must contain only letters and spaces (2–80 characters).';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $data['error'] = 'Please enter a valid email address.';
+        } elseif (!preg_match('/^[a-zA-Z0-9._-]{3,40}$/', $user_id)) {
+            $data['error'] = 'User ID must be 3–40 characters (letters, numbers, dot, underscore, hyphen).';
         } elseif (!in_array($type, array('seller', 'buyer'), true)) {
             $data['error'] = 'Please select a valid account type (Seller or Buyer).';
         } elseif (strlen($password) < 8) {
