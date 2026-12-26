@@ -15,6 +15,8 @@ $sel_sub_ids = !empty($selected_subcategory_ids) && is_array($selected_subcatego
 $sel_sub_single = !empty($selected_subcategory_id) ? (int)$selected_subcategory_id : (count($sel_sub_ids) === 1 ? $sel_sub_ids[0] : 0);
 $avail_subs = !empty($available_subcategories) ? $available_subcategories : (!empty($subcategories) ? $subcategories : array());
 $active_cat_id = !empty($active_category['id']) ? (int)$active_category['id'] : (count($sel_cat_ids) === 1 ? $sel_cat_ids[0] : 0);
+$sort_by = !empty($sort_by) && in_array($sort_by, array('newest', 'oldest', 'price_asc', 'price_desc'), true) ? $sort_by : 'newest';
+$cur_ads_posted = trim((string)$this->input->get('ads_posted'));
 
 // Detect variant & page metadata
 $variant = 'acquisition';
@@ -70,6 +72,22 @@ $rows = array_values(array_filter($raw_rows, function ($o) {
   $t = strtolower(trim((string)($o['opportunity_title'] ?? '')));
   return ($t !== 'testing test' && $t !== '');
 }));
+
+// Pagination (preserves all existing query params including subcategory filters & sort)
+$total_rows = count($rows);
+$per_page = 12;
+$total_pages = max(1, (int)ceil($total_rows / $per_page));
+$current_page = max(1, min($total_pages, (int)$this->input->get('page')));
+$offset = ($current_page - 1) * $per_page;
+$paged_rows = array_slice($rows, $offset, $per_page);
+$base_query = $this->input->get() ?: array();
+if (!function_exists('amf_build_listing_url')) {
+  function amf_build_listing_url($base_url_str, $params, $overrides = array()) {
+    $merged = array_merge($params, $overrides);
+    $qs = http_build_query($merged);
+    return $base_url_str . ($qs !== '' ? '?' . $qs : '');
+  }
+}
 
 // Real counts for tabs & summary strip
 $cnt_acq = 0; $cnt_mrg = 0; $cnt_inv = 0; $cnt_all = 0;
@@ -229,19 +247,31 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
             </div>
           </div>
 
-          <div class="amf-filter-sec" id="amfSubcategoryFilterSec" style="<?php echo empty($avail_subs) ? 'display:none;' : ''; ?>">
+          <div class="amf-filter-sec" id="amfSubcategoryFilterSec">
             <label class="amf-filter-sec-lbl">Subcategory</label>
-            <div id="amfSubcategoryFilterList" style="max-height:170px;overflow-y:auto;padding-right:4px;">
+            <div id="amfSubcategoryFilterList" style="max-height:190px;overflow-y:auto;padding-right:4px;">
               <?php if (!empty($avail_subs)): foreach ($avail_subs as $sub_opt):
                 $s_id = (int)$sub_opt['id'];
-                $s_cnt = isset($this->db) ? (int)$this->db->where('subcategory_id', $s_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
+                if (isset($sub_opt['listing_count'])) {
+                  $s_cnt = (int)$sub_opt['listing_count'];
+                } elseif (isset($this->db)) {
+                  $this->db->where('subcategory_id', $s_id)->where('payment', 1)->where_in('status', array(1, 4));
+                  if (!empty($sel_cat_ids)) {
+                    $this->db->where_in('category', $sel_cat_ids);
+                  }
+                  $s_cnt = (int)$this->db->count_all_results('oppounity');
+                } else {
+                  $s_cnt = 0;
+                }
                 $s_checked = in_array($s_id, $sel_sub_ids, true) ? 'checked' : '';
               ?>
                 <label class="amf-cat-check">
                   <span><input type="checkbox" name="subcategories[]" value="<?php echo $s_id; ?>" <?php echo $s_checked; ?>> <?php echo htmlspecialchars(trim($sub_opt['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?></span>
                   <span class="badge"><?php echo $s_cnt; ?></span>
                 </label>
-              <?php endforeach; endif; ?>
+              <?php endforeach; else: ?>
+                <div class="small text-muted py-1">No subcategories available.</div>
+              <?php endif; ?>
             </div>
           </div>
 
@@ -256,12 +286,12 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
           <div class="amf-filter-sec">
             <label class="amf-filter-sec-lbl" for="fPosted">Posted Date</label>
             <select id="fPosted" name="ads_posted" class="form-select form-select-sm">
-              <option value="">Anytime</option>
-              <option value="today">Today</option>
-              <option value="24h">Within 24 hours</option>
-              <option value="7d">Within 7 days</option>
-              <option value="15d">Within 15 days</option>
-              <option value="30d">Within 30 days</option>
+              <option value="" <?php echo ($cur_ads_posted === '') ? 'selected' : ''; ?>>Anytime</option>
+              <option value="today" <?php echo ($cur_ads_posted === 'today') ? 'selected' : ''; ?>>Today</option>
+              <option value="24h" <?php echo ($cur_ads_posted === '24h') ? 'selected' : ''; ?>>Within 24 hours</option>
+              <option value="7d" <?php echo ($cur_ads_posted === '7d') ? 'selected' : ''; ?>>Within 7 days</option>
+              <option value="15d" <?php echo ($cur_ads_posted === '15d') ? 'selected' : ''; ?>>Within 15 days</option>
+              <option value="30d" <?php echo ($cur_ads_posted === '30d') ? 'selected' : ''; ?>>Within 30 days</option>
             </select>
           </div>
 
@@ -277,18 +307,18 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
       <!-- Results Toolbar -->
       <div class="amf-toolbar">
         <div class="small fw-semibold" style="color:var(--am-text);">
-          <?php if (count($rows) > 0): ?>
-            Showing 1&ndash;<?php echo count($rows); ?> of <?php echo count($rows); ?> Proposals
+          <?php if ($total_rows > 0): ?>
+            Showing <?php echo ($offset + 1); ?>&ndash;<?php echo min($offset + count($paged_rows), $total_rows); ?> of <?php echo $total_rows; ?> Proposals
           <?php else: ?>
             0 Proposals Found
           <?php endif; ?>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <select id="amfSortSelect" class="form-select form-select-sm" style="width:auto;min-width:170px;">
-            <option value="newest">Sort: Newest First</option>
-            <option value="oldest">Sort: Oldest First</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
+            <option value="newest" <?php echo ($sort_by === 'newest') ? 'selected' : ''; ?>>Sort: Newest First</option>
+            <option value="oldest" <?php echo ($sort_by === 'oldest') ? 'selected' : ''; ?>>Sort: Oldest First</option>
+            <option value="price_asc" <?php echo ($sort_by === 'price_asc') ? 'selected' : ''; ?>>Price: Low to High</option>
+            <option value="price_desc" <?php echo ($sort_by === 'price_desc') ? 'selected' : ''; ?>>Price: High to Low</option>
           </select>
           <div class="amf-view-toggle" role="group" aria-label="View Layout">
             <button type="button" class="amf-view-btn is-active" id="viewGridBtn" title="Grid View"><i class="fa-solid fa-grip"></i></button>
@@ -299,8 +329,8 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
 
       <!-- Cards Grid -->
       <div class="row g-4" id="amfResultsGrid">
-        <?php if (!empty($rows)):
-          foreach ($rows as $i => $opp):
+        <?php if (!empty($paged_rows)):
+          foreach ($paged_rows as $i => $opp):
             $row_var = $variant;
             if ($mode !== 'type') {
               $oc = (int)($opp['oppounity_category'] ?? 1);
@@ -313,7 +343,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
           </div>
         <?php endforeach; ?>
 
-          <?php if (count($rows) < 3): ?>
+          <?php if ($total_rows < 3): ?>
             <div class="col-md-6 col-xl-4">
               <div class="amf-cta-slot">
                 <span class="amf-cat-tag is-gold mb-3" style="width:fit-content;">For Owners</span>
@@ -336,6 +366,24 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
           </div>
         <?php endif; ?>
       </div>
+
+      <?php if ($total_pages > 1): ?>
+        <nav class="mt-4 d-flex justify-content-center" aria-label="Listing pagination">
+          <ul class="pagination">
+            <li class="page-item <?php echo ($current_page <= 1) ? 'disabled' : ''; ?>">
+              <a class="page-link" href="<?php echo htmlspecialchars(amf_build_listing_url(current_url(), $base_query, array('page' => max(1, $current_page - 1))), ENT_QUOTES, 'UTF-8'); ?>" aria-label="Previous">&laquo;</a>
+            </li>
+            <?php for ($p = 1; $p <= $total_pages; $p++): ?>
+              <li class="page-item <?php echo ($p === $current_page) ? 'active' : ''; ?>">
+                <a class="page-link" href="<?php echo htmlspecialchars(amf_build_listing_url(current_url(), $base_query, array('page' => $p)), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
+              </li>
+            <?php endfor; ?>
+            <li class="page-item <?php echo ($current_page >= $total_pages) ? 'disabled' : ''; ?>">
+              <a class="page-link" href="<?php echo htmlspecialchars(amf_build_listing_url(current_url(), $base_query, array('page' => min($total_pages, $current_page + 1))), ENT_QUOTES, 'UTF-8'); ?>" aria-label="Next">&raquo;</a>
+            </li>
+          </ul>
+        </nav>
+      <?php endif; ?>
     </div>
   </div>
 </div>
@@ -375,6 +423,11 @@ function amfApplyFilters(rootEl) {
   var posted = scope.querySelector('select[name="ads_posted"]');
   if (posted && posted.value) params.append('ads_posted', posted.value);
 
+  var sortSel = document.getElementById('amfSortSelect');
+  if (sortSel && sortSel.value && sortSel.value !== 'newest') {
+    params.append('sort', sortSel.value);
+  }
+
   window.location.href = "<?php echo base_url('welcome/filterpage'); ?>?" + params.toString();
 }
 
@@ -382,23 +435,32 @@ function amfRefreshFilterSubcategories(scope) {
   var subSec = scope.querySelector('#amfSubcategoryFilterSec');
   var subList = scope.querySelector('#amfSubcategoryFilterList');
   if (!subSec || !subList) return;
+
+  var previouslyChecked = {};
+  scope.querySelectorAll('input[name="subcategories[]"]:checked').forEach(function (cb) {
+    previouslyChecked[String(cb.value)] = true;
+  });
+
   var checkedCats = Array.prototype.slice.call(scope.querySelectorAll('input[name="categories[]"]:checked')).map(function (c) { return c.value; });
-  if (checkedCats.length !== 1) {
-    subSec.style.display = 'none';
-    subList.innerHTML = '';
-    return;
+  var endpoint = '<?php echo base_url("get_subcategories"); ?>';
+  if (checkedCats.length > 0) {
+    endpoint += '?category_ids=' + encodeURIComponent(checkedCats.join(','));
   }
-  fetch('<?php echo base_url("get_subcategories"); ?>?category_id=' + encodeURIComponent(checkedCats[0]), {
+
+  fetch(endpoint, {
     headers: { 'Accept': 'application/json' }
   })
     .then(function (r) { return r.json(); })
     .then(function (data) {
+      subSec.style.display = '';
+      subList.innerHTML = '';
       if (!data || Number(data.status) !== 1 || !Array.isArray(data.subcategories) || data.subcategories.length === 0) {
-        subSec.style.display = 'none';
-        subList.innerHTML = '';
+        var emptyMsg = document.createElement('div');
+        emptyMsg.className = 'small text-muted py-1';
+        emptyMsg.textContent = 'No subcategories available.';
+        subList.appendChild(emptyMsg);
         return;
       }
-      subList.innerHTML = '';
       data.subcategories.forEach(function (s) {
         var lbl = document.createElement('label');
         lbl.className = 'amf-cat-check';
@@ -407,16 +469,22 @@ function amfRefreshFilterSubcategories(scope) {
         cb.type = 'checkbox';
         cb.name = 'subcategories[]';
         cb.value = String(s.id);
+        if (previouslyChecked[String(s.id)]) {
+          cb.checked = true;
+        }
         span.appendChild(cb);
         span.appendChild(document.createTextNode(' ' + (s.subcategory_name || '')));
+        var badge = document.createElement('span');
+        badge.className = 'badge';
+        badge.textContent = String(typeof s.listing_count !== 'undefined' ? s.listing_count : 0);
         lbl.appendChild(span);
+        lbl.appendChild(badge);
         subList.appendChild(lbl);
       });
-      subSec.style.display = '';
     })
     .catch(function () {
-      subSec.style.display = 'none';
-      subList.innerHTML = '';
+      subSec.style.display = '';
+      subList.innerHTML = '<div class="small text-muted py-1">Unable to load subcategories.</div>';
     });
 }
 
@@ -452,24 +520,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  // Client-side sort (Newest, Oldest, Price Low/High)
+  // Server-side sort preserving all active filters (subcategory, categories, search, price, date)
   var sortSel = document.getElementById('amfSortSelect');
   var grid = document.getElementById('amfResultsGrid');
-  if (sortSel && grid) {
+  if (sortSel) {
     sortSel.addEventListener('change', function () {
-      var mode = sortSel.value;
-      var cols = Array.prototype.slice.call(grid.querySelectorAll('.amf-list-col'));
-      cols.sort(function (a, b) {
-        var ida = parseInt(a.getAttribute('data-id'), 10) || 0;
-        var idb = parseInt(b.getAttribute('data-id'), 10) || 0;
-        var pa = parseFloat(a.getAttribute('data-price')) || 0;
-        var pb = parseFloat(b.getAttribute('data-price')) || 0;
-        if (mode === 'oldest') return ida - idb;
-        if (mode === 'price_asc') return pa - pb;
-        if (mode === 'price_desc') return pb - pa;
-        return idb - ida;
-      });
-      cols.forEach(function (c) { grid.insertBefore(c, grid.querySelector('.amf-cta-slot')?.parentElement || null); });
+      var url = new URL(window.location.href);
+      url.searchParams.set('sort', sortSel.value);
+      url.searchParams.delete('page');
+      window.location.href = url.toString();
     });
   }
 

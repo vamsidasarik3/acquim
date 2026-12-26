@@ -34,19 +34,6 @@ $userdata = $this->session->userdata(USER_SESSION);
 
     <div class="collapse navbar-collapse" id="amfNavbar">
       <ul class="navbar-nav mx-auto">
-        <li class="nav-item">
-          <a class="nav-link <?php echo ($active_route === 'index') ? 'is-active' : ''; ?>" href="<?php echo base_url('index'); ?>">Home</a>
-        </li>
-
-        <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle <?php echo in_array($active_route, array('pagelisting','filterpage','viewlisting'), true) ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Opportunities <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
-          <ul class="dropdown-menu">
-            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Businesses for Sale</a></li>
-            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/2'); ?>">Merger Opportunities</a></li>
-            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/3'); ?>">Investment Deals</a></li>
-          </ul>
-        </li>
-
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle <?php echo ($active_route === 'listingpage') ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Verticals <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
           <ul class="dropdown-menu">
@@ -65,8 +52,12 @@ $userdata = $this->session->userdata(USER_SESSION);
         </li>
 
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle <?php echo in_array($active_route, array('brokerage','investor'), true) ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Deal <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
+          <a class="nav-link dropdown-toggle <?php echo in_array($active_route, array('pagelisting','filterpage','viewlisting','brokerage','investor'), true) ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Deal <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
           <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Businesses for Sale</a></li>
+            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/2'); ?>">Merger Opportunities</a></li>
+            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/3'); ?>">Investment Deals</a></li>
+            <li><hr class="dropdown-divider"></li>
             <?php if (!empty($taxlist51)): foreach ($taxlist51 as $getdata):
               $url = base_url('Welcome/pagelisting/' . $getdata['id']);
               if ($getdata['name'] === 'Brokerage Deal') { $url = base_url('brokerage'); }

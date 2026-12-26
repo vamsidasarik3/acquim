@@ -60,6 +60,68 @@ class Welcome extends CI_Controller {
 			->result_array();
 	}
 
+	private function _get_subcategories_with_counts($category_ids = array())
+	{
+		$clean_cat_ids = array();
+		if (!empty($category_ids) && is_array($category_ids)) {
+			foreach ($category_ids as $cid) {
+				$cid = (int)$cid;
+				if ($cid > 0) {
+					$clean_cat_ids[$cid] = $cid;
+				}
+			}
+		}
+		$clean_cat_ids = array_values($clean_cat_ids);
+
+		$target_cat_ids = array();
+		if (!empty($clean_cat_ids)) {
+			$target_cat_ids = array_map('strval', $clean_cat_ids);
+		} else {
+			$valid_cats = $this->db->select('id')->from('category')->get()->result_array();
+			foreach ($valid_cats as $vc) {
+				$target_cat_ids[] = (string)(int)$vc['id'];
+			}
+			if (empty($target_cat_ids)) {
+				return array();
+			}
+		}
+
+		$this->db->select('s.id, s.category_name, s.subcategory_name, s.note, s.image');
+		$this->db->from('subcategory s');
+		$this->db->where_in('TRIM(s.category_name)', $target_cat_ids);
+		$this->db->order_by('s.subcategory_name', 'ASC');
+		$subs = $this->db->get()->result_array();
+		if (empty($subs)) {
+			return array();
+		}
+
+		// Compute live listing counts in a single GROUP BY query
+		$sub_ids = array_map(function ($r) { return (int)$r['id']; }, $subs);
+		$counts = array();
+		$this->db->select('subcategory_id, COUNT(*) AS total');
+		$this->db->from('oppounity');
+		$this->db->where('payment', 1);
+		$this->db->where_in('status', array(1, 4));
+		$this->db->where_in('subcategory_id', $sub_ids);
+		if (!empty($clean_cat_ids)) {
+			$this->db->where_in('category', $clean_cat_ids);
+		}
+		$this->db->group_by('subcategory_id');
+		$cnt_rows = $this->db->get()->result_array();
+		foreach ($cnt_rows as $cr) {
+			$counts[(int)$cr['subcategory_id']] = (int)$cr['total'];
+		}
+
+		foreach ($subs as &$s) {
+			$sid = (int)$s['id'];
+			$s['category_id'] = (int)trim((string)$s['category_name']);
+			$s['listing_count'] = isset($counts[$sid]) ? $counts[$sid] : 0;
+		}
+		unset($s);
+
+		return $subs;
+	}
+
 	private function _resolve_category_id($raw_value)
 	{
 		$val = trim((string)$raw_value);
@@ -125,41 +187,64 @@ class Welcome extends CI_Controller {
 	{
 		header('Content-Type: application/json; charset=utf-8');
 
-		$raw_id = $category_id;
-		if ($raw_id === '' || $raw_id === null) {
-			$raw_id = $this->input->get('category_id', TRUE);
-		}
-		if ($raw_id === '' || $raw_id === null) {
-			$raw_id = $this->input->post('category_id', TRUE);
+		$raw_ids = $this->input->get('category_ids', TRUE);
+		if (empty($raw_ids)) {
+			$raw_ids = $this->input->post('category_ids', TRUE);
 		}
 
-		$raw_id = trim((string)$raw_id);
-		if ($raw_id === '') {
-			echo json_encode(array('status' => 1, 'category_id' => 0, 'subcategories' => array()));
-			exit;
+		$cat_ids = array();
+		if (!empty($raw_ids)) {
+			$arr = is_array($raw_ids) ? $raw_ids : explode(',', (string)$raw_ids);
+			foreach ($arr as $rv) {
+				$rv = trim((string)$rv);
+				if ($rv === '') continue;
+				$cid = $this->_resolve_category_id($rv);
+				if ($cid > 0) {
+					$cat_ids[$cid] = $cid;
+				}
+			}
+			$cat_ids = array_values($cat_ids);
+			if (empty($cat_ids)) {
+				http_response_code(400);
+				echo json_encode(array('status' => 0, 'msg' => 'Invalid category ID.', 'subcategories' => array()));
+				exit;
+			}
+		} else {
+			$raw_id = $category_id;
+			if ($raw_id === '' || $raw_id === null) {
+				$raw_id = $this->input->get('category_id', TRUE);
+			}
+			if ($raw_id === '' || $raw_id === null) {
+				$raw_id = $this->input->post('category_id', TRUE);
+			}
+			$raw_id = trim((string)$raw_id);
+			if ($raw_id !== '') {
+				$cid = $this->_resolve_category_id($raw_id);
+				if ($cid <= 0) {
+					http_response_code(400);
+					echo json_encode(array('status' => 0, 'msg' => 'Invalid category ID.', 'subcategories' => array()));
+					exit;
+				}
+				$cat_ids = array($cid);
+			}
 		}
 
-		$cat_id = $this->_resolve_category_id($raw_id);
-		if ($cat_id <= 0) {
-			http_response_code(400);
-			echo json_encode(array('status' => 0, 'msg' => 'Invalid category ID.', 'subcategories' => array()));
-			exit;
-		}
-
-		$rows = $this->_get_subcategories_for_category($cat_id);
+		$rows = $this->_get_subcategories_with_counts($cat_ids);
 		$list = array();
 		foreach ($rows as $r) {
 			$list[] = array(
 				'id'               => (int)$r['id'],
-				'category_id'      => $cat_id,
+				'category_id'      => (int)$r['category_id'],
 				'subcategory_name' => trim((string)$r['subcategory_name']),
-				'note'             => trim((string)$r['note'])
+				'note'             => trim((string)$r['note']),
+				'listing_count'    => (int)$r['listing_count']
 			);
 		}
 
 		echo json_encode(array(
 			'status'        => 1,
-			'category_id'   => $cat_id,
+			'category_id'   => count($cat_ids) === 1 ? $cat_ids[0] : 0,
+			'category_ids'  => $cat_ids,
 			'subcategories' => $list
 		));
 		exit;
@@ -2670,24 +2755,57 @@ $whr1 = array('1'=>'1');
 	
 	$cat_id = (int)$id;
 	$data['active_category'] = $cat_id > 0 ? $this->Common_model->getSingleRecordById('category', array('id' => $cat_id)) : array();
-	$data['subcategories'] = $cat_id > 0 ? $this->_get_subcategories_for_category($cat_id) : array();
 	$data['selected_category_ids'] = $cat_id > 0 ? array($cat_id) : array();
+	$data['available_subcategories'] = $this->_get_subcategories_with_counts($data['selected_category_ids']);
+	$data['subcategories'] = $data['available_subcategories'];
 
-	$selected_sub = (int)$this->input->get('subcategory');
-	$valid_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $data['subcategories']);
-	if ($selected_sub > 0 && !in_array($selected_sub, $valid_sub_ids, true)) {
-		$selected_sub = 0;
+	// Support both single ?subcategory=59 and multiple ?subcategories[]=59&subcategories[]=60
+	$raw_sub_list = array();
+	$raw_sub_arr = $this->input->get('subcategories');
+	$single_sub = $this->input->get('subcategory');
+	if (!empty($raw_sub_arr)) {
+		$raw_sub_list = is_array($raw_sub_arr) ? $raw_sub_arr : explode(',', (string)$raw_sub_arr);
+	} elseif ($single_sub !== null && trim((string)$single_sub) !== '') {
+		$raw_sub_list = explode(',', (string)$single_sub);
 	}
-	$data['selected_subcategory_id'] = $selected_sub;
-	$data['selected_subcategory_ids'] = $selected_sub > 0 ? array($selected_sub) : array();
 
-	$this->db->where('category', $cat_id);
-	if ($selected_sub > 0) {
-		$this->db->where('subcategory_id', $selected_sub);
+	$valid_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $data['available_subcategories']);
+	$selected_sub_ids = array();
+	foreach ($raw_sub_list as $rs) {
+		$rs = trim((string)$rs);
+		if ($rs === '' || !ctype_digit($rs)) continue;
+		$sid = (int)$rs;
+		if ($sid > 0 && in_array($sid, $valid_sub_ids, true)) {
+			$selected_sub_ids[$sid] = $sid;
+		}
+	}
+	$selected_sub_ids = array_values($selected_sub_ids);
+	$data['selected_subcategory_ids'] = $selected_sub_ids;
+	$data['selected_subcategory_id'] = count($selected_sub_ids) === 1 ? $selected_sub_ids[0] : 0;
+
+	$sort = trim((string)$this->input->get('sort'));
+	if (!in_array($sort, array('newest', 'oldest', 'price_asc', 'price_desc'), true)) {
+		$sort = 'newest';
+	}
+	$data['sort_by'] = $sort;
+
+	if ($cat_id > 0) {
+		$this->db->where('category', $cat_id);
+	}
+	if (!empty($selected_sub_ids)) {
+		$this->db->where_in('subcategory_id', $selected_sub_ids);
 	}
 	$this->db->where('payment', 1);
 	$this->db->where_in('status', [1, 4]);  // OR condition for status
-	$this->db->order_by('id', 'ASC');
+	if ($sort === 'oldest') {
+		$this->db->order_by('id', 'ASC');
+	} elseif ($sort === 'price_asc') {
+		$this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'ASC', FALSE);
+	} elseif ($sort === 'price_desc') {
+		$this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'DESC', FALSE);
+	} else {
+		$this->db->order_by('id', 'DESC');
+	}
 	$query = $this->db->get('oppounity');
 	$data['taxlist1'] = $query->result_array();
 
@@ -2739,20 +2857,12 @@ private function _run_opportunity_filter() {
     // Resolve subcategory IDs and verify they belong to selected categories (when categories are selected)
     $raw_sub_list = array();
     if (!empty($raw_subcategories)) {
-        $raw_sub_list = is_array($raw_subcategories) ? $raw_subcategories : array($raw_subcategories);
+        $raw_sub_list = is_array($raw_subcategories) ? $raw_subcategories : explode(',', (string)$raw_subcategories);
     } elseif ($single_sub !== null && trim((string)$single_sub) !== '') {
-        $raw_sub_list = array($single_sub);
+        $raw_sub_list = explode(',', (string)$single_sub);
     }
 
-    $available_subcategories = array();
-    if (!empty($selected_cat_ids)) {
-        foreach ($selected_cat_ids as $cid) {
-            $subs = $this->_get_subcategories_for_category($cid);
-            foreach ($subs as $s) {
-                $available_subcategories[] = $s;
-            }
-        }
-    }
+    $available_subcategories = $this->_get_subcategories_with_counts($selected_cat_ids);
     $allowed_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $available_subcategories);
 
     $selected_sub_ids = array();
@@ -2762,25 +2872,22 @@ private function _run_opportunity_filter() {
         $sid = (int)$raw_sub;
         if ($sid <= 0) continue;
 
-        if (!empty($selected_cat_ids)) {
-            if (in_array($sid, $allowed_sub_ids, true)) {
-                $selected_sub_ids[$sid] = $sid;
-            }
-        } else {
-            // Confirm subcategory exists under an active category
-            $sub_row = $this->db->select('id, category_name')->from('subcategory')->where('id', $sid)->get()->row_array();
-            if (!empty($sub_row) && $this->_resolve_category_id($sub_row['category_name']) > 0) {
-                $selected_sub_ids[$sid] = $sid;
-            }
+        if (in_array($sid, $allowed_sub_ids, true)) {
+            $selected_sub_ids[$sid] = $sid;
         }
     }
     $selected_sub_ids = array_values($selected_sub_ids);
 
+    $sort = trim((string)$this->input->get('sort'));
+    if (!in_array($sort, array('newest', 'oldest', 'price_asc', 'price_desc'), true)) {
+        $sort = 'newest';
+    }
+    $data['sort_by']                  = $sort;
     $data['selected_category_ids']    = $selected_cat_ids;
     $data['selected_subcategory_ids'] = $selected_sub_ids;
     $data['selected_subcategory_id']  = count($selected_sub_ids) === 1 ? $selected_sub_ids[0] : 0;
     $data['available_subcategories']  = $available_subcategories;
-    $data['subcategories']            = (count($selected_cat_ids) === 1) ? $available_subcategories : array();
+    $data['subcategories']            = $available_subcategories;
 
     if ($data['adsPosted'] === '#') {
         $this->load->view('filterpage', $data);
@@ -2850,7 +2957,15 @@ private function _run_opportunity_filter() {
         }
     }
 
-    $this->db->order_by('id', 'DESC');
+    if ($sort === 'oldest') {
+        $this->db->order_by('id', 'ASC');
+    } elseif ($sort === 'price_asc') {
+        $this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'ASC', FALSE);
+    } elseif ($sort === 'price_desc') {
+        $this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'DESC', FALSE);
+    } else {
+        $this->db->order_by('id', 'DESC');
+    }
     $results = $this->db->get()->result_array();
 
     $data['taxlist1'] = !empty($results) ? $results : array();
@@ -2905,11 +3020,31 @@ public function pagelisting($id = "")
     // अगर id exist करती है map में तो नाम set कर दो
     $data['category_name'] = isset($category_map[$id]) ? $category_map[$id] : 'Category';
 
+    $data['selected_category_ids'] = array();
+    $data['available_subcategories'] = $this->_get_subcategories_with_counts(array());
+    $data['subcategories'] = $data['available_subcategories'];
+    $data['selected_subcategory_ids'] = array();
+    $data['selected_subcategory_id'] = 0;
+
+    $sort = trim((string)$this->input->get('sort'));
+    if (!in_array($sort, array('newest', 'oldest', 'price_asc', 'price_desc'), true)) {
+        $sort = 'newest';
+    }
+    $data['sort_by'] = $sort;
+
     // Oppounity records
     $this->db->where('oppounity_category', $id);
     $this->db->where('payment', 1);
     $this->db->where_in('status', [1, 4]);
-    $this->db->order_by('id', 'ASC');
+    if ($sort === 'oldest') {
+        $this->db->order_by('id', 'ASC');
+    } elseif ($sort === 'price_asc') {
+        $this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'ASC', FALSE);
+    } elseif ($sort === 'price_desc') {
+        $this->db->order_by('CAST(opportunity_offer_price AS DECIMAL(18,2))', 'DESC', FALSE);
+    } else {
+        $this->db->order_by('id', 'DESC');
+    }
     $query = $this->db->get('oppounity');
     $data['taxlist1'] = $query->result_array();
 
