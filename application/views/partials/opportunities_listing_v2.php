@@ -233,45 +233,52 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
 
           <div class="amf-filter-sec">
             <label class="amf-filter-sec-lbl">Industry / Vertical</label>
-            <div style="max-height:210px;overflow-y:auto;padding-right:4px;">
-              <?php if (!empty($taxlist)): foreach ($taxlist as $cat_opt):
+            <div style="max-height:300px;overflow-y:auto;padding-right:4px;">
+              <?php
+              $all_subs_src = !empty($all_subcategories) ? $all_subcategories : $avail_subs;
+              $subs_by_cat = array();
+              if (!empty($all_subs_src)) {
+                foreach ($all_subs_src as $s_row) {
+                  $p_cid = isset($s_row['category_id']) ? (int)$s_row['category_id'] : (int)trim((string)($s_row['category_name'] ?? '0'));
+                  if ($p_cid > 0) {
+                    if (!isset($subs_by_cat[$p_cid])) {
+                      $subs_by_cat[$p_cid] = array();
+                    }
+                    $subs_by_cat[$p_cid][] = $s_row;
+                  }
+                }
+              }
+              if (!empty($taxlist)): foreach ($taxlist as $cat_opt):
                 $c_id = (int)$cat_opt['id'];
                 $c_cnt = isset($this->db) ? (int)$this->db->where('category', $c_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity') : 0;
                 $c_checked = in_array($c_id, $sel_cat_ids, true) ? 'checked' : '';
+                $cat_subs = isset($subs_by_cat[$c_id]) ? $subs_by_cat[$c_id] : array();
               ?>
                 <label class="amf-cat-check">
                   <span><input type="checkbox" name="categories[]" value="<?php echo $c_id; ?>" <?php echo $c_checked; ?>> <?php echo htmlspecialchars(trim($cat_opt['category_name']), ENT_QUOTES, 'UTF-8'); ?></span>
                   <span class="badge"><?php echo $c_cnt; ?></span>
                 </label>
+                <?php if (!empty($cat_subs)): ?>
+                  <div class="amf-subcat-group" data-parent-cat="<?php echo $c_id; ?>" style="padding-left:18px;margin:2px 0 8px 6px;border-left:2px solid #e2e8f0;">
+                    <?php foreach ($cat_subs as $sub_opt):
+                      $s_id = (int)$sub_opt['id'];
+                      if (isset($sub_opt['listing_count'])) {
+                        $s_cnt = (int)$sub_opt['listing_count'];
+                      } elseif (isset($this->db)) {
+                        $s_cnt = (int)$this->db->where('category', $c_id)->where('subcategory_id', $s_id)->where('payment', 1)->where_in('status', array(1, 4))->count_all_results('oppounity');
+                      } else {
+                        $s_cnt = 0;
+                      }
+                      $s_checked = in_array($s_id, $sel_sub_ids, true) ? 'checked' : '';
+                    ?>
+                      <label class="amf-cat-check" style="font-size:0.93em;padding-top:3px;padding-bottom:3px;">
+                        <span><input type="checkbox" name="subcategories[]" data-parent-cat="<?php echo $c_id; ?>" value="<?php echo $s_id; ?>" <?php echo $s_checked; ?>> <?php echo htmlspecialchars(trim($sub_opt['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="badge"><?php echo $s_cnt; ?></span>
+                      </label>
+                    <?php endforeach; ?>
+                  </div>
+                <?php endif; ?>
               <?php endforeach; endif; ?>
-            </div>
-          </div>
-
-          <div class="amf-filter-sec" id="amfSubcategoryFilterSec">
-            <label class="amf-filter-sec-lbl">Subcategory</label>
-            <div id="amfSubcategoryFilterList" style="max-height:190px;overflow-y:auto;padding-right:4px;">
-              <?php if (!empty($avail_subs)): foreach ($avail_subs as $sub_opt):
-                $s_id = (int)$sub_opt['id'];
-                if (isset($sub_opt['listing_count'])) {
-                  $s_cnt = (int)$sub_opt['listing_count'];
-                } elseif (isset($this->db)) {
-                  $this->db->where('subcategory_id', $s_id)->where('payment', 1)->where_in('status', array(1, 4));
-                  if (!empty($sel_cat_ids)) {
-                    $this->db->where_in('category', $sel_cat_ids);
-                  }
-                  $s_cnt = (int)$this->db->count_all_results('oppounity');
-                } else {
-                  $s_cnt = 0;
-                }
-                $s_checked = in_array($s_id, $sel_sub_ids, true) ? 'checked' : '';
-              ?>
-                <label class="amf-cat-check">
-                  <span><input type="checkbox" name="subcategories[]" value="<?php echo $s_id; ?>" <?php echo $s_checked; ?>> <?php echo htmlspecialchars(trim($sub_opt['subcategory_name']), ENT_QUOTES, 'UTF-8'); ?></span>
-                  <span class="badge"><?php echo $s_cnt; ?></span>
-                </label>
-              <?php endforeach; else: ?>
-                <div class="small text-muted py-1">No subcategories available.</div>
-              <?php endif; ?>
             </div>
           </div>
 
@@ -431,73 +438,7 @@ function amfApplyFilters(rootEl) {
   window.location.href = "<?php echo base_url('welcome/filterpage'); ?>?" + params.toString();
 }
 
-function amfRefreshFilterSubcategories(scope) {
-  var subSec = scope.querySelector('#amfSubcategoryFilterSec');
-  var subList = scope.querySelector('#amfSubcategoryFilterList');
-  if (!subSec || !subList) return;
-
-  var previouslyChecked = {};
-  scope.querySelectorAll('input[name="subcategories[]"]:checked').forEach(function (cb) {
-    previouslyChecked[String(cb.value)] = true;
-  });
-
-  var checkedCats = Array.prototype.slice.call(scope.querySelectorAll('input[name="categories[]"]:checked')).map(function (c) { return c.value; });
-  var endpoint = '<?php echo base_url("get_subcategories"); ?>';
-  if (checkedCats.length > 0) {
-    endpoint += '?category_ids=' + encodeURIComponent(checkedCats.join(','));
-  }
-
-  fetch(endpoint, {
-    headers: { 'Accept': 'application/json' }
-  })
-    .then(function (r) { return r.json(); })
-    .then(function (data) {
-      subSec.style.display = '';
-      subList.innerHTML = '';
-      if (!data || Number(data.status) !== 1 || !Array.isArray(data.subcategories) || data.subcategories.length === 0) {
-        var emptyMsg = document.createElement('div');
-        emptyMsg.className = 'small text-muted py-1';
-        emptyMsg.textContent = 'No subcategories available.';
-        subList.appendChild(emptyMsg);
-        return;
-      }
-      data.subcategories.forEach(function (s) {
-        var lbl = document.createElement('label');
-        lbl.className = 'amf-cat-check';
-        var span = document.createElement('span');
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.name = 'subcategories[]';
-        cb.value = String(s.id);
-        if (previouslyChecked[String(s.id)]) {
-          cb.checked = true;
-        }
-        span.appendChild(cb);
-        span.appendChild(document.createTextNode(' ' + (s.subcategory_name || '')));
-        var badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.textContent = String(typeof s.listing_count !== 'undefined' ? s.listing_count : 0);
-        lbl.appendChild(span);
-        lbl.appendChild(badge);
-        subList.appendChild(lbl);
-      });
-    })
-    .catch(function () {
-      subSec.style.display = '';
-      subList.innerHTML = '<div class="small text-muted py-1">Unable to load subcategories.</div>';
-    });
-}
-
 document.addEventListener('DOMContentLoaded', function () {
-  var desktopScope = document.getElementById('amfDesktopFilterBody');
-  if (desktopScope) {
-    desktopScope.addEventListener('change', function (e) {
-      if (e.target && e.target.name === 'categories[]') {
-        amfRefreshFilterSubcategories(desktopScope);
-      }
-    });
-  }
-
   // Clone filter card into mobile offcanvas safely on open
   var offEl = document.getElementById('amfMobileFilters');
   if (offEl) {
@@ -511,11 +452,6 @@ document.addEventListener('DOMContentLoaded', function () {
           applyBtn.removeAttribute('onclick');
           applyBtn.addEventListener('click', function () { amfApplyFilters(target); });
         }
-        target.addEventListener('change', function (e) {
-          if (e.target && e.target.name === 'categories[]') {
-            amfRefreshFilterSubcategories(target);
-          }
-        });
       }
     });
   }

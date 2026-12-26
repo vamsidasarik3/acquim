@@ -2757,6 +2757,7 @@ $whr1 = array('1'=>'1');
 	$data['active_category'] = $cat_id > 0 ? $this->Common_model->getSingleRecordById('category', array('id' => $cat_id)) : array();
 	$data['selected_category_ids'] = $cat_id > 0 ? array($cat_id) : array();
 	$data['available_subcategories'] = $this->_get_subcategories_with_counts($data['selected_category_ids']);
+	$data['all_subcategories'] = $this->_get_subcategories_with_counts(array());
 	$data['subcategories'] = $data['available_subcategories'];
 
 	// Support both single ?subcategory=59 and multiple ?subcategories[]=59&subcategories[]=60
@@ -2863,6 +2864,7 @@ private function _run_opportunity_filter() {
     }
 
     $available_subcategories = $this->_get_subcategories_with_counts($selected_cat_ids);
+    $all_subcategories = empty($selected_cat_ids) ? $available_subcategories : $this->_get_subcategories_with_counts(array());
     $allowed_sub_ids = array_map(function ($s) { return (int)$s['id']; }, $available_subcategories);
 
     $selected_sub_ids = array();
@@ -2887,6 +2889,7 @@ private function _run_opportunity_filter() {
     $data['selected_subcategory_ids'] = $selected_sub_ids;
     $data['selected_subcategory_id']  = count($selected_sub_ids) === 1 ? $selected_sub_ids[0] : 0;
     $data['available_subcategories']  = $available_subcategories;
+    $data['all_subcategories']        = $all_subcategories;
     $data['subcategories']            = $available_subcategories;
 
     if ($data['adsPosted'] === '#') {
@@ -3022,6 +3025,7 @@ public function pagelisting($id = "")
 
     $data['selected_category_ids'] = array();
     $data['available_subcategories'] = $this->_get_subcategories_with_counts(array());
+    $data['all_subcategories'] = $data['available_subcategories'];
     $data['subcategories'] = $data['available_subcategories'];
     $data['selected_subcategory_ids'] = array();
     $data['selected_subcategory_id'] = 0;
