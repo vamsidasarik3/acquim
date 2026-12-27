@@ -214,73 +214,16 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
   <?php endif; ?>
 
   <?php if (!empty($filter_tags)): ?>
-    <style>
-      .amf-tag-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px;padding:12px 14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;}
-      .amf-tag-bar-lbl{font-size:12.5px;font-weight:700;color:#0a2035;margin-right:4px;display:inline-flex;align-items:center;gap:6px;}
-      .amf-tag-search-input{height:32px;padding:4px 11px;font-size:12.5px;border:1px solid #cbd5e1;border-radius:999px;outline:none;min-width:150px;max-width:200px;color:#1e293b;background:#f8fafc;transition:border-color .15s,background .15s;}
-      .amf-tag-search-input:focus{border-color:#0a2035;background:#fff;box-shadow:0 0 0 2px rgba(10,32,53,.08);}
-      .amf-tag-no-match{font-size:12.5px;color:#64748b;display:none;}
-      .amf-tag-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12.8px;font-weight:500;text-decoration:none;transition:all .16s ease;cursor:pointer;}
-      .amf-tag-pill:hover{border-color:#0a2035;color:#0a2035;background:#f8fafc;transform:translateY(-1px);}
-      .amf-tag-pill.is-active{background:#0a2035;border-color:#d9a441;color:#fff;box-shadow:0 2px 6px rgba(10,32,53,.16);}
-      .amf-tag-pill-cnt{font-size:11px;padding:1px 6px;border-radius:999px;background:#f1f5f9;color:#475569;}
-      .amf-tag-pill.is-active .amf-tag-pill-cnt{background:rgba(217,164,65,.22);color:#fde68a;}
-      .amf-tag-clear-link{margin-left:auto;font-size:12.5px;font-weight:600;color:#b45309;text-decoration:none;}
-      .amf-tag-clear-link:hover{text-decoration:underline;}
-      @media (max-width:576px){.amf-tag-bar{padding:10px;}.amf-tag-pill{padding:5px 11px;font-size:12px;}}
-    </style>
-    <div class="amf-tag-bar" id="amfTagFilterBar" role="region" aria-label="Filter Proposals by Tag">
-      <span class="amf-tag-bar-lbl"><i class="fa-solid fa-hashtag" style="color:var(--am-gold-dark);"></i>Tags:</span>
-      <input type="search" id="amfTagSearchInput" class="amf-tag-search-input" placeholder="Search tags..." aria-label="Search tags" autocomplete="off">
-      <?php
-        $all_tags_params = $base_query;
-        unset($all_tags_params['tags'], $all_tags_params['tag'], $all_tags_params['page']);
-        $all_tags_url = amf_build_listing_url(current_url(), $all_tags_params);
-      ?>
-      <a href="<?php echo htmlspecialchars($all_tags_url, ENT_QUOTES, 'UTF-8'); ?>"
-         class="amf-tag-pill <?php echo empty($sel_tag_ids) ? 'is-active' : ''; ?>"
-         aria-pressed="<?php echo empty($sel_tag_ids) ? 'true' : 'false'; ?>">
-        All
-      </a>
-      <?php foreach ($filter_tags as $ft):
-        $ft_id = (int)$ft['id'];
-        $ft_slug = (string)$ft['slug'];
-        $ft_cnt = (int)$ft['listing_count'];
-        $ft_active = in_array($ft_id, $sel_tag_ids, true);
-
-        // Toggle this tag in current multi-select list (ANY-tag matching)
-        $next_slugs = $sel_tag_slugs;
-        if ($ft_active) {
-          $next_slugs = array_values(array_filter($next_slugs, function ($s) use ($ft_slug) {
-            return strtolower($s) !== strtolower($ft_slug);
-          }));
-        } else {
-          $next_slugs[] = $ft_slug;
-        }
-        $next_params = $base_query;
-        unset($next_params['tag'], $next_params['page']);
-        if (!empty($next_slugs)) {
-          $next_params['tags'] = implode(',', array_unique($next_slugs));
-        } else {
-          unset($next_params['tags']);
-        }
-        $ft_url = amf_build_listing_url(current_url(), $next_params);
-      ?>
-        <a href="<?php echo htmlspecialchars($ft_url, ENT_QUOTES, 'UTF-8'); ?>"
-           class="amf-tag-pill <?php echo $ft_active ? 'is-active' : ''; ?>"
-           data-tag-slug="<?php echo htmlspecialchars($ft_slug, ENT_QUOTES, 'UTF-8'); ?>"
-           aria-pressed="<?php echo $ft_active ? 'true' : 'false'; ?>">
-          <?php echo htmlspecialchars($ft['name'], ENT_QUOTES, 'UTF-8'); ?>
-          <span class="amf-tag-pill-cnt"><?php echo $ft_cnt; ?></span>
-        </a>
-      <?php endforeach; ?>
-      <span class="amf-tag-no-match" id="amfTagNoMatch">No matching tags.</span>
-      <?php if (!empty($sel_tag_ids)): ?>
-        <a href="<?php echo htmlspecialchars($all_tags_url, ENT_QUOTES, 'UTF-8'); ?>" class="amf-tag-clear-link">
-          <i class="fa-solid fa-xmark me-1"></i>Clear Tags
-        </a>
-      <?php endif; ?>
-    </div>
+    <?php $this->load->view('partials/tag_cloud', array(
+      'tc_mode'       => 'filter',
+      'tc_tags'       => $filter_tags,
+      'tc_base_url'   => current_url(),
+      'tc_base_query' => $base_query,
+      'tc_sel_ids'    => $sel_tag_ids,
+      'tc_sel_slugs'  => $sel_tag_slugs,
+      'tc_title'      => 'Tag Cloud',
+      'tc_subtitle'   => 'Select one or multiple tags to filter proposals.',
+    )); ?>
   <?php endif; ?>
 
   <!-- Mobile Filter Drawer Trigger -->
@@ -522,25 +465,6 @@ function amfApplyFilters(rootEl) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-  // Live search filter for tag pills
-  var tagSearchInput = document.getElementById('amfTagSearchInput');
-  if (tagSearchInput) {
-    tagSearchInput.addEventListener('input', function () {
-      var q = (tagSearchInput.value || '').trim().toLowerCase();
-      var pills = document.querySelectorAll('#amfTagFilterBar .amf-tag-pill[data-tag-slug]');
-      var visible = 0;
-      pills.forEach(function (pill) {
-        var slug = (pill.getAttribute('data-tag-slug') || '').toLowerCase();
-        var text = (pill.textContent || '').toLowerCase();
-        var match = !q || slug.indexOf(q) !== -1 || text.indexOf(q) !== -1;
-        pill.style.display = match ? '' : 'none';
-        if (match) visible++;
-      });
-      var noMatch = document.getElementById('amfTagNoMatch');
-      if (noMatch) noMatch.style.display = (q && visible === 0) ? 'inline' : 'none';
-    });
-  }
-
   // Clone filter card into mobile offcanvas safely on open
   var offEl = document.getElementById('amfMobileFilters');
   if (offEl) {

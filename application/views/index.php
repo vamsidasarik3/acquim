@@ -306,6 +306,23 @@ $hc_hero_style = !empty($hc_hero_style_parts) ? ' style="' . implode('; ', $hc_h
   </section>
   <?php endif; ?>
 
+  <?php
+    $home_cloud_tags = isset($this->Tag_model) ? $this->Tag_model->get_active_tags_with_counts() : array();
+    if (!empty($home_cloud_tags)):
+  ?>
+  <section class="amf-section" style="padding-top:28px;padding-bottom:28px;background:#F4F6F9;">
+    <div class="container">
+      <?php $this->load->view('partials/tag_cloud', array(
+        'tc_mode'     => 'home',
+        'tc_tags'     => $home_cloud_tags,
+        'tc_base_url' => base_url('welcome/filterpage'),
+        'tc_title'    => 'Explore by Tags',
+        'tc_subtitle' => 'Search or click any tag to discover matching proposals across the marketplace.',
+      )); ?>
+    </div>
+  </section>
+  <?php endif; ?>
+
   <!-- 5A. SECTION A: BUSINESSES FOR SALE (Gold Theme) -->
   <?php if (!empty($hc['deals_acq']['enabled'])): $da = $hc['deals_acq']; ?>
   <section class="amf-section amf-section-white" id="businessesForSale">
