@@ -14,7 +14,7 @@
     </div>
 
     <nav class="amf-sp-footer-links" aria-label="Seller Portal utility links">
-      <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Opportunities</a>
+      <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Proposals</a>
       <a href="<?php echo base_url('Welcome/aboutus/4'); ?>">About</a>
       <a href="<?php echo base_url('Welcome/privacy/14'); ?>">FAQ</a>
       <a href="<?php echo base_url('Welcome/privacy/1'); ?>">Privacy Policy</a>

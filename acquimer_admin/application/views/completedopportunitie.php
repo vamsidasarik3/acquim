@@ -1,14 +1,14 @@
 <?php
-$page_title = 'Completed Opportunity';
+$page_title = 'Completed Proposal';
 $this->load->view('layouts/head', array('page_title' => $page_title));
 ?>
 <section class="content-header">
           <h1>
-              Completed Opportunity          
+              Completed Proposal          
           </h1>
           <ol class="breadcrumb">
             <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">Completed Opportunity      </a></li>
+            <li><a href="#">Completed Proposal      </a></li>
            
           </ol>
         </section>
@@ -21,7 +21,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
               <div class="box">
                 <div class="box-header" >
-                  <h3 class="box-title">Completed Opportunity    </h3>
+                  <h3 class="box-title">Completed Proposal    </h3>
                   <div style="float: right;">
                
                   
@@ -36,7 +36,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
                       <tr>
                                             <th>S NO</th>
                                             <th>User Name</th>
-                                           <th>Opportunity Tittle</th>
+                                           <th>Proposal Title</th>
 
                                            
                                            <th>Category </th>

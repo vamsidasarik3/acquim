@@ -1,28 +1,28 @@
 <?php
-$page_title = 'All Opportunities';
-$breadcrumb_parent = 'Opportunities';
+$page_title = 'All Proposals';
+$breadcrumb_parent = 'Proposals';
 $this->load->view('layouts/head', array('page_title' => $page_title, 'breadcrumb_parent' => $breadcrumb_parent));
 $default_status = isset($default_status) ? (string)$default_status : 'all';
 ?>
 
 <div class="am-page-header">
   <div>
-    <h1 class="am-page-title">All Opportunities</h1>
-    <p class="am-page-subtitle">Manage investment opportunities, proposals, approvals, and deal statuses</p>
+    <h1 class="am-page-title">All Proposals</h1>
+    <p class="am-page-subtitle">Manage investment proposals, approvals, and deal statuses</p>
   </div>
   <div class="am-page-actions">
     <a href="<?php echo base_url('createperposal'); ?>" class="am-btn am-btn-secondary">
       <i data-lucide="file-plus" style="width:16px;height:16px;"></i> Create Proposal
     </a>
     <button type="button" class="am-btn am-btn-primary" id="amAddOppBtn">
-      <i data-lucide="plus" style="width:16px;height:16px;"></i> Add Opportunity
+      <i data-lucide="plus" style="width:16px;height:16px;"></i> Add Proposal
     </button>
   </div>
 </div>
 
 <div class="am-card">
   <!-- Status Filter Tabs -->
-  <div class="am-status-tabs" id="oStatusTabs" role="tablist" aria-label="Opportunity Status Filters">
+  <div class="am-status-tabs" id="oStatusTabs" role="tablist" aria-label="Proposal Status Filters">
     <button type="button" class="am-status-tab <?php echo ($default_status === 'all') ? 'is-active' : ''; ?>" data-status="all">All</button>
     <button type="button" class="am-status-tab <?php echo ($default_status === '1') ? 'is-active' : ''; ?>" data-status="1">Active</button>
     <button type="button" class="am-status-tab <?php echo ($default_status === '0') ? 'is-active' : ''; ?>" data-status="0">Inactive</button>
@@ -83,7 +83,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       <thead>
         <tr>
           <th style="width:60px;">#</th>
-          <th class="is-sortable" data-sort="opportunity_title">Opportunity <i class="fa fa-sort"></i></th>
+          <th class="is-sortable" data-sort="opportunity_title">Proposal <i class="fa fa-sort"></i></th>
           <th>Seller / Owner</th>
           <th>Category</th>
           <th class="is-sortable" data-sort="opportunity_offer_price">Offer Price <i class="fa fa-sort"></i></th>
@@ -93,7 +93,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
         </tr>
       </thead>
       <tbody id="amOppsTbody">
-        <tr class="am-loading-row"><td colspan="8"><i class="fa fa-spinner fa-spin"></i> Loading opportunities...</td></tr>
+        <tr class="am-loading-row"><td colspan="8"><i class="fa fa-spinner fa-spin"></i> Loading proposals...</td></tr>
       </tbody>
     </table>
   </div>
@@ -112,7 +112,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       <form id="amOppForm">
         <div class="modal-header">
           <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-          <h4 class="modal-title" id="amOppModalTitle">Add Opportunity</h4>
+          <h4 class="modal-title" id="amOppModalTitle">Add Proposal</h4>
         </div>
         <div class="modal-body">
           <input type="hidden" name="id" id="of_id" value="">
@@ -120,7 +120,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
 
           <div class="row">
             <div class="col-sm-6 form-group">
-              <label>Opportunity Title <span style="color:#EF4444;">*</span></label>
+              <label>Proposal Title <span style="color:#EF4444;">*</span></label>
               <input type="text" name="opportunity_title" id="of_title" class="form-control" required>
             </div>
             <div class="col-sm-6 form-group">
@@ -195,10 +195,25 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
             <label>Description</label>
             <textarea name="opportunity_description" id="of_description" class="form-control" rows="3"></textarea>
           </div>
+
+          <?php
+            $ao_tag_options = array();
+            if (isset($this->db) && $this->db->table_exists('tags')) {
+              $ao_tag_options = $this->db->select('id, name, slug, status')->from('tags')->where('status', 1)->order_by('name', 'ASC')->get()->result_array();
+            }
+          ?>
+          <div class="form-group">
+            <label>Proposal Tags <small class="text-muted">(optional)</small></label>
+            <div class="am-tag-picker" id="adminModalTagPicker" data-input-name="tag_ids[]" data-placeholder="Search and select tags...">
+              <script type="application/json" class="am-tag-options"><?php echo json_encode($ao_tag_options); ?></script>
+              <script type="application/json" class="am-tag-selected">[]</script>
+            </div>
+          </div>
+          <script src="/home/assets/js/acquimer-tag-picker.js?v=1.0"></script>
         </div>
         <div class="modal-footer">
           <button type="button" class="am-btn am-btn-secondary" data-dismiss="modal">Cancel</button>
-          <button type="submit" class="am-btn am-btn-primary" id="amOppSaveBtn">Save Opportunity</button>
+          <button type="submit" class="am-btn am-btn-primary" id="amOppSaveBtn">Save Proposal</button>
         </div>
       </form>
     </div>
@@ -211,7 +226,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     <div class="modal-content">
       <div class="modal-header">
         <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-        <h4 class="modal-title">Opportunity Details</h4>
+        <h4 class="modal-title">Proposal Details</h4>
       </div>
       <div class="modal-body" id="amOppViewBody"></div>
       <div class="modal-footer">
@@ -252,7 +267,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
   }
 
   function loadOpps() {
-    $('#amOppsTbody').html('<tr class="am-loading-row"><td colspan="8"><i class="fa fa-spinner fa-spin"></i> Loading opportunities...</td></tr>');
+    $('#amOppsTbody').html('<tr class="am-loading-row"><td colspan="8"><i class="fa fa-spinner fa-spin"></i> Loading proposals...</td></tr>');
     $.ajax({
       url: '<?php echo base_url("Welcome/opportunities_data"); ?>',
       type: 'GET',
@@ -260,14 +275,14 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       data: state,
       success: function (res) {
         if (!res || res.status !== 1) {
-          $('#amOppsTbody').html('<tr><td colspan="8" style="text-align:center;color:#EF4444;padding:30px;">Failed to load opportunities.</td></tr>');
+          $('#amOppsTbody').html('<tr><td colspan="8" style="text-align:center;color:#EF4444;padding:30px;">Failed to load proposals.</td></tr>');
           return;
         }
         renderRows(res.rows || [], res.page, res.per_page);
         renderPagination(res.total, res.page, res.per_page);
       },
       error: function () {
-        $('#amOppsTbody').html('<tr><td colspan="8" style="text-align:center;color:#EF4444;padding:30px;">Network error while loading opportunities.</td></tr>');
+        $('#amOppsTbody').html('<tr><td colspan="8" style="text-align:center;color:#EF4444;padding:30px;">Network error while loading proposals.</td></tr>');
       }
     });
   }
@@ -277,8 +292,8 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       $('#amOppsTbody').html(
         '<tr><td colspan="8"><div class="am-empty-state">' +
         '<div class="am-empty-state-icon"><i class="fa fa-briefcase fa-lg"></i></div>' +
-        '<div style="font-weight:600;color:#263445;margin-bottom:4px;">No opportunities found</div>' +
-        '<div style="font-size:13px;">Try adjusting your filters or create a new opportunity.</div>' +
+        '<div style="font-weight:600;color:#263445;margin-bottom:4px;">No proposals found</div>' +
+        '<div style="font-size:13px;">Try adjusting your filters or create a new proposal.</div>' +
         '</div></td></tr>'
       );
       return;
@@ -289,7 +304,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     $.each(rows, function (i, r) {
       var stKey = (r.status !== null && r.status !== '') ? String(r.status) : '0';
       var stInfo = statusBadges[stKey] || { label: 'Unknown', cls: 'am-badge-neutral' };
-      var title = r.opportunity_title || r.company_name || 'Untitled Opportunity';
+      var title = r.opportunity_title || r.company_name || 'Untitled Proposal';
       var dates = (r.offer_start_date || '-') + ' to ' + (r.offer_end_date || '-');
 
       var nextToggle = stKey === '1' ? '0' : '1';
@@ -417,7 +432,10 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     if (window.AcquiMergeCascade) {
       window.AcquiMergeCascade.reset(document.getElementById('of_subcategory'), 'Select category first');
     }
-    $('#amOppModalTitle').text('Add Opportunity');
+    $('#amOppModalTitle').text('Add Proposal');
+    if (window.AcquiMergeTagPicker) {
+      window.AcquiMergeTagPicker.setSelected(document.getElementById('adminModalTagPicker'), []);
+    }
     $('#amOppFormError').hide();
     $('#amOppFormModal').modal('show');
   });
@@ -427,7 +445,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     $('#amOppFormError').hide();
     $.getJSON('<?php echo base_url("Welcome/opportunity_detail/"); ?>' + id, function (res) {
       if (!res || res.status !== 1) {
-        AcquiMerge.toast('Unable to load opportunity.', 'error');
+        AcquiMerge.toast('Unable to load proposal.', 'error');
         return;
       }
       var o = res.opportunity;
@@ -448,7 +466,12 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
       $('#of_end_date').val(o.offer_end_date || '');
       $('#of_status').val(o.status !== '' ? String(o.status) : '0');
       $('#of_description').val(o.opportunity_description || '');
-      $('#amOppModalTitle').text('Edit Opportunity');
+      if (window.AcquiMergeTagPicker) {
+        var tIds = Array.isArray(o.tag_ids) ? o.tag_ids : [];
+        var tExtra = Array.isArray(o.tags) ? o.tags : [];
+        window.AcquiMergeTagPicker.setSelected(document.getElementById('adminModalTagPicker'), tIds, tExtra);
+      }
+      $('#amOppModalTitle').text('Edit Proposal');
       $('#amOppFormModal').modal('show');
     });
   });
@@ -461,17 +484,17 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     $('#amOppFormError').hide();
 
     $.post('<?php echo base_url("Welcome/opportunity_save"); ?>', $(this).serialize(), function (res) {
-      $btn.prop('disabled', false).text('Save Opportunity');
+      $btn.prop('disabled', false).text('Save Proposal');
       if (res && res.status === 1) {
         $('#amOppFormModal').modal('hide');
         AcquiMerge.toast(res.msg, 'success');
         loadOpps();
       } else {
-        $('#amOppFormError').text(res && res.msg ? res.msg : 'Failed to save opportunity.').show();
+        $('#amOppFormError').text(res && res.msg ? res.msg : 'Failed to save proposal.').show();
       }
     }, 'json').fail(function () {
-      $btn.prop('disabled', false).text('Save Opportunity');
-      $('#amOppFormError').text('Server error while saving opportunity.').show();
+      $btn.prop('disabled', false).text('Save Proposal');
+      $('#amOppFormError').text('Server error while saving proposal.').show();
     });
   });
 
@@ -513,8 +536,8 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     var label = nextStatus === 1 || nextStatus === '1' ? 'Activate' : 'Deactivate';
 
     AcquiMerge.confirm({
-      title: label + ' Opportunity',
-      message: 'Are you sure you want to ' + label.toLowerCase() + ' this opportunity?',
+      title: label + ' Proposal',
+      message: 'Are you sure you want to ' + label.toLowerCase() + ' this proposal?',
       confirmText: label,
       confirmClass: nextStatus == 1 ? 'am-btn-primary' : 'am-btn-danger',
       onConfirm: function () {
@@ -540,7 +563,7 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
     var id = $(this).data('id');
     var title = $(this).data('title');
     AcquiMerge.confirm({
-      title: 'Delete Opportunity',
+      title: 'Delete Proposal',
       message: 'Are you sure you want to delete "' + title + '"?',
       confirmText: 'Delete',
       confirmClass: 'am-btn-danger',

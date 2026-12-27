@@ -1,14 +1,14 @@
 <?php
-$page_title = 'Opportunities';
+$page_title = 'Proposals';
 $this->load->view('layouts/head', array('page_title' => $page_title));
 ?>
 <section class="content-header">
           <h1>
-      Opportunities      
+      Proposals      
           </h1>
           <ol class="breadcrumb">
             <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">Opportunities</a></li>
+            <li><a href="#">Proposals</a></li>
            
           </ol>
         </section>
@@ -61,14 +61,14 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
     
     <!-- Step 2: Opportunity -->
     <div class="form-step active" id="step2">
-      <h6>Opportunity Details</h6>
+      <h6>Proposal Details</h6>
       <div class="row mb-3">
         <div class="col-md-4">
-          <label>Opportunity ID (Unique)</label>
+          <label>Proposal ID (Unique)</label>
           <input type="text" name="unique_id" value="<?php echo !empty($tax_data['unique_id']) ? $tax_data['unique_id'] : ''; ?>" class="form-control form-control-sm">
         </div>
         <div class="col-md-8">
-          <label>Opportunity Title / Name</label>
+          <label>Proposal Title / Name</label>
           <input type="text" name="opportunity_title" value="<?php echo !empty($tax_data['opportunity_title']) ? $tax_data['opportunity_title'] : ''; ?>" class="form-control form-control-sm" >
         </div>
       </div>
@@ -91,7 +91,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
     
     
               <div class="col-md-4">
-      <label class="form-label">Perposal Category</label>
+      <label class="form-label">Proposal Category</label>
       <select name="oppounity_category" class="form-control form-control-sm" style="width: 100%;">
         <option value="">Select Category</option>
         <?php 
@@ -109,7 +109,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
       
 
       <div class="mb-3">
-        <label>Opportunity Description</label>
+        <label>Proposal Description</label>
         <textarea name="opportunity_description" class="form-control form-control-sm" rows="3"><?php echo !empty($tax_data['opportunity_description']) ? $tax_data['opportunity_description'] : ''; ?></textarea>
       </div>
       
@@ -120,7 +120,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
       <div class="row mb-3">
         <div class="col-md-4">
-          <label>Opportunity Offer Price (Rs.)</label>
+          <label>Proposal Offer Price (Rs.)</label>
           <input type="number" name="opportunity_offer_price" value="<?php echo !empty($tax_data['opportunity_offer_price']) ? $tax_data['opportunity_offer_price'] : ''; ?>" class="form-control form-control-sm" >
         </div>
         <div class="col-md-4">

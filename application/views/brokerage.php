@@ -181,7 +181,7 @@ include('navbar.php');
       <div class="broker-box h-100">
         <h4><i class="fas fa-user-tie icon-yellow me-2"></i>Role of the Broker</h4>
         <ul>
-          <li><strong>Deal Origination:</strong> Source quality opportunities</li>
+          <li><strong>Deal Origination:</strong> Source quality proposals</li>
           <li><strong>Engagement:</strong> Coordinate stakeholders</li>
           <li><strong>Support:</strong> NDAs, site visits, data collection</li>
           <li><strong>Closure:</strong> Help finalize transactions</li>

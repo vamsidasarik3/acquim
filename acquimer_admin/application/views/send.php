@@ -50,13 +50,13 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
         <td>Divya Sharma</td>
         <td>divya@example.com</td>
         <td>Business Proposal</td>
-        <td>We would like to explore a deal opportunity...</td>
+        <td>We would like to explore a deal proposal...</td>
         <td>2025-07-07</td>
         <td><span class="badge bg-success">Sent</span></td>
         <td>
           <!-- View Button -->
           <button class="btn btn-sm btn-info" title="View"
-            onclick="viewSentMail('divya@example.com', 'Business Proposal', 'We would like to explore a deal opportunity...')">
+            onclick="viewSentMail('divya@example.com', 'Business Proposal', 'We would like to explore a deal proposal...')">
             <i class="bi bi-eye-fill"></i>
           </button>
        <!--delete code-->

@@ -41,6 +41,15 @@ class Welcome extends CI_Controller {
 				acquimer_ensure_email_otp_schema($this->db);
 			}
 		}
+
+		$tg_migrator = rtrim(FCPATH, '/\\') . '/database_tags_auto.php';
+		if (is_file($tg_migrator)) {
+			require_once $tg_migrator;
+			if (function_exists('acquimer_ensure_tags_schema')) {
+				acquimer_ensure_tags_schema($this->db);
+			}
+		}
+		$this->load->model('Tag_model');
     
   
 	}
@@ -286,7 +295,7 @@ public function deleteoppounity($id)
     $this->db->where('id', $id);
     $this->db->delete('oppounity'); // यहाँ अपनी सही table का नाम डालें
 
-    $this->session->set_flashdata('success', 'Opportunity deleted successfully');
+    $this->session->set_flashdata('success', 'Proposal deleted successfully');
     redirect(base_url('sellerpanel/')); // listing page पर वापस भेजो
 }
 
@@ -295,7 +304,7 @@ public function deleteinterest($id)
     $this->db->where('id', $id);
     $this->db->delete('deals_interest'); // यहाँ अपनी सही table का नाम डालें
 
-    $this->session->set_flashdata('success', 'Opportunity deleted successfully');
+    $this->session->set_flashdata('success', 'Proposal deleted successfully');
     redirect(base_url('interested')); 
 }
 public function deletedocument($id)
@@ -410,6 +419,13 @@ private function _handle_oauth_callback($provider)
         }
         if ((int)$user['status'] !== 1) {
             $this->session->set_flashdata('error', 'Your account is inactive and awaiting administrator approval.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        $user_type = strtolower(trim((string)($user['type'] ?? '')));
+        if (!in_array($user_type, array('seller', 'buyer'), true)) {
+            $this->session->set_flashdata('error', 'Your account role is incomplete and requires administrator review before login.');
             redirect(base_url('login'));
             return;
         }
@@ -894,6 +910,14 @@ public function editoppounity($id="")
         redirect(base_url('sellerpanel?tab=postoppo'));
         return;
     }
+    if ((int)$data['tax_data']['user_id'] !== (int)$subscriber_id) {
+        $this->session->set_flashdata('error', 'You do not have permission to edit this proposal.');
+        redirect(base_url('sellerpanel?tab=postoppo'));
+        return;
+    }
+
+    $data['available_tags'] = $this->Tag_model->get_selectable_tags_for_proposal((int)$id);
+    $data['selected_tag_ids'] = $this->Tag_model->get_proposal_tag_ids((int)$id);
 
     $data['taxlist']  = $this->Common_model->getAllRecords('category');
     $data['subcategories'] = !empty($data['tax_data']['category'])
@@ -2171,16 +2195,25 @@ public function verifyotp()
             return;
         }
 
+        $safe_type = strtolower(trim((string)$temp_user['type']));
+        if (!in_array($safe_type, array('seller', 'buyer'), true)) {
+            $this->db->trans_complete();
+            $this->session->set_flashdata('error', 'Invalid account type on registration. Please sign up again.');
+            redirect(base_url('signup'));
+            return;
+        }
+
         $insert_data = [
             'full_name'  => $temp_user['full_name'],
             'email'      => $temp_user['email'],
             'user_id'    => $temp_user['user_id'],
             'mobile_no'  => $temp_user['mobile_no'],
             'password'   => $temp_user['password'],
-            'type'       => $temp_user['type'],
+            'type'       => $safe_type,
             'verify_otp' => 1,
-            'status'     => 0, // Requires admin approval
-            'created_at' => $temp_user['created_at']
+            'status'     => 0, // Requires admin approval (OTP verification != Admin approval)
+            'created_at' => $temp_user['created_at'],
+            'updated_at' => date('Y-m-d H:i:s')
         ];
 
         $new_customer_id = $this->Common_model->addRecords('customerlist', $insert_data);
@@ -2198,10 +2231,33 @@ public function verifyotp()
         $this->Common_model->deleteRecords('temp_customer_signup', array('email' => $email));
         $this->db->trans_complete();
 
-        if ($this->db->trans_status() === FALSE) {
+        if ($this->db->trans_status() === FALSE || empty($new_customer_id)) {
             $this->session->set_flashdata('error', 'Unable to complete verification right now. Please try again.');
             redirect(base_url('verifyotp'));
             return;
+        }
+
+        // Send Admin approval notification ONLY after DB transaction commits cleanly.
+        // Email delivery failures are logged and never roll back user registration.
+        try {
+            $helper = rtrim(FCPATH, '/\\') . '/site_email_helper.php';
+            if (is_file($helper)) {
+                require_once $helper;
+                if (function_exists('acquimer_send_admin_approval_notification')) {
+                    $notify_user = array(
+                        'id'         => (int)$new_customer_id,
+                        'full_name'  => $insert_data['full_name'],
+                        'email'      => $insert_data['email'],
+                        'mobile_no'  => $insert_data['mobile_no'],
+                        'type'       => $insert_data['type'],
+                        'created_at' => $insert_data['created_at'],
+                    );
+                    $review_url = rtrim(base_url(), '/') . '/acquimer_admin/alluserlist';
+                    acquimer_send_admin_approval_notification($this, $notify_user, $review_url);
+                }
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Admin approval notification exception after OTP verify: ' . $e->getMessage());
         }
 
         $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts', 'oauth_signup_pending', 'oauth_signup_profile'));
@@ -2540,6 +2596,13 @@ public function login() {
             return;
         }
 
+        $user_type = strtolower(trim((string)($user['type'] ?? '')));
+        if (!in_array($user_type, array('seller', 'buyer'), true)) {
+            $this->session->set_flashdata('error', 'Your account role is incomplete and requires administrator review before login.');
+            redirect(base_url('login'));
+            return;
+        }
+
         if (!$this->_verify_and_migrate_password($user, $plain_pw)) {
             $this->session->set_flashdata('error', 'Incorrect password.');
             redirect(base_url('login'));
@@ -2790,11 +2853,24 @@ $whr1 = array('1'=>'1');
 	}
 	$data['sort_by'] = $sort;
 
+	$raw_tags_param = $this->input->get('tags');
+	if (empty($raw_tags_param)) {
+		$raw_tags_param = $this->input->get('tag');
+	}
+	$resolved_tags = $this->Tag_model->resolve_filter_tags($raw_tags_param);
+	$data['available_filter_tags'] = $this->Tag_model->get_active_tags_with_counts();
+	$data['selected_tag_ids'] = $resolved_tags['ids'];
+	$data['selected_tag_slugs'] = $resolved_tags['slugs'];
+
 	if ($cat_id > 0) {
 		$this->db->where('category', $cat_id);
 	}
 	if (!empty($selected_sub_ids)) {
 		$this->db->where_in('subcategory_id', $selected_sub_ids);
+	}
+	if (!empty($resolved_tags['ids'])) {
+		$tag_id_list = implode(',', array_map('intval', $resolved_tags['ids']));
+		$this->db->where("EXISTS (SELECT 1 FROM `proposal_tags` pt WHERE pt.proposal_id = `oppounity`.`id` AND pt.tag_id IN ({$tag_id_list}))", NULL, FALSE);
 	}
 	$this->db->where('payment', 1);
 	$this->db->where_in('status', [1, 4]);  // OR condition for status
@@ -2809,6 +2885,7 @@ $whr1 = array('1'=>'1');
 	}
 	$query = $this->db->get('oppounity');
 	$data['taxlist1'] = $query->result_array();
+	$data['proposal_tags_map'] = $this->Tag_model->get_tags_for_proposals(array_column($data['taxlist1'], 'id'));
 
 	
             $this->load->view('listingpage',$data);
@@ -2897,6 +2974,15 @@ private function _run_opportunity_filter() {
         return;
     }
 
+    $raw_tags_param = $this->input->get('tags');
+    if (empty($raw_tags_param)) {
+        $raw_tags_param = $this->input->get('tag');
+    }
+    $resolved_tags = $this->Tag_model->resolve_filter_tags($raw_tags_param);
+    $data['available_filter_tags'] = $this->Tag_model->get_active_tags_with_counts();
+    $data['selected_tag_ids'] = $resolved_tags['ids'];
+    $data['selected_tag_slugs'] = $resolved_tags['slugs'];
+
     // Build unified query
     $this->db->select('*');
     $this->db->from('oppounity');
@@ -2909,6 +2995,11 @@ private function _run_opportunity_filter() {
 
     if (!empty($selected_sub_ids)) {
         $this->db->where_in('subcategory_id', $selected_sub_ids);
+    }
+
+    if (!empty($resolved_tags['ids'])) {
+        $tag_id_list = implode(',', array_map('intval', $resolved_tags['ids']));
+        $this->db->where("EXISTS (SELECT 1 FROM `proposal_tags` pt WHERE pt.proposal_id = `oppounity`.`id` AND pt.tag_id IN ({$tag_id_list}))", NULL, FALSE);
     }
 
     if ($data['search'] !== '') {
@@ -2972,7 +3063,8 @@ private function _run_opportunity_filter() {
     $results = $this->db->get()->result_array();
 
     $data['taxlist1'] = !empty($results) ? $results : array();
-    if (($data['search'] !== '' || !empty($selected_cat_ids) || !empty($selected_sub_ids)) && empty($data['taxlist1'])) {
+    $data['proposal_tags_map'] = $this->Tag_model->get_tags_for_proposals(array_column($data['taxlist1'], 'id'));
+    if (($data['search'] !== '' || !empty($selected_cat_ids) || !empty($selected_sub_ids) || !empty($resolved_tags['ids'])) && empty($data['taxlist1'])) {
         $data['no_search_result'] = true;
     }
 
@@ -3036,8 +3128,21 @@ public function pagelisting($id = "")
     }
     $data['sort_by'] = $sort;
 
+    $raw_tags_param = $this->input->get('tags');
+    if (empty($raw_tags_param)) {
+        $raw_tags_param = $this->input->get('tag');
+    }
+    $resolved_tags = $this->Tag_model->resolve_filter_tags($raw_tags_param);
+    $data['available_filter_tags'] = $this->Tag_model->get_active_tags_with_counts();
+    $data['selected_tag_ids'] = $resolved_tags['ids'];
+    $data['selected_tag_slugs'] = $resolved_tags['slugs'];
+
     // Oppounity records
     $this->db->where('oppounity_category', $id);
+    if (!empty($resolved_tags['ids'])) {
+        $tag_id_list = implode(',', array_map('intval', $resolved_tags['ids']));
+        $this->db->where("EXISTS (SELECT 1 FROM `proposal_tags` pt WHERE pt.proposal_id = `oppounity`.`id` AND pt.tag_id IN ({$tag_id_list}))", NULL, FALSE);
+    }
     $this->db->where('payment', 1);
     $this->db->where_in('status', [1, 4]);
     if ($sort === 'oldest') {
@@ -3051,6 +3156,7 @@ public function pagelisting($id = "")
     }
     $query = $this->db->get('oppounity');
     $data['taxlist1'] = $query->result_array();
+    $data['proposal_tags_map'] = $this->Tag_model->get_tags_for_proposals(array_column($data['taxlist1'], 'id'));
 
     $this->load->view('pagelisting', $data);
 }
@@ -3698,67 +3804,124 @@ public function mybooking(){
 
 public function editprofile() {
     $this->load->helper(['form', 'url']);
+    $userdata = $this->session->userdata(USER_SESSION);
+
+    if (empty($userdata) || empty($userdata['id'])) {
+        $this->session->set_flashdata('error', 'Please log in to update your profile.');
+        redirect(base_url('login'));
+        return;
+    }
+
+    $auth_user_id = (int)$userdata['id'];
+    $current_user = $this->Common_model->getSingleRecordById('customerlist', ['id' => $auth_user_id]);
+    if (empty($current_user)) {
+        $this->session->set_flashdata('error', 'Account not found. Please log in again.');
+        redirect(base_url('login'));
+        return;
+    }
 
     if ($this->input->post()) {
-        $email = $this->input->post("email");
-
+        // Strict allowlisted fields: never accept email, type, status, plan_id, verify_otp, or user_id
         $update_data = [
-            'full_name' => $this->input->post("first_name"),
-            'password' => $this->input->post("password"),
-            'person_podition' => $this->input->post("person_podition"),
-            'company_category' => $this->input->post("company_category"),
-            'company_address' => $this->input->post("company_address"),
-            'founded_date' => $this->input->post("founded_date"),
-            'no_employees' => $this->input->post("no_employees"),
-            'company_email' => $this->input->post("company_email"),
-            'company_register_no' => $this->input->post("company_register_no"),
-            'state' => $this->input->post("state"),
-            'city' => $this->input->post("city"),
-            'company_website' => $this->input->post("company_website"),
-            'company_name' => $this->input->post("company_name"),
-            'company_type' => $this->input->post("company_type"),
-            'industary' => $this->input->post("industary"),
-             'leger_structure' => $this->input->post("leger_structure"),
-             'country' => $this->input->post("country"),
-             'address' => $this->input->post("address"),
+            'full_name'           => trim((string)$this->input->post("first_name", TRUE)),
+            'person_podition'     => trim((string)$this->input->post("person_podition", TRUE)),
+            'company_category'    => trim((string)$this->input->post("company_category", TRUE)),
+            'company_address'     => trim((string)$this->input->post("company_address", TRUE)),
+            'founded_date'        => trim((string)$this->input->post("founded_date", TRUE)),
+            'no_employees'        => trim((string)$this->input->post("no_employees", TRUE)),
+            'company_email'       => trim((string)$this->input->post("company_email", TRUE)),
+            'company_register_no' => trim((string)$this->input->post("company_register_no", TRUE)),
+            'state'               => trim((string)$this->input->post("state", TRUE)),
+            'city'                => trim((string)$this->input->post("city", TRUE)),
+            'company_website'     => trim((string)$this->input->post("company_website", TRUE)),
+            'company_name'        => trim((string)$this->input->post("company_name", TRUE)),
+            'company_type'        => trim((string)$this->input->post("company_type", TRUE)),
+            'industary'           => trim((string)$this->input->post("industary", TRUE)),
+            'leger_structure'     => trim((string)$this->input->post("leger_structure", TRUE)),
+            'country'             => trim((string)$this->input->post("country", TRUE)),
+            'address'             => trim((string)$this->input->post("address", TRUE)),
+            'updated_at'          => date('Y-m-d H:i:s'),
         ];
 
-        // Upload profile picture
+        // Only update password if non-empty, and always hash securely
+        $new_password = (string)$this->input->post("password");
+        if ($new_password !== '') {
+            if (strlen($new_password) < 8) {
+                $this->session->set_flashdata('error', 'New password must be at least 8 characters long.');
+                redirect(base_url('sellerpanel?tab=editprofile'));
+                return;
+            }
+            $update_data['password'] = password_hash($new_password, PASSWORD_DEFAULT);
+            $update_data['c_password'] = '';
+        }
+
+        // Upload profile picture with strict MIME/size check & unique encrypted filename
+        $old_avatar = !empty($current_user['profile_image']) ? (string)$current_user['profile_image'] : '';
+        $new_avatar = '';
         if (!empty($_FILES['profile_image']['name'])) {
-            $profile_pic = $this->uploadchannelfile('profile_image');
-            if (!empty($profile_pic) && $profile_pic !== 'Your uploaded image file is blank.') {
-                $update_data['profile_image'] = $profile_pic;
+            $avatar_res = $this->_validate_and_store_buyer_avatar('profile_image');
+            if (isset($avatar_res['error'])) {
+                $this->session->set_flashdata('error', $avatar_res['error']);
+                redirect(base_url('sellerpanel?tab=editprofile'));
+                return;
             }
+            $new_avatar = $avatar_res['file_name'];
+            $update_data['profile_image'] = $new_avatar;
         }
 
-        // Upload company logo
+        // Upload company logo with strict MIME/size check & unique encrypted filename
+        $old_logo = !empty($current_user['company_logo']) ? (string)$current_user['company_logo'] : '';
+        $new_logo = '';
         if (!empty($_FILES['company_logo']['name'])) {
-            $company_logo = $this->uploadchannelfile('company_logo');
-            if (!empty($company_logo) && $company_logo !== 'Your uploaded image file is blank.') {
-                $update_data['company_logo'] = $company_logo;
+            $logo_res = $this->_validate_and_store_buyer_avatar('company_logo');
+            if (isset($logo_res['error'])) {
+                if ($new_avatar !== '') {
+                    $this->_cleanup_old_avatar($new_avatar, '');
+                }
+                $this->session->set_flashdata('error', $logo_res['error']);
+                redirect(base_url('sellerpanel?tab=editprofile'));
+                return;
             }
+            $new_logo = $logo_res['file_name'];
+            $update_data['company_logo'] = $new_logo;
         }
 
-      $this->Common_model->updateRecords('customerlist', $update_data, ['email' => $email]);
+        // Strictly target ONLY the authenticated user's record by primary key ID
+        $this->db->where('id', $auth_user_id);
+        $updated = $this->db->update('customerlist', $update_data);
 
-// Refresh session data
-$new_data = $this->Common_model->getSingleRecordById('customerlist', ['email' => $email]);
-$this->session->set_userdata(USER_SESSION, $new_data);
+        if (!$updated) {
+            if ($new_avatar !== '') $this->_cleanup_old_avatar($new_avatar, '');
+            if ($new_logo !== '') $this->_cleanup_old_avatar($new_logo, '');
+            $this->session->set_flashdata('error', 'Failed to update profile. Please try again.');
+            redirect(base_url('sellerpanel?tab=editprofile'));
+            return;
+        }
 
-$this->session->set_flashdata('success', 'Your profile has been successfully updated!');
+        // Clean up replaced files only if no other user shares the filename
+        if ($new_avatar !== '') {
+            $this->_cleanup_old_avatar($old_avatar, $new_avatar);
+        }
+        if ($new_logo !== '') {
+            $this->_cleanup_old_avatar($old_logo, $new_logo);
+        }
 
-// Redirect
-redirect(base_url('sellerpanel'));
+        // Refresh session strictly for authenticated user without password hashes
+        $new_data = $this->Common_model->getSingleRecordById('customerlist', ['id' => $auth_user_id]);
+        if (!empty($new_data)) {
+            unset($new_data['password'], $new_data['c_password']);
+            $this->session->set_userdata(USER_SESSION, $new_data);
+        }
+
+        $this->session->set_flashdata('success', 'Your profile has been successfully updated!');
+        redirect(base_url('sellerpanel'));
+        return;
 
     } else {
-        $data['userdata'] = $this->session->userdata(USER_SESSION);
-       
-       
+        unset($current_user['password'], $current_user['c_password']);
+        $data['userdata'] = $current_user;
         $whr1 = array('1'=>1);
-        
-	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
-   
-       
+        $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
         $this->load->view('editprofile', $data);
     }
 }
@@ -3823,6 +3986,16 @@ private function _cleanup_old_avatar($old_filename, $new_filename) {
     $protected = array('pdummyicon.jpg', 'download.png', 'acnewicon.png', 'default.png');
     $safe_old = basename(trim((string)$old_filename));
     if ($safe_old === '' || $safe_old === $new_filename || in_array(strtolower($safe_old), $protected, true)) {
+        return;
+    }
+    // Never unlink if any other user record still references this filename
+    $shared = (int)$this->db
+        ->group_start()
+        ->where('profile_image', $safe_old)
+        ->or_where('company_logo', $safe_old)
+        ->group_end()
+        ->count_all_results('customerlist');
+    if ($shared > 0) {
         return;
     }
     $full_path = FCPATH . 'upload/channels/' . $safe_old;
@@ -5128,18 +5301,44 @@ public function saveoppounity($id = "")
         $insert_data['plan_id'] = $plan_id;
         $insert_data['payment'] = 1;
 
-        $edit_id = $this->input->post("id");
+        $edit_id = (int)$this->input->post("id");
+        if ($edit_id > 0) {
+            $owner_row = $this->db->select('id, user_id')->from('oppounity')->where('id', $edit_id)->get()->row_array();
+            if (empty($owner_row) || (int)$owner_row['user_id'] !== (int)$subscriber_id) {
+                echo json_encode(['success' => false, 'message' => 'You do not have permission to update this proposal.']);
+                return;
+            }
+        }
 
-        if (!empty($edit_id)) {
+        $tag_check = $this->Tag_model->validate_proposal_tag_ids($this->input->post('tag_ids'), $edit_id);
+        if (!$tag_check['ok']) {
+            echo json_encode(['success' => false, 'message' => $tag_check['error']]);
+            return;
+        }
+
+        $this->db->trans_start();
+        if ($edit_id > 0) {
             $this->db->where('id', $edit_id);
+            $this->db->where('user_id', $subscriber_id);
             $this->db->update('oppounity', $insert_data);
-            echo json_encode(['success' => true, 'message' => 'Opportunity updated successfully!']);
+            $saved_proposal_id = $edit_id;
+            $ok_msg = 'Proposal updated successfully!';
         } else {
             $insert_data['unique_id'] = 'OPP' . time() . rand(100, 999);  
             $insert_data['created_date'] = date('Y-m-d');
-            $this->Common_model->addRecords('oppounity', $insert_data);
-            echo json_encode(['success' => true, 'message' => 'Opportunity added successfully!']);
+            $saved_proposal_id = (int)$this->Common_model->addRecords('oppounity', $insert_data);
+            $ok_msg = 'Proposal added successfully!';
         }
+        if ($saved_proposal_id > 0) {
+            $this->Tag_model->sync_proposal_tags($saved_proposal_id, $tag_check['tag_ids']);
+        }
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === FALSE || $saved_proposal_id <= 0) {
+            echo json_encode(['success' => false, 'message' => 'Failed to save proposal. Please try again.']);
+            return;
+        }
+        echo json_encode(['success' => true, 'message' => $ok_msg]);
         return;
     }
 
@@ -7535,6 +7734,7 @@ function uploadchannelfile($key)
         'upload_path'   => "./upload/channels/",
         'allowed_types' => "gif|jpg|png|jpeg|pdf|PDF|mp4",
         'max_size'      => 204800, // in KB = 100 MB
+        'encrypt_name'  => true,
         'remove_spaces' => true
     );
 

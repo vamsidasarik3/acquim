@@ -86,14 +86,14 @@ include('navbar.php');
   <!-- Section Heading -->
   <div class="text-center mb-5">
     <h2 class="section-title">AcquiMerge – <span class="highlight-yellow">Investor Brief</span></h2>
-    <p class="text-muted">Strategic Investment Opportunities Across Multiple Sectors</p>
+    <p class="text-muted">Strategic Investment Proposals Across Multiple Sectors</p>
   </div>
 
   <!-- Why Invest -->
   <div class="info-section mb-4">
     <h4><i class="fas fa-hand-holding-usd icon-yellow me-2"></i>Why Invest with AcquiMerge?</h4>
     <ul>
-      <li><strong>Curated Opportunities:</strong> Vetted M&A and real estate deals</li>
+      <li><strong>Curated Proposals:</strong> Vetted M&A and real estate deals</li>
       <li><strong>Deal Transparency:</strong> Verified data, executive summaries</li>
       <li><strong>Confidentiality:</strong> NDA-protected data rooms</li>
       <li><strong>Sector Diversity:</strong> From manufacturing to SaaS</li>
@@ -186,7 +186,7 @@ include('navbar.php');
     <h5><i class="fas fa-user-tie icon-yellow me-2"></i>Partner with Us</h5>
     <p>
       AcquiMerge invites institutional investors, venture capitalists, and private equity firms to explore our exclusive deal flow.
-      Gain early access to vetted opportunities, market insights, and end-to-end advisory services across diverse sectors.
+      Gain early access to vetted proposals, market insights, and end-to-end advisory services across diverse sectors.
     </p>
     <p class="mt-3">
       <strong><i class="fas fa-phone-alt icon-yellow me-2"></i>Phone:</strong><br>

@@ -50,7 +50,7 @@ $ft_tagline = !empty($ft_inf['footer_tagline']) ? $ft_inf['footer_tagline'] : 'A
       </div>
 
       <div class="col-lg-2 col-md-6">
-        <h5>Opportunities</h5>
+        <h5>Proposals</h5>
         <ul>
           <li><a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Businesses for Sale</a></li>
           <li><a href="<?php echo base_url('Welcome/pagelisting/2'); ?>">Merger Deals</a></li>
@@ -91,7 +91,7 @@ $ft_tagline = !empty($ft_inf['footer_tagline']) ? $ft_inf['footer_tagline'] : 'A
 
 <footer class="mobile-footer">
   <a href="<?php echo base_url('index'); ?>" aria-label="Home"><i class="fas fa-home"></i></a>
-  <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" aria-label="Opportunities"><i class="fas fa-search"></i></a>
+  <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" aria-label="Proposals"><i class="fas fa-search"></i></a>
   <a href="<?php echo base_url('sellerpanel'); ?>" aria-label="List Business"><i class="fas fa-plus-circle"></i></a>
   <a href="<?php echo base_url('login'); ?>" aria-label="Account"><i class="fas fa-user"></i></a>
 </footer>

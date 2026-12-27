@@ -723,7 +723,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
     <div class="amf-sp-panel-header">
       <div>
         <h2 class="amf-sp-panel-title">Submitted Proposals</h2>
-        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Track active, pending, and assigned opportunities.</p>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Track active, pending, and assigned proposals.</p>
       </div>
       <span class="amf-sp-count-pill"><?php echo !empty($taxlist21) ? count($taxlist21) : 0; ?> Proposals</span>
     </div>
@@ -805,7 +805,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
     <div class="amf-sp-panel-header">
       <div>
         <h2 class="amf-sp-panel-title">Add Proposal</h2>
-        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Complete the details below to submit a new opportunity.</p>
+        <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Complete the details below to submit a new proposal.</p>
       </div>
     </div>
     <div class="alert alert-light border d-flex align-items-center gap-2 py-2 px-3 mb-3" style="font-size:13px;color:#475569;">
@@ -929,6 +929,23 @@ include(APPPATH . 'views/layouts/seller_head.php');
       </select>
     </div>
   </div>
+
+  <?php
+    $sp_tag_options = array();
+    if (isset($this->db) && $this->db->table_exists('tags')) {
+      $sp_tag_options = $this->db->select('id, name, slug, status')->from('tags')->where('status', 1)->order_by('name', 'ASC')->get()->result_array();
+    }
+  ?>
+  <div class="row mb-3">
+    <div class="col-md-12">
+      <label class="form-label">Proposal Tags <small class="text-muted">(optional — search &amp; select multiple)</small></label>
+      <div class="am-tag-picker" id="sellerProposalTagPicker" data-input-name="tag_ids[]" data-placeholder="Search and select active tags...">
+        <script type="application/json" class="am-tag-options"><?php echo json_encode($sp_tag_options); ?></script>
+        <script type="application/json" class="am-tag-selected">[]</script>
+      </div>
+    </div>
+  </div>
+  <script src="<?php echo base_url('home/assets/js/acquimer-tag-picker.js?v=1.0'); ?>"></script>
   
   <div class="row mb-3">
     <div class="col-md-4">
@@ -1491,7 +1508,7 @@ document.addEventListener("DOMContentLoaded", function() {
               </div>
 
               <ul class="amf-sp-plan-features">
-                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Opportunity Limit: <strong><?= htmlspecialchars($getdata['oppounity_limit'] ?? 'N/A', ENT_QUOTES, 'UTF-8'); ?></strong></li>
+                <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Proposal Limit: <strong><?= htmlspecialchars($getdata['oppounity_limit'] ?? 'N/A', ENT_QUOTES, 'UTF-8'); ?></strong></li>
                 <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Priority Support</li>
                 <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Access to Premium Deals</li>
                 <li><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Dashboard Reports</li>
@@ -1648,7 +1665,7 @@ document.addEventListener("DOMContentLoaded", function() {
     <tr>
       <th>#</th>
       <th>Deal ID</th>
-      <th>Opportunity Title</th>
+      <th>Proposal Title</th>
       <th>Price</th>
       <th>Status</th>
     </tr>
@@ -1695,7 +1712,7 @@ document.addEventListener("DOMContentLoaded", function() {
       <div class="amf-sp-panel-header">
         <div>
           <h2 class="amf-sp-panel-title">Proposal Status Updates</h2>
-          <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Current status across your submitted opportunities.</p>
+          <p class="text-muted mb-0 mt-1" style="font-size:12.5px;">Current status across your submitted proposals.</p>
         </div>
         <span class="amf-sp-count-pill"><?php echo !empty($taxlist21) ? count($taxlist21) : 0; ?> Updates</span>
       </div>

@@ -15,8 +15,9 @@ if (!function_exists('acquimer_email_defaults')) {
             'smtp_crypto'   => 'ssl',
             'smtp_user'     => 'vamsi@acquimer.com',
             'smtp_pass_enc' => '',
-            'from_name'     => 'AcquiMerge',
-            'from_email'    => 'vamsi@acquimer.com',
+            'from_name'           => 'AcquiMerge',
+            'from_email'          => 'vamsi@acquimer.com',
+            'admin_notify_emails' => '',
         );
     }
 }
@@ -251,5 +252,145 @@ if (!function_exists('acquimer_test_smtp_connection')) {
 
         $auth_note = ($user !== '' && $pass !== '') ? ' and authenticated' : ' (no password provided to test auth)';
         return array('ok' => true, 'msg' => "Connected{$auth_note} to {$host}:{$port} (" . strtoupper($crypto ?: 'none') . ').');
+    }
+}
+
+if (!function_exists('acquimer_get_admin_notification_recipients')) {
+    /**
+     * Resolves Admin notification recipient email(s) from centralized settings
+     * (never hardcoded in controllers):
+     *   1. settings/email -> admin_notify_emails (comma-separated list)
+     *   2. contact/form   -> enquiry_email
+     *   3. settings/email -> from_email / smtp_user
+     */
+    function acquimer_get_admin_notification_recipients($db)
+    {
+        $s = acquimer_get_email_settings($db, false);
+        $raw = trim((string)($s['admin_notify_emails'] ?? ''));
+        $emails = array();
+
+        if ($raw !== '') {
+            foreach (explode(',', $raw) as $part) {
+                $e = strtolower(trim($part));
+                if ($e !== '' && filter_var($e, FILTER_VALIDATE_EMAIL)) {
+                    $emails[$e] = $e;
+                }
+            }
+        }
+
+        if (empty($emails) && is_object($db) && $db->table_exists('site_content')) {
+            $crow = $db
+                ->select('content_json')
+                ->from('site_content')
+                ->where('page_key', 'contact')
+                ->where('section_key', 'form')
+                ->get()
+                ->row_array();
+            if (!empty($crow['content_json'])) {
+                $cdec = json_decode((string)$crow['content_json'], true);
+                if (!empty($cdec['enquiry_email'])) {
+                    foreach (explode(',', (string)$cdec['enquiry_email']) as $part) {
+                        $e = strtolower(trim($part));
+                        if ($e !== '' && filter_var($e, FILTER_VALIDATE_EMAIL)) {
+                            $emails[$e] = $e;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (empty($emails)) {
+            $fallback = strtolower(trim((string)($s['from_email'] ?: ($s['smtp_user'] ?? ''))));
+            if ($fallback !== '' && filter_var($fallback, FILTER_VALIDATE_EMAIL)) {
+                $emails[$fallback] = $fallback;
+            }
+        }
+
+        return array_values($emails);
+    }
+}
+
+if (!function_exists('acquimer_build_admin_approval_email')) {
+    function acquimer_build_admin_approval_email(array $user, $review_url)
+    {
+        $h = function ($v) {
+            return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+        };
+        $full_name = trim((string)($user['full_name'] ?? 'N/A'));
+        $email     = trim((string)($user['email'] ?? 'N/A'));
+        $mobile    = trim((string)($user['mobile_no'] ?? 'N/A'));
+        $type      = ucfirst(strtolower(trim((string)($user['type'] ?? 'Unknown'))));
+        $reg_at    = trim((string)($user['created_at'] ?? date('Y-m-d H:i:s')));
+        $safe_url  = $h($review_url);
+
+        return '<!DOCTYPE html><html><body style="margin:0;padding:24px;background:#F4F6F9;font-family:Inter,Arial,sans-serif;">'
+            . '<div style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">'
+            . '<div style="background:#0A2035;padding:22px 28px;color:#FFFFFF;border-bottom:3px solid #D9A441;">'
+            . '<h2 style="margin:0;font-size:20px;color:#D9A441;">AcquiMerge&reg; Admin Alert</h2>'
+            . '<p style="margin:4px 0 0;font-size:13px;color:rgba(255,255,255,0.82);">New User Registration &mdash; Admin Approval Required</p>'
+            . '</div>'
+            . '<div style="padding:26px 28px;">'
+            . '<p style="margin:0 0 16px;color:#1E293B;font-size:15px;line-height:1.55;">A new user has completed registration and verified their email OTP. Their account is currently <strong>Pending Approval</strong> and cannot log in until reviewed by an administrator.</p>'
+            . '<table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:14px;">'
+            . '<tr><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;width:165px;">Full Name</td><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0A2035;font-weight:600;">' . $h($full_name) . '</td></tr>'
+            . '<tr><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;">Email Address</td><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0A2035;">' . $h($email !== '' ? $email : 'N/A') . '</td></tr>'
+            . '<tr><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;">Mobile Number</td><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0A2035;">' . $h($mobile !== '' ? $mobile : 'N/A') . '</td></tr>'
+            . '<tr><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;">User Type / Role</td><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0A2035;font-weight:600;">' . $h($type) . '</td></tr>'
+            . '<tr><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;">Registration Date</td><td style="padding:9px 12px;border-bottom:1px solid #E2E8F0;color:#0A2035;">' . $h($reg_at) . '</td></tr>'
+            . '<tr><td style="padding:9px 12px;color:#64748B;">Approval Status</td><td style="padding:9px 12px;"><span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:12px;font-weight:600;">Pending Approval</span></td></tr>'
+            . '</table>'
+            . '<div style="text-align:center;margin:26px 0 8px;">'
+            . '<a href="' . $safe_url . '" style="display:inline-block;background:#D9A441;color:#0A2035;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:8px;">Review User &amp; Approve</a>'
+            . '</div>'
+            . '<p style="margin:14px 0 0;color:#64748B;font-size:12px;text-align:center;">If the button does not open, visit: ' . $safe_url . '</p>'
+            . '</div>'
+            . '<div style="background:#F8FAFC;padding:14px 28px;border-top:1px solid #E2E8F0;font-size:12px;color:#64748B;">&copy; ' . date('Y') . ' AcquiMerge&reg;. Automated Admin Notification.</div>'
+            . '</div></body></html>';
+    }
+}
+
+if (!function_exists('acquimer_send_admin_approval_notification')) {
+    /**
+     * Sends Admin approval email after a new user finishes registration + OTP verification.
+     * Deduplicated per user ID in-process; failures are logged and never throw.
+     */
+    function acquimer_send_admin_approval_notification($ci, array $user, $review_url)
+    {
+        static $sent_ids = array();
+        $uid = (int)($user['id'] ?? 0);
+        if ($uid > 0 && isset($sent_ids[$uid])) {
+            return array('ok' => true, 'skipped' => true, 'sent' => 0, 'failed' => 0);
+        }
+
+        $recipients = acquimer_get_admin_notification_recipients($ci->db ?? null);
+        if (empty($recipients)) {
+            log_message('error', 'Admin approval notification skipped: no valid recipient email configured (user_id=' . $uid . ').');
+            return array('ok' => false, 'skipped' => false, 'sent' => 0, 'failed' => 1);
+        }
+
+        $subject = 'New User Registration - Admin Approval Required';
+        $html = acquimer_build_admin_approval_email($user, $review_url);
+
+        $sent = 0;
+        $failed = 0;
+        foreach ($recipients as $to) {
+            try {
+                $res = acquimer_send_email($ci, $to, $subject, $html);
+                if (!empty($res['ok'])) {
+                    $sent++;
+                } else {
+                    $failed++;
+                    log_message('error', 'Admin approval notification failed for recipient "' . $to . '" (user_id=' . $uid . '): ' . ($res['error'] ?? 'unknown'));
+                }
+            } catch (\Throwable $e) {
+                $failed++;
+                log_message('error', 'Admin approval notification exception for "' . $to . '" (user_id=' . $uid . '): ' . $e->getMessage());
+            }
+        }
+
+        if ($uid > 0 && $sent > 0) {
+            $sent_ids[$uid] = true;
+        }
+        return array('ok' => ($sent > 0), 'skipped' => false, 'sent' => $sent, 'failed' => $failed);
     }
 }

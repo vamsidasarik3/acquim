@@ -311,7 +311,7 @@ $ref_img_url = (!empty($hc['referral']['banner_image']) && function_exists('am_s
       <input type="hidden" name="section_key" value="search">
       <input type="hidden" name="return_tab" value="search">
       <div class="am-card-header">
-        <h3 class="am-card-title"><i data-lucide="search" style="width:17px;height:17px;color:#3185C5;"></i> Opportunity Search Box</h3>
+        <h3 class="am-card-title"><i data-lucide="search" style="width:17px;height:17px;color:#3185C5;"></i> Proposal Search Box</h3>
         <label class="am-cms-switch"><input type="checkbox" name="enabled" value="1" <?php echo !empty($hc['search']['enabled']) ? 'checked' : ''; ?>> Show section</label>
       </div>
       <div class="am-card-body">
@@ -344,7 +344,7 @@ $ref_img_url = (!empty($hc['referral']['banner_image']) && function_exists('am_s
       <div class="am-card-body">
         <p class="am-cms-hint" style="margin-bottom:14px;">Numbers are calculated live from your database. Customize the four labels shown under each counter below.</p>
         <div class="row">
-          <div class="col-md-3 form-group"><label>Opportunities Label</label><input type="text" class="form-control" name="label_opps" value="<?php echo am_h($hc['stats']['label_opps'] ?? ''); ?>"></div>
+          <div class="col-md-3 form-group"><label>Proposals Label</label><input type="text" class="form-control" name="label_opps" value="<?php echo am_h($hc['stats']['label_opps'] ?? ''); ?>"></div>
           <div class="col-md-3 form-group"><label>Users Label</label><input type="text" class="form-control" name="label_users" value="<?php echo am_h($hc['stats']['label_users'] ?? ''); ?>"></div>
           <div class="col-md-3 form-group"><label>Deals Label</label><input type="text" class="form-control" name="label_deals" value="<?php echo am_h($hc['stats']['label_deals'] ?? ''); ?>"></div>
           <div class="col-md-3 form-group"><label>Verticals Label</label><input type="text" class="form-control" name="label_cats" value="<?php echo am_h($hc['stats']['label_cats'] ?? ''); ?>"></div>
@@ -380,8 +380,8 @@ $ref_img_url = (!empty($hc['referral']['banner_image']) && function_exists('am_s
   <?php
   $deal_blocks = array(
       'deals_acq' => array('title' => 'Businesses for Sale (Acquisitions)', 'mode' => 'promo'),
-      'deals_mrg' => array('title' => 'Merger Opportunities', 'mode' => 'empty'),
-      'deals_inv' => array('title' => 'Investment Opportunities', 'mode' => 'promo'),
+      'deals_mrg' => array('title' => 'Merger Proposals', 'mode' => 'empty'),
+      'deals_inv' => array('title' => 'Investment Proposals', 'mode' => 'promo'),
   );
   foreach ($deal_blocks as $dkey => $dmeta):
     $ddata = $hc[$dkey] ?? array();

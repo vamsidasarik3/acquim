@@ -17,10 +17,14 @@ $avail_subs = !empty($available_subcategories) ? $available_subcategories : (!em
 $active_cat_id = !empty($active_category['id']) ? (int)$active_category['id'] : (count($sel_cat_ids) === 1 ? $sel_cat_ids[0] : 0);
 $sort_by = !empty($sort_by) && in_array($sort_by, array('newest', 'oldest', 'price_asc', 'price_desc'), true) ? $sort_by : 'newest';
 $cur_ads_posted = trim((string)$this->input->get('ads_posted'));
+$filter_tags = !empty($available_filter_tags) && is_array($available_filter_tags) ? $available_filter_tags : array();
+$sel_tag_ids = !empty($selected_tag_ids) && is_array($selected_tag_ids) ? array_map('intval', $selected_tag_ids) : array();
+$sel_tag_slugs = !empty($selected_tag_slugs) && is_array($selected_tag_slugs) ? $selected_tag_slugs : array();
+$tags_map = !empty($proposal_tags_map) && is_array($proposal_tags_map) ? $proposal_tags_map : array();
 
 // Detect variant & page metadata
 $variant = 'acquisition';
-$page_heading = 'Acquisition Opportunities';
+$page_heading = 'Acquisition Proposals';
 $page_desc = 'Discover established businesses and verified acquisition targets across India.';
 $crumb_label = 'Acquisition';
 $price_filter_lbl = 'Asking Price (INR)';
@@ -32,7 +36,7 @@ if ($mode === 'type') {
   $cname = strtolower((string)($category_name ?? ''));
   if ($seg3_l === '2' || strpos($cname, 'merger') !== false) {
     $variant = 'merger';
-    $page_heading = 'Merger Opportunities';
+    $page_heading = 'Merger Proposals';
     $page_desc = 'Find strategic merger partners to accelerate market reach, capabilities, and scale.';
     $crumb_label = 'Merger';
     $price_filter_lbl = 'Deal Value / Turnover (INR)';
@@ -41,13 +45,13 @@ if ($mode === 'type') {
     $cta_btn = 'Propose a Merger';
   } elseif ($seg3_l === '3' || strpos($cname, 'equity') !== false || strpos($cname, 'invest') !== false) {
     $variant = 'investment';
-    $page_heading = 'Investment Opportunities';
+    $page_heading = 'Investment Proposals';
     $page_desc = 'Explore high-potential equity offerings and growth capital proposals across industries.';
     $crumb_label = 'Investment';
     $price_filter_lbl = 'Funding Required (INR)';
-    $cta_title = 'Have an Investment Opportunity?';
+    $cta_title = 'Have an Investment Proposal?';
     $cta_desc = 'Connect directly with registered investors seeking promising equity partnerships.';
-    $cta_btn = 'List Your Investment Opportunity';
+    $cta_btn = 'List Your Investment Proposal';
   }
 } elseif ($mode === 'industry') {
   $ind_name = 'Industry';
@@ -58,12 +62,12 @@ if ($mode === 'type') {
     $ind_row = $this->Common_model->getSingleRecordById('category', array('id' => (int)$seg3_l));
     if (!empty($ind_row['category_name'])) $ind_name = $ind_row['category_name'];
   }
-  $page_heading = $ind_name . ' Opportunities';
-  $page_desc = 'Browse active acquisitions, mergers, and investment opportunities in ' . $ind_name . '.';
+  $page_heading = $ind_name . ' Proposals';
+  $page_desc = 'Browse active acquisitions, mergers, and investment proposals in ' . $ind_name . '.';
   $crumb_label = $ind_name;
 } elseif ($mode === 'search') {
   $page_heading = 'Search Results';
-  $page_desc = 'Filtered marketplace opportunities matching your criteria.';
+  $page_desc = 'Filtered marketplace proposals matching your criteria.';
   $crumb_label = 'Search Results';
 }
 
@@ -129,7 +133,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
     <nav aria-label="breadcrumb">
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="<?php echo base_url('index'); ?>">Home</a></li>
-        <li class="breadcrumb-item"><a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Opportunities</a></li>
+        <li class="breadcrumb-item"><a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Proposals</a></li>
         <li class="breadcrumb-item active" aria-current="page"><?php echo htmlspecialchars($crumb_label, ENT_QUOTES, 'UTF-8'); ?></li>
       </ol>
     </nav>
@@ -150,7 +154,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
   <div class="container">
     <div class="amf-type-tabs">
       <a href="<?php echo base_url('welcome/filterpage1'); ?>" class="amf-type-tab <?php echo ($mode === 'search' || $mode === 'industry') ? 'is-active' : ''; ?>">
-        <i class="fa-solid fa-layer-group"></i> All Opportunities <span class="amf-tab-count"><?php echo $cnt_all; ?></span>
+        <i class="fa-solid fa-layer-group"></i> All Proposals <span class="amf-tab-count"><?php echo $cnt_all; ?></span>
       </a>
       <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="amf-type-tab <?php echo ($mode === 'type' && $variant === 'acquisition') ? 'is-active' : ''; ?>">
         <i class="fa-solid fa-building-columns"></i> Acquisition <span class="amf-tab-count"><?php echo $cnt_acq; ?></span>
@@ -209,10 +213,75 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
     </div>
   <?php endif; ?>
 
+  <?php if (!empty($filter_tags)): ?>
+    <style>
+      .amf-tag-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px;padding:12px 14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;}
+      .amf-tag-bar-lbl{font-size:12.5px;font-weight:700;color:#0a2035;margin-right:4px;display:inline-flex;align-items:center;gap:6px;}
+      .amf-tag-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12.8px;font-weight:500;text-decoration:none;transition:all .16s ease;cursor:pointer;}
+      .amf-tag-pill:hover{border-color:#0a2035;color:#0a2035;background:#f8fafc;transform:translateY(-1px);}
+      .amf-tag-pill.is-active{background:#0a2035;border-color:#d9a441;color:#fff;box-shadow:0 2px 6px rgba(10,32,53,.16);}
+      .amf-tag-pill-cnt{font-size:11px;padding:1px 6px;border-radius:999px;background:#f1f5f9;color:#475569;}
+      .amf-tag-pill.is-active .amf-tag-pill-cnt{background:rgba(217,164,65,.22);color:#fde68a;}
+      .amf-tag-clear-link{margin-left:auto;font-size:12.5px;font-weight:600;color:#b45309;text-decoration:none;}
+      .amf-tag-clear-link:hover{text-decoration:underline;}
+      @media (max-width:576px){.amf-tag-bar{padding:10px;}.amf-tag-pill{padding:5px 11px;font-size:12px;}}
+    </style>
+    <div class="amf-tag-bar" id="amfTagFilterBar" role="region" aria-label="Filter Proposals by Tag">
+      <span class="amf-tag-bar-lbl"><i class="fa-solid fa-hashtag" style="color:var(--am-gold-dark);"></i>Tags:</span>
+      <?php
+        $all_tags_params = $base_query;
+        unset($all_tags_params['tags'], $all_tags_params['tag'], $all_tags_params['page']);
+        $all_tags_url = amf_build_listing_url(current_url(), $all_tags_params);
+      ?>
+      <a href="<?php echo htmlspecialchars($all_tags_url, ENT_QUOTES, 'UTF-8'); ?>"
+         class="amf-tag-pill <?php echo empty($sel_tag_ids) ? 'is-active' : ''; ?>"
+         aria-pressed="<?php echo empty($sel_tag_ids) ? 'true' : 'false'; ?>">
+        All
+      </a>
+      <?php foreach ($filter_tags as $ft):
+        $ft_id = (int)$ft['id'];
+        $ft_slug = (string)$ft['slug'];
+        $ft_cnt = (int)$ft['listing_count'];
+        $ft_active = in_array($ft_id, $sel_tag_ids, true);
+
+        // Toggle this tag in current multi-select list (ANY-tag matching)
+        $next_slugs = $sel_tag_slugs;
+        if ($ft_active) {
+          $next_slugs = array_values(array_filter($next_slugs, function ($s) use ($ft_slug) {
+            return strtolower($s) !== strtolower($ft_slug);
+          }));
+        } else {
+          $next_slugs[] = $ft_slug;
+        }
+        $next_params = $base_query;
+        unset($next_params['tag'], $next_params['page']);
+        if (!empty($next_slugs)) {
+          $next_params['tags'] = implode(',', array_unique($next_slugs));
+        } else {
+          unset($next_params['tags']);
+        }
+        $ft_url = amf_build_listing_url(current_url(), $next_params);
+      ?>
+        <a href="<?php echo htmlspecialchars($ft_url, ENT_QUOTES, 'UTF-8'); ?>"
+           class="amf-tag-pill <?php echo $ft_active ? 'is-active' : ''; ?>"
+           data-tag-slug="<?php echo htmlspecialchars($ft_slug, ENT_QUOTES, 'UTF-8'); ?>"
+           aria-pressed="<?php echo $ft_active ? 'true' : 'false'; ?>">
+          <?php echo htmlspecialchars($ft['name'], ENT_QUOTES, 'UTF-8'); ?>
+          <span class="amf-tag-pill-cnt"><?php echo $ft_cnt; ?></span>
+        </a>
+      <?php endforeach; ?>
+      <?php if (!empty($sel_tag_ids)): ?>
+        <a href="<?php echo htmlspecialchars($all_tags_url, ENT_QUOTES, 'UTF-8'); ?>" class="amf-tag-clear-link">
+          <i class="fa-solid fa-xmark me-1"></i>Clear Tags
+        </a>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
   <!-- Mobile Filter Drawer Trigger -->
   <div class="d-lg-none mb-3">
     <button class="amf-btn amf-btn-navy w-100" type="button" data-bs-toggle="offcanvas" data-bs-target="#amfMobileFilters">
-      <i class="fa-solid fa-sliders"></i> Filter Opportunities
+      <i class="fa-solid fa-sliders"></i> Filter Proposals
     </button>
   </div>
 
@@ -346,7 +415,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
             $price_num = (float)preg_replace('/[^0-9.]/', '', (string)($opp['opportunity_offer_price'] ?? '0'));
         ?>
           <div class="col-md-6 col-xl-4 amf-list-col" data-id="<?php echo (int)$opp['id']; ?>" data-price="<?php echo $price_num; ?>">
-            <?php $this->load->view('partials/opportunity_card', array('opp' => $opp, 'variant' => $row_var, 'card_idx' => $i)); ?>
+            <?php $this->load->view('partials/opportunity_card', array('opp' => $opp, 'variant' => $row_var, 'card_idx' => $i, 'opp_tags' => isset($tags_map[(int)$opp['id']]) ? $tags_map[(int)$opp['id']] : array())); ?>
           </div>
         <?php endforeach; ?>
 
@@ -367,7 +436,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
             <div class="amf-empty">
               <i class="fa-solid fa-magnifying-glass"></i>
               <h5>No Matching Proposals Found</h5>
-              <p class="text-muted mb-3">Try broadening your filters or check another opportunity category.</p>
+              <p class="text-muted mb-3">Try broadening your filters or check another proposal category.</p>
               <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="amf-btn amf-btn-gold">Clear Filters</a>
             </div>
           </div>
@@ -398,7 +467,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
 <!-- Mobile Filter Offcanvas Drawer -->
 <div class="offcanvas offcanvas-start" tabindex="-1" id="amfMobileFilters" aria-labelledby="amfMobileFiltersLabel">
   <div class="offcanvas-header" style="background:var(--am-navy);color:#fff;">
-    <h5 class="offcanvas-title" id="amfMobileFiltersLabel" style="color:#fff;font-family:var(--am-font-serif);">Filter Opportunities</h5>
+    <h5 class="offcanvas-title" id="amfMobileFiltersLabel" style="color:#fff;font-family:var(--am-font-serif);">Filter Proposals</h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
   </div>
   <div class="offcanvas-body" id="amfMobileFilterTarget"></div>
@@ -433,6 +502,15 @@ function amfApplyFilters(rootEl) {
   var sortSel = document.getElementById('amfSortSelect');
   if (sortSel && sortSel.value && sortSel.value !== 'newest') {
     params.append('sort', sortSel.value);
+  }
+
+  var activeTagSlugs = [];
+  document.querySelectorAll('#amfTagFilterBar .amf-tag-pill.is-active[data-tag-slug]').forEach(function (el) {
+    var s = el.getAttribute('data-tag-slug');
+    if (s) activeTagSlugs.push(s);
+  });
+  if (activeTagSlugs.length > 0) {
+    params.append('tags', activeTagSlugs.join(','));
   }
 
   window.location.href = "<?php echo base_url('welcome/filterpage'); ?>?" + params.toString();

@@ -36,6 +36,15 @@ class Welcome extends CI_Controller {
 				acquimer_ensure_email_otp_schema($this->db);
 			}
 		}
+
+		$tg_migrator = dirname(rtrim(FCPATH, '/\\')) . '/database_tags_auto.php';
+		if (is_file($tg_migrator)) {
+			require_once $tg_migrator;
+			if (function_exists('acquimer_ensure_tags_schema')) {
+				acquimer_ensure_tags_schema($this->db);
+			}
+		}
+		$this->load->model('Tag_model');
     
 	}
 
@@ -518,7 +527,7 @@ public function dashboard(){
      $full_name = trim((string)$this->input->post('full_name', TRUE));
      $email     = trim((string)$this->input->post('email', TRUE));
      $mobile_no = trim((string)$this->input->post('mobile_no', TRUE));
-     $type      = trim((string)$this->input->post('type', TRUE));
+     $type      = strtolower(trim((string)$this->input->post('type', TRUE)));
      $status    = ($this->input->post('status') !== null) ? (int)$this->input->post('status') : 1;
      $password  = (string)$this->input->post('password');
      $company   = trim((string)$this->input->post('company_name', TRUE));
@@ -526,6 +535,13 @@ public function dashboard(){
      if ($full_name === '' || $email === '' || $type === '') {
          echo json_encode(array('status' => 0, 'msg' => 'Full name, email, and user type are required.'));
          exit;
+     }
+     if (!in_array($type, array('seller', 'buyer'), true)) {
+         echo json_encode(array('status' => 0, 'msg' => 'Invalid user type. Allowed values are Seller or Buyer.'));
+         exit;
+     }
+     if (!in_array($status, array(0, 1), true)) {
+         $status = 0;
      }
      if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
          echo json_encode(array('status' => 0, 'msg' => 'Please enter a valid email address.'));
@@ -565,17 +581,30 @@ public function dashboard(){
      );
 
      if ($password !== '') {
-         $payload['password']   = md5($password);
-         $payload['c_password'] = md5($password);
+         $payload['password']   = password_hash($password, PASSWORD_DEFAULT);
+         $payload['c_password'] = '';
      }
+     $payload['updated_at'] = date('Y-m-d H:i:s');
 
      if (!empty($_FILES['profile_image']['name']) && $_FILES['profile_image']['size'] > 0) {
          $upload_dir = FCPATH . 'upload/channels/';
          if (!is_dir($upload_dir)) {
              mkdir($upload_dir, 0755, true);
          }
+         $tmp_path = $_FILES['profile_image']['tmp_name'];
+         $allowed_mimes = array('image/jpeg', 'image/png', 'image/gif', 'image/webp');
+         $detected_mime = '';
+         if (function_exists('finfo_open')) {
+             $finfo = finfo_open(FILEINFO_MIME_TYPE);
+             if ($finfo) {
+                 $detected_mime = (string)finfo_file($finfo, $tmp_path);
+                 finfo_close($finfo);
+             }
+         } elseif (function_exists('mime_content_type')) {
+             $detected_mime = (string)@mime_content_type($tmp_path);
+         }
          $ext = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
-         if (!in_array($ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true)) {
+         if (!in_array($ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true) || !in_array($detected_mime, $allowed_mimes, true) || @getimagesize($tmp_path) === FALSE) {
              echo json_encode(array('status' => 0, 'msg' => 'Invalid profile image format.'));
              exit;
          }
@@ -583,8 +612,8 @@ public function dashboard(){
              echo json_encode(array('status' => 0, 'msg' => 'Profile image must be under 2 MB.'));
              exit;
          }
-         $fname = 'user_' . time() . '_' . mt_rand(100, 999) . '.' . $ext;
-         if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $upload_dir . $fname)) {
+         $fname = 'user_' . ($id > 0 ? $id . '_' : '') . bin2hex(random_bytes(8)) . '.' . $ext;
+         if (move_uploaded_file($tmp_path, $upload_dir . $fname)) {
              $payload['profile_image'] = $fname;
          }
      }
@@ -628,7 +657,7 @@ public function dashboard(){
      if ($opp_cnt > 0 || $biz_cnt > 0) {
          echo json_encode(array(
              'status' => 0,
-             'msg'    => "Cannot delete user: {$opp_cnt} opportunity(ies) and {$biz_cnt} business(es) are linked to this account. Deactivate the user instead."
+             'msg'    => "Cannot delete user: {$opp_cnt} proposal(s) and {$biz_cnt} business(es) are linked to this account. Deactivate the user instead."
          ));
          exit;
      }
@@ -811,36 +840,62 @@ public function contentlist(){
 
 public function createseller($id = "")
 {
+    $this->_require_admin();
     $data = array();
 
     if (isset($_POST) && !empty($_POST)) {
+        $edit_id   = !empty($_POST['id']) ? (int)$_POST['id'] : 0;
+        $full_name = trim((string)$this->input->post('full_name', TRUE));
+        $email     = strtolower(trim((string)$this->input->post('email', TRUE)));
+        $user_id   = trim((string)$this->input->post('user_id', TRUE));
+        $mobile_no = trim((string)$this->input->post('mobile_no', TRUE));
+        $password  = (string)$this->input->post('password');
 
-        $insert_data = array(
-            'full_name'   => $_POST["full_name"],
-            'email'       => $_POST["email"],
-            'user_id'     => $_POST["user_id"],
-            'mobile_no'     => $_POST["mobile_no"],
-            'password'    => md5($_POST["password"]),
-            'c_password'  => md5($_POST["c_password"]),
-            'type'        => 'seller',
-            'created_by'  => 'Admin',
-            'status'      => '1',
-            'plan_id'     => '1',
-            'verify_otp'  => '1'
-        );
-
-        if (empty($_POST['id'])) {
-            $exists = $this->Common_model->getSingleRecordById('customerlist', array('user_id' => $_POST['user_id']));
-            if (!empty($exists)) {
-                // Show an alert message and stop execution
-                echo "<script>alert('User ID already exists! Please choose a different one.'); window.history.back();</script>";
-                exit;
-            }
+        if ($full_name === '' || $email === '' || $user_id === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->session->set_flashdata('error', 'Valid name, email, and User ID are required.');
+            redirect(base_url('createseller' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
         }
 
-        if (!empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
+        // Check email & user_id uniqueness
+        $this->db->where('LOWER(email) =', $email);
+        if ($edit_id > 0) $this->db->where('id !=', $edit_id);
+        if ($this->db->count_all_results('customerlist') > 0) {
+            echo "<script>alert('Email already exists! Please choose a different one.'); window.history.back();</script>";
+            exit;
+        }
+
+        $this->db->where('user_id', $user_id);
+        if ($edit_id > 0) $this->db->where('id !=', $edit_id);
+        if ($this->db->count_all_results('customerlist') > 0) {
+            echo "<script>alert('User ID already exists! Please choose a different one.'); window.history.back();</script>";
+            exit;
+        }
+
+        $insert_data = array(
+            'full_name'  => $full_name,
+            'email'      => $email,
+            'user_id'    => $user_id,
+            'mobile_no'  => $mobile_no,
+            'type'       => 'seller',
+            'updated_at' => date('Y-m-d H:i:s'),
+        );
+
+        if ($password !== '') {
+            $insert_data['password']   = password_hash($password, PASSWORD_DEFAULT);
+            $insert_data['c_password'] = '';
+        } elseif ($edit_id === 0) {
+            echo "<script>alert('Password is required for new sellers.'); window.history.back();</script>";
+            exit;
+        }
+
+        if ($edit_id > 0) {
+            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $edit_id));
         } else {
+            $insert_data['created_by'] = 'Admin';
+            $insert_data['status']     = '1';
+            $insert_data['plan_id']    = '1';
+            $insert_data['verify_otp'] = '1';
             $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
         }
 
@@ -1179,14 +1234,28 @@ public function createperposal($id = "")
         $insert_data['status'] = 1;
         $insert_data['payment'] = 1;
 
-        // Insert or update
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('oppounity', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('oppounity', $insert_data);
+        $edit_id = !empty($_POST['id']) ? (int)$_POST['id'] : 0;
+        $tag_check = $this->Tag_model->validate_proposal_tag_ids($this->input->post('tag_ids'), $edit_id);
+        if (!$tag_check['ok']) {
+            $this->session->set_flashdata('error', $tag_check['error']);
+            redirect(base_url('createperposal' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
         }
 
-        if ($result_id) {
+        // Insert or update inside a transaction with tags
+        $this->db->trans_start();
+        if ($edit_id > 0) {
+            $this->Common_model->updateRecords('oppounity', $insert_data, array('id' => $edit_id));
+            $saved_proposal_id = $edit_id;
+        } else {
+            $saved_proposal_id = (int)$this->Common_model->addRecords('oppounity', $insert_data);
+        }
+        if ($saved_proposal_id > 0) {
+            $this->Tag_model->sync_proposal_tags($saved_proposal_id, $tag_check['tag_ids']);
+        }
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() !== FALSE && $saved_proposal_id > 0) {
             redirect(base_url('activeopportunitie'));
         }
     }
@@ -1196,6 +1265,8 @@ public function createperposal($id = "")
         $whr = array('id' => $id);
         $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', $whr);
     }
+    $data['available_tags'] = $this->Tag_model->get_selectable_tags_for_proposal((int)$id);
+    $data['selected_tag_ids'] = !empty($id) ? $this->Tag_model->get_proposal_tag_ids((int)$id) : array();
 
     $whr1 = array('1' => '1');
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'DESC', $whr1);
@@ -2011,7 +2082,7 @@ public function opportunity_detail($id = "")
     header('Content-Type: application/json');
     $oid = (int)$id;
     if ($oid <= 0) {
-        echo json_encode(array('status' => 0, 'msg' => 'Invalid opportunity ID.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Invalid proposal ID.'));
         exit;
     }
 
@@ -2024,9 +2095,12 @@ public function opportunity_detail($id = "")
     $opp = $this->db->get()->row_array();
 
     if (empty($opp)) {
-        echo json_encode(array('status' => 0, 'msg' => 'Opportunity not found.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Proposal not found.'));
         exit;
     }
+
+    $opp['tags'] = $this->Tag_model->get_proposal_tags($oid);
+    $opp['tag_ids'] = array_map(function ($t) { return (int)$t['id']; }, $opp['tags']);
 
     echo json_encode(array('status' => 1, 'opportunity' => $opp));
     exit;
@@ -2049,13 +2123,19 @@ public function opportunity_save()
     $status      = trim((string)$this->input->post('status', TRUE));
 
     if ($title === '' || $category <= 0) {
-        echo json_encode(array('status' => 0, 'msg' => 'Opportunity title and category are required.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Proposal title and category are required.'));
         exit;
     }
 
     $pair = $this->_validate_admin_category_pair($category, $this->input->post('subcategory_id'), true);
     if (!$pair['ok']) {
         echo json_encode(array('status' => 0, 'msg' => $pair['error']));
+        exit;
+    }
+
+    $tag_check = $this->Tag_model->validate_proposal_tag_ids($this->input->post('tag_ids'), $id);
+    if (!$tag_check['ok']) {
+        echo json_encode(array('status' => 0, 'msg' => $tag_check['error']));
         exit;
     }
 
@@ -2075,7 +2155,8 @@ public function opportunity_save()
     $this->db->trans_start();
     if ($id > 0) {
         $this->Common_model->updateRecords('oppounity', $payload, array('id' => $id));
-        $msg = 'Opportunity updated successfully.';
+        $saved_id = $id;
+        $msg = 'Proposal updated successfully.';
     } else {
         $defaults = array(
             'unique_id' => 'OPP' . strtoupper(substr(md5(uniqid((string)mt_rand(), true)), 0, 6)),
@@ -2096,17 +2177,92 @@ public function opportunity_save()
         );
         $insert_payload = array_merge($defaults, $payload);
         $insert_payload['opportunity_offer_price'] = (int)preg_replace('/[^0-9]/', '', (string)$price);
-        $this->Common_model->addRecords('oppounity', $insert_payload);
-        $msg = 'Opportunity created successfully.';
+        $saved_id = (int)$this->Common_model->addRecords('oppounity', $insert_payload);
+        $msg = 'Proposal created successfully.';
+    }
+    if ($saved_id > 0) {
+        $this->Tag_model->sync_proposal_tags($saved_id, $tag_check['tag_ids']);
     }
     $this->db->trans_complete();
 
     if ($this->db->trans_status() === FALSE) {
-        echo json_encode(array('status' => 0, 'msg' => 'Failed to save opportunity.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Failed to save proposal.'));
         exit;
     }
 
     echo json_encode(array('status' => 1, 'msg' => $msg));
+    exit;
+}
+
+// =========================================================================
+// Proposal Tags Management (Admin)
+// =========================================================================
+public function taglist()
+{
+    $this->_require_admin();
+    $search = trim((string)$this->input->get('q', TRUE));
+    $status = $this->input->get('status', TRUE);
+    $data['tags'] = $this->Tag_model->get_all_tags($search, ($status === '0' || $status === '1') ? $status : null);
+    $this->load->view('taglist', $data);
+}
+
+public function get_tags_json()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+    $search = trim((string)$this->input->get('q', TRUE));
+    echo json_encode(array('status' => 1, 'tags' => $this->Tag_model->get_active_tags($search)));
+    exit;
+}
+
+public function tag_save()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+    $id          = (int)$this->input->post('id');
+    $name        = (string)$this->input->post('name', TRUE);
+    $slug        = (string)$this->input->post('slug', TRUE);
+    $description = (string)$this->input->post('description', TRUE);
+    $status      = $this->input->post('status', TRUE);
+
+    $res = $this->Tag_model->save_tag($name, $slug, $description, ($status === '0' ? 0 : 1), $id);
+    if (!$res['ok']) {
+        http_response_code(422);
+        echo json_encode(array('status' => 0, 'msg' => $res['msg']));
+        exit;
+    }
+    echo json_encode(array('status' => 1, 'id' => $res['id'], 'msg' => $res['msg']));
+    exit;
+}
+
+public function tag_status()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+    $id     = (int)$this->input->post('id');
+    $status = (int)$this->input->post('status');
+    $res = $this->Tag_model->set_tag_status($id, $status);
+    if (!$res['ok']) {
+        http_response_code(422);
+        echo json_encode(array('status' => 0, 'msg' => $res['msg']));
+        exit;
+    }
+    echo json_encode(array('status' => 1, 'new_status' => $res['status'], 'msg' => $res['msg']));
+    exit;
+}
+
+public function tag_delete()
+{
+    $this->_require_admin(true);
+    header('Content-Type: application/json; charset=utf-8');
+    $id = (int)$this->input->post('id');
+    $res = $this->Tag_model->delete_tag($id);
+    if (!$res['ok']) {
+        http_response_code(409);
+        echo json_encode(array('status' => 0, 'msg' => $res['msg']));
+        exit;
+    }
+    echo json_encode(array('status' => 1, 'msg' => $res['msg']));
     exit;
 }
 
@@ -2117,7 +2273,7 @@ public function opportunity_delete()
 
     $id = (int)$this->input->post('id');
     if ($id <= 0) {
-        echo json_encode(array('status' => 0, 'msg' => 'Invalid opportunity ID.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Invalid proposal ID.'));
         exit;
     }
 
@@ -2126,11 +2282,11 @@ public function opportunity_delete()
     $this->db->trans_complete();
 
     if ($this->db->trans_status() === FALSE) {
-        echo json_encode(array('status' => 0, 'msg' => 'Failed to delete opportunity.'));
+        echo json_encode(array('status' => 0, 'msg' => 'Failed to delete proposal.'));
         exit;
     }
 
-    echo json_encode(array('status' => 1, 'msg' => 'Opportunity deleted successfully.'));
+    echo json_encode(array('status' => 1, 'msg' => 'Proposal deleted successfully.'));
     exit;
 }
 
@@ -3566,58 +3722,65 @@ public function studentlist()
 	}
 	  public function activeuseredit($id="")
 	{
- $data = array();
+		$this->_require_admin();
+		$data = array();
 		if(isset($_POST) && !empty($_POST)){
+			$edit_id = !empty($_POST['id']) ? (int)$_POST['id'] : 0;
 			$insert_data = array();
-			
-		 foreach ($_FILES as $key => $value){
-			        
-			        if($value['size'] > 0) {
-						$filearraydata = $this->uploadchannelfile($key);
-			            $filearray[$key] = $filearraydata;
-			        }else{
-			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
-			        }
-			    }
-			    foreach ($_FILES as $key => $value){
-			        
-			        if($value['size'] > 0) {
-						$filearraydata = $this->uploadchannelfile($key);
-			            $filearray[$key] = $filearraydata;
-			        }else{
-			            $this->session->set_flashdata('error_fileupload', 'File size is empty!');
-			        }
-			    }
-			    
-			    	
-				if(isset($filearray['profile_image'])) {
+			$filearray = array();
+
+			foreach ($_FILES as $key => $value){
+				if($value['size'] > 0) {
+					$filearraydata = $this->uploadchannelfile($key);
+					if (!empty($filearraydata) && is_string($filearraydata)) {
+						$filearray[$key] = $filearraydata;
+					}
+				}
+			}
+
+			if(isset($filearray['profile_image'])) {
 				$insert_data['profile_image'] = $filearray['profile_image'];
 			}
-				if(isset($filearray['company_logo'])) {
+			if(isset($filearray['company_logo'])) {
 				$insert_data['company_logo'] = $filearray['company_logo'];
 			}
-                    	$insert_data['full_name'] = $_POST["full_name"];
-                    	$insert_data['email'] = $_POST["email"];
-                    	$insert_data['password'] = $_POST["password"];
-                    	$insert_data['person_podition'] =$_POST["person_podition"];
-                    		$insert_data['company_category'] =$_POST["company_category"];
-                    			$insert_data['founded_date'] =$_POST["founded_date"];
-                    			$insert_data['no_employees'] =$_POST["no_employees"];
-                    				$insert_data['company_email'] =$_POST["company_email"];
-                    	
-                    		$insert_data['company_register_no'] =$_POST["company_register_no"];
-                    		$insert_data['company_address'] =$_POST["company_address"];
-                    			$insert_data['city'] =$_POST["city"];
-                    			$insert_data['state'] =$_POST["state"];
-                    	$insert_data['zipcode'] =$_POST["zipcode"];
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('customerlist',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('customerlist',$insert_data);
-			
+
+			$insert_data['full_name']           = trim((string)$this->input->post("full_name", TRUE));
+			$insert_data['email']               = strtolower(trim((string)$this->input->post("email", TRUE)));
+			$insert_data['person_podition']     = trim((string)$this->input->post("person_podition", TRUE));
+			$insert_data['company_category']    = trim((string)$this->input->post("company_category", TRUE));
+			$insert_data['founded_date']        = trim((string)$this->input->post("founded_date", TRUE));
+			$insert_data['no_employees']        = trim((string)$this->input->post("no_employees", TRUE));
+			$insert_data['company_email']       = trim((string)$this->input->post("company_email", TRUE));
+			$insert_data['company_register_no'] = trim((string)$this->input->post("company_register_no", TRUE));
+			$insert_data['company_address']     = trim((string)$this->input->post("company_address", TRUE));
+			$insert_data['city']                = trim((string)$this->input->post("city", TRUE));
+			$insert_data['state']               = trim((string)$this->input->post("state", TRUE));
+			$insert_data['zipcode']             = trim((string)$this->input->post("zipcode", TRUE));
+			$insert_data['updated_at']          = date('Y-m-d H:i:s');
+
+			$new_pw = (string)$this->input->post('password');
+			if ($new_pw !== '') {
+				$insert_data['password']   = password_hash($new_pw, PASSWORD_DEFAULT);
+				$insert_data['c_password'] = '';
 			}
-			        if ($result_id) {
+
+			$posted_type = strtolower(trim((string)$this->input->post('type', TRUE)));
+			if (in_array($posted_type, array('seller', 'buyer'), true)) {
+				$insert_data['type'] = $posted_type;
+			} elseif ($edit_id === 0) {
+				$insert_data['type'] = 'seller';
+			}
+
+			if ($edit_id > 0){
+				$result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $edit_id));
+			} else {
+				$insert_data['created_by'] = 'Admin';
+				$insert_data['verify_otp'] = '1';
+				$insert_data['status']     = '1';
+				$result_id = $this->Common_model->addRecords('customerlist', $insert_data);
+			}
+			if ($result_id) {
             redirect(base_url('activeuserlist'));
         } 
 
@@ -3995,6 +4158,8 @@ function uploadchannelfile($key)
 				'upload_path' => "./upload/channels/",
 
 				'allowed_types' => "gif|jpg|png|jpeg|pdf|mp4",
+
+				'encrypt_name' => TRUE,
 
 				/*'overwrite' => TRUE*/
 
@@ -4662,8 +4827,22 @@ public function email_settings()
         $crypto     = strtolower(trim((string)$this->input->post('smtp_crypto', TRUE)));
         $user       = trim((string)$this->input->post('smtp_user', TRUE));
         $plain_pass = (string)$this->input->post('smtp_pass', FALSE);
-        $from_name  = trim((string)$this->input->post('from_name', TRUE));
-        $from_email = trim((string)$this->input->post('from_email', TRUE));
+        $from_name           = trim((string)$this->input->post('from_name', TRUE));
+        $from_email          = trim((string)$this->input->post('from_email', TRUE));
+        $admin_notify_raw    = trim((string)$this->input->post('admin_notify_emails', TRUE));
+        $valid_notify_emails = array();
+        if ($admin_notify_raw !== '') {
+            foreach (explode(',', $admin_notify_raw) as $ne) {
+                $ne = strtolower(trim($ne));
+                if ($ne === '') continue;
+                if (!filter_var($ne, FILTER_VALIDATE_EMAIL)) {
+                    $this->session->set_flashdata('error', 'Invalid Admin Notification Email: ' . $ne);
+                    redirect(base_url('email_settings'));
+                    return;
+                }
+                $valid_notify_emails[$ne] = $ne;
+            }
+        }
 
         if (!in_array($crypto, array('ssl', 'tls', 'none'), true)) {
             $crypto = 'ssl';
@@ -4705,8 +4884,9 @@ public function email_settings()
             'smtp_crypto'   => $crypto,
             'smtp_user'     => substr($user, 0, 180),
             'smtp_pass_enc' => $pass_enc,
-            'from_name'     => substr($from_name, 0, 120),
-            'from_email'    => substr($from_email, 0, 255),
+            'from_name'           => substr($from_name, 0, 120),
+            'from_email'          => substr($from_email, 0, 255),
+            'admin_notify_emails' => substr(implode(', ', array_values($valid_notify_emails)), 0, 500),
         );
 
         $saved = $this->Site_content_model->save_section('settings', 'email', $payload, $admin_id);

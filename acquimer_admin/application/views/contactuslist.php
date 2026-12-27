@@ -49,7 +49,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
           <td>John Doe</td>
           <td>john.doe@example.com</td>
           <td>+91-9876543210</td>
-          <td>I am interested in acquisition opportunities. Please contact me.</td>
+          <td>I am interested in acquisition proposals. Please contact me.</td>
           <td>Afternoon (2 PM – 4 PM)</td>
           <td>2025-07-04 14:35</td>
                                      <td>        

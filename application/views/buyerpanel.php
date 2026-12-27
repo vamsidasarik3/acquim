@@ -86,10 +86,10 @@ include(APPPATH . 'views/layouts/buyer_head.php');
 <!-- 1. Dashboard Overview -->
 <div id="overview" class="amf-bp-tab-pane active">
   <!-- Recommended Opportunities -->
-  <section class="amf-bp-card" aria-label="Recommended Opportunities">
+  <section class="amf-bp-card" aria-label="Recommended Proposals">
     <div class="amf-bp-card-head">
       <div>
-        <h2 class="amf-bp-card-title">Recommended Opportunities</h2>
+        <h2 class="amf-bp-card-title">Recommended Proposals</h2>
         <p class="amf-bp-card-sub">Curated active listings across acquisitions, mergers, and investments.</p>
       </div>
       <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-outline py-1 px-3">
@@ -110,7 +110,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
             }
           }
           $r_url = base_url('Welcome/viewlisting/' . (int)$rec['id']);
-          $r_title = !empty($rec['opportunity_title']) ? $rec['opportunity_title'] : 'Untitled Opportunity';
+          $r_title = !empty($rec['opportunity_title']) ? $rec['opportunity_title'] : 'Untitled Proposal';
           $r_price = !empty($rec['opportunity_offer_price']) ? $rec['opportunity_offer_price'] : 'On Request';
           $r_curr = !empty($rec['opportunity_currency']) ? $rec['opportunity_currency'] : '';
         ?>
@@ -141,7 +141,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
     <?php else: ?>
       <div class="amf-bp-empty">
         <div class="amf-bp-empty-icon"><i class="fa-solid fa-compass" aria-hidden="true"></i></div>
-        <h3 class="amf-bp-empty-title">No recommended opportunities right now</h3>
+        <h3 class="amf-bp-empty-title">No recommended proposals right now</h3>
         <p class="amf-bp-empty-desc">Browse the marketplace to discover active businesses and investment deals.</p>
       </div>
     <?php endif; ?>
@@ -196,7 +196,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
     <div class="amf-bp-card-head">
       <div>
         <h2 class="amf-bp-card-title">My Inquiries</h2>
-        <p class="amf-bp-card-sub">All opportunities where you have submitted interest or a bid.</p>
+        <p class="amf-bp-card-sub">All proposals where you have submitted interest or a bid.</p>
       </div>
       <div class="d-flex align-items-center gap-2">
         <span class="amf-bp-count-pill"><?php echo !empty($taxlist1) ? count($taxlist1) : 0; ?> Total</span>
@@ -211,7 +211,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
             <tr>
               <th>Post ID</th>
               <th>Category</th>
-              <th>Opportunity Title</th>
+              <th>Proposal Title</th>
               <th>Status</th>
               <th>Date of Interest</th>
               <th>Seller</th>
@@ -259,8 +259,8 @@ include(APPPATH . 'views/layouts/buyer_head.php');
       <div class="amf-bp-empty">
         <div class="amf-bp-empty-icon"><i class="fa-regular fa-heart" aria-hidden="true"></i></div>
         <h3 class="amf-bp-empty-title">No inquiries submitted yet</h3>
-        <p class="amf-bp-empty-desc mb-3">Explore opportunities and submit your interest to start deal conversations.</p>
-        <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-primary">Browse Opportunities</a>
+        <p class="amf-bp-empty-desc mb-3">Explore proposals and submit your interest to start deal conversations.</p>
+        <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-primary">Browse Proposals</a>
       </div>
     <?php endif; ?>
   </section>
@@ -272,7 +272,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
     <div class="amf-bp-card-head">
       <div>
         <h2 class="amf-bp-card-title">Assigned Deals</h2>
-        <p class="amf-bp-card-sub">Accepted opportunities currently assigned to your buyer account.</p>
+        <p class="amf-bp-card-sub">Accepted proposals currently assigned to your buyer account.</p>
       </div>
       <span class="amf-bp-count-pill"><?php echo !empty($taxlist2) ? count($taxlist2) : 0; ?> Assigned</span>
     </div>
@@ -284,7 +284,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
             <tr>
               <th>S.No</th>
               <th>Deal ID</th>
-              <th>Opportunity Title</th>
+              <th>Proposal Title</th>
               <th>Buyer Name</th>
               <th>Buyer Phone</th>
               <th>Seller Name</th>
@@ -308,7 +308,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
                 <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td class="text-end">
-                  <a href="<?php echo base_url('Welcome/viewlisting/' . (int)$getdata['deal_id']); ?>" class="amf-bp-icon-btn" title="View Opportunity">
+                  <a href="<?php echo base_url('Welcome/viewlisting/' . (int)$getdata['deal_id']); ?>" class="amf-bp-icon-btn" title="View Proposal">
                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
                   </a>
                 </td>
@@ -629,7 +629,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
     <div class="amf-bp-card-head">
       <div>
         <h2 class="amf-bp-card-title">Notifications</h2>
-        <p class="amf-bp-card-sub">Assigned opportunity notifications and seller contact updates.</p>
+        <p class="amf-bp-card-sub">Assigned proposal notifications and seller contact updates.</p>
       </div>
       <span class="amf-bp-count-pill"><?php echo !empty($taxlist2) ? count($taxlist2) : 0; ?> Updates</span>
     </div>
@@ -641,7 +641,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
             <tr>
               <th>S.No</th>
               <th>Deal ID</th>
-              <th>Opportunity Title</th>
+              <th>Proposal Title</th>
               <th>Buyer</th>
               <th>Phone</th>
               <th>Seller</th>

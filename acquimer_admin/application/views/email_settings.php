@@ -84,6 +84,13 @@ $crypto = strtolower((string)($es['smtp_crypto'] ?? 'ssl'));
             </div>
           </div>
 
+          <div class="row">
+            <div class="col-md-12 form-group">
+              <label for="admin_notify_emails">Admin Notification Emails <small class="text-muted">(optional, comma-separated — receives new user approval alerts)</small></label>
+              <input type="text" class="form-control" id="admin_notify_emails" name="admin_notify_emails" value="<?php echo $h($es['admin_notify_emails'] ?? ''); ?>" placeholder="admin@acquimer.com, ops@acquimer.com">
+            </div>
+          </div>
+
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding-top:16px;margin-top:12px;border-top:1px solid #E2E8F0;">
             <button type="button" class="am-btn am-btn-secondary" id="amTestConnBtn">
               <i data-lucide="plug-zap" style="width:15px;height:15px;"></i> Test SMTP Connection

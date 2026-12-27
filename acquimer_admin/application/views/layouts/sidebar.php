@@ -86,9 +86,9 @@ $user_routes = array('alluserlist', 'activeuserlist', 'deactiveuserlist', 'activ
     <div class="am-nav-section-label">Marketplace</div>
     <ul class="am-nav-list">
       <li class="am-nav-item <?php echo in_array($current_route, $opp_routes, true) ? 'is-active' : ''; ?>">
-        <a href="<?php echo base_url('allopportunities'); ?>" class="am-nav-link" title="Opportunities">
+        <a href="<?php echo base_url('allopportunities'); ?>" class="am-nav-link" title="Proposals">
           <span class="am-nav-icon"><i data-lucide="briefcase"></i></span>
-          <span class="am-nav-text">Opportunities</span>
+          <span class="am-nav-text">Proposals</span>
         </a>
       </li>
 
@@ -178,15 +178,22 @@ $user_routes = array('alluserlist', 'activeuserlist', 'deactiveuserlist', 'activ
           <span class="am-nav-text">Category</span>
         </a>
       </li>
+
+      <li class="am-nav-item <?php echo ($current_route === 'taglist') ? 'is-active' : ''; ?>">
+        <a href="<?php echo base_url('taglist'); ?>" class="am-nav-link" title="Proposal Tags">
+          <span class="am-nav-icon"><i data-lucide="hash"></i></span>
+          <span class="am-nav-text">Proposal Tags</span>
+        </a>
+      </li>
     </ul>
 
     <!-- REPORTS & INQUIRIES -->
     <div class="am-nav-section-label">Reports &amp; Inquiries</div>
     <ul class="am-nav-list">
       <li class="am-nav-item <?php echo ($current_route === 'opportunitefee') ? 'is-active' : ''; ?>">
-        <a href="<?php echo base_url('opportunitefee'); ?>" class="am-nav-link" title="Opportunity Fees">
+        <a href="<?php echo base_url('opportunitefee'); ?>" class="am-nav-link" title="Proposal Fees">
           <span class="am-nav-icon"><i data-lucide="receipt"></i></span>
-          <span class="am-nav-text">Opportunity Fees</span>
+          <span class="am-nav-text">Proposal Fees</span>
         </a>
       </li>
       <li class="am-nav-item <?php echo ($current_route === 'inquiry') ? 'is-active' : ''; ?>">

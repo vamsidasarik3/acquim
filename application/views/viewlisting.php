@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Opportunity Details — AcquiMerge®</title>
+    <title>Proposal Details — AcquiMerge®</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
       rel="stylesheet"/>
@@ -139,7 +139,7 @@ if (!empty($images) && !empty($images[0])) {
     <div class="col-lg-7">
   <!-- Details -->
  <div class="card shadow-sm p-4 mb-3">
-  <h4 class="mb-3">Opportunity Details</h4>
+  <h4 class="mb-3">Proposal Details</h4>
   <div class="row mb-2">
     <div class="col-sm-4 font-weight-bold">Title:</div>
     <div class="col-sm-8">

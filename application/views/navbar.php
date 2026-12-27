@@ -55,7 +55,7 @@ $userdata = $this->session->userdata(USER_SESSION);
           <a class="nav-link dropdown-toggle <?php echo in_array($active_route, array('pagelisting','filterpage','viewlisting','brokerage','investor'), true) ? 'is-active' : ''; ?>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Deal <i class="fa-solid fa-chevron-down amf-chevron"></i></a>
           <ul class="dropdown-menu">
             <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Businesses for Sale</a></li>
-            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/2'); ?>">Merger Opportunities</a></li>
+            <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/2'); ?>">Merger Proposals</a></li>
             <li><a class="dropdown-item" href="<?php echo base_url('Welcome/pagelisting/3'); ?>">Investment Deals</a></li>
             <li><hr class="dropdown-divider"></li>
             <?php if (!empty($taxlist51)): foreach ($taxlist51 as $getdata):
@@ -119,11 +119,11 @@ $userdata = $this->session->userdata(USER_SESSION);
           $panel_label = $is_buyer ? 'Buyer Dashboard' : 'Seller Dashboard';
         ?>
           <?php if ($is_buyer): ?>
-            <a href="<?php echo base_url('interested'); ?>" class="amf-nav-cart" title="Interested Opportunities">
+            <a href="<?php echo base_url('interested'); ?>" class="amf-nav-cart" title="Interested Proposals">
               <i class="fa-solid fa-cart-shopping"></i>
             </a>
           <?php endif; ?>
-          <a href="<?php echo base_url('favorites'); ?>" class="amf-nav-cart" title="Saved Opportunities">
+          <a href="<?php echo base_url('favorites'); ?>" class="amf-nav-cart" title="Saved Proposals">
             <i class="fa-regular fa-bookmark"></i>
           </a>
           <div class="dropdown">
@@ -133,7 +133,7 @@ $userdata = $this->session->userdata(USER_SESSION);
             </a>
             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileDropdown">
               <li><a class="dropdown-item" href="<?php echo $panel_url; ?>"><i class="fa-solid fa-gauge-high me-2"></i><?php echo $panel_label; ?></a></li>
-              <li><a class="dropdown-item" href="<?php echo base_url('favorites'); ?>"><i class="fa-regular fa-bookmark me-2"></i>Saved Opportunities</a></li>
+              <li><a class="dropdown-item" href="<?php echo base_url('favorites'); ?>"><i class="fa-regular fa-bookmark me-2"></i>Saved Proposals</a></li>
               <li><hr class="dropdown-divider"></li>
               <li><a class="dropdown-item text-danger" href="#" id="logoutBtn"><i class="fa-solid fa-right-from-bracket me-2"></i>Logout</a></li>
             </ul>

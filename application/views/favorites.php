@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Saved Opportunities &mdash; AcquiMerge&reg;</title>
+  <title>Saved Proposals &mdash; AcquiMerge&reg;</title>
   <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="<?php echo base_url('home/assets/css/style.css'); ?>">
@@ -16,10 +16,10 @@
     <nav aria-label="breadcrumb">
       <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="<?php echo base_url('index'); ?>">Home</a></li>
-        <li class="breadcrumb-item active">Saved Opportunities</li>
+        <li class="breadcrumb-item active">Saved Proposals</li>
       </ol>
     </nav>
-    <h1>Saved Opportunities</h1>
+    <h1>Saved Proposals</h1>
     <p>Quickly revisit businesses, mergers, and investment deals you have bookmarked.</p>
   </div>
 </div>
@@ -43,9 +43,9 @@ document.addEventListener('DOMContentLoaded', function() {
       container.innerHTML =
         '<div class="col-12"><div class="amf-empty">' +
         '<i class="fa-regular fa-bookmark"></i>' +
-        '<h5>No Saved Opportunities Yet</h5>' +
-        '<p class="text-muted mb-3">Click the bookmark icon on any opportunity card to save it here.</p>' +
-        '<a href="<?php echo base_url("Welcome/pagelisting/1"); ?>" class="amf-btn amf-btn-gold">Explore Opportunities</a>' +
+        '<h5>No Saved Proposals Yet</h5>' +
+        '<p class="text-muted mb-3">Click the bookmark icon on any proposal card to save it here.</p>' +
+        '<a href="<?php echo base_url("Welcome/pagelisting/1"); ?>" class="amf-btn amf-btn-gold">Explore Proposals</a>' +
         '</div></div>';
       return;
     }
@@ -57,7 +57,7 @@ document.addEventListener('DOMContentLoaded', function() {
         '<article class="amf-opp-card">' +
           '<div class="amf-opp-media">' +
             '<a href="' + detailUrl + '"><img src="' + esc(img) + '" alt="' + esc(item.title) + '"></a>' +
-            '<span class="amf-opp-badge">' + esc(item.category || 'Opportunity') + '</span>' +
+            '<span class="amf-opp-badge">' + esc(item.category || 'Proposal') + '</span>' +
             '<button type="button" class="amf-opp-bookmark is-saved js-remove-fav" data-id="' + esc(item.id) + '" title="Remove from Saved">' +
               '<i class="fa-solid fa-bookmark"></i>' +
             '</button>' +
@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', function() {
     container.querySelectorAll('.js-share-fav').forEach(function(btn) {
       btn.addEventListener('click', function() {
         var url = this.getAttribute('data-url');
-        if (navigator.share) { navigator.share({ title: 'AcquiMerge Opportunity', url: url }).catch(function(){}); }
+        if (navigator.share) { navigator.share({ title: 'AcquiMerge Proposal', url: url }).catch(function(){}); }
         else if (navigator.clipboard) { navigator.clipboard.writeText(url).then(function(){ alert('Link copied to clipboard!'); }); }
       });
     });

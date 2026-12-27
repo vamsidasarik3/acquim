@@ -64,7 +64,7 @@ $cat = !empty($opp['category']) ? $this->Common_model->getSingleRecordById('cate
 $subcat = !empty($opp['subcategory_id']) ? $this->Common_model->getSingleRecordById('subcategory', array('id' => (int)$opp['subcategory_id'])) : array();
 
 $img_url   = amf_pick_cover($opp['image'] ?? '', $variant, $idx);
-$title     = !empty($opp['opportunity_title']) ? trim($opp['opportunity_title']) : 'Confidential Opportunity';
+$title     = !empty($opp['opportunity_title']) ? trim($opp['opportunity_title']) : 'Confidential Proposal';
 $loc       = !empty($biz['headquater']) ? $biz['headquater'] : (!empty($opp['location']) ? $opp['location'] : (!empty($opp['country']) ? $opp['country'] : 'India'));
 $cat_name  = !empty($cat['category_name']) ? trim($cat['category_name']) : (!empty($opp['industry']) ? trim($opp['industry']) : 'General');
 $subcat_name = !empty($subcat['subcategory_name']) ? trim($subcat['subcategory_name']) : '';
@@ -95,7 +95,7 @@ $price_lbl = ($variant === 'investment') ? 'Seeking' : (($variant === 'merger') 
         <span class="amf-chip amf-chip-verified"><i class="fa-solid fa-circle-check me-1"></i>Verified</span>
       <?php endif; ?>
     </div>
-    <button type="button" class="amf-opp-bookmark" title="Save Opportunity"
+    <button type="button" class="amf-opp-bookmark" title="Save Proposal"
             data-id="<?php echo (int)$opp['id']; ?>"
             data-title="<?php echo htmlspecialchars($title, ENT_QUOTES, 'UTF-8'); ?>"
             data-location="<?php echo htmlspecialchars($loc, ENT_QUOTES, 'UTF-8'); ?>"
@@ -116,6 +116,17 @@ $price_lbl = ($variant === 'investment') ? 'Seeking' : (($variant === 'merger') 
 
     <?php if ($desc !== ''): ?>
       <p class="amf-opp-desc mb-2"><?php echo htmlspecialchars($desc, ENT_QUOTES, 'UTF-8'); ?></p>
+    <?php endif; ?>
+
+    <?php if (!empty($opp_tags) && is_array($opp_tags)): ?>
+      <div class="d-flex flex-wrap gap-1 mb-2" aria-label="Proposal Tags">
+        <?php foreach (array_slice($opp_tags, 0, 3) as $ptag): ?>
+          <a href="<?php echo base_url('welcome/filterpage?tags=' . rawurlencode((string)$ptag['slug'])); ?>"
+             style="font-size:11px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;text-decoration:none;">
+            #<?php echo htmlspecialchars($ptag['name'], ENT_QUOTES, 'UTF-8'); ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
     <?php endif; ?>
 
     <div class="amf-card-v2-metrics">

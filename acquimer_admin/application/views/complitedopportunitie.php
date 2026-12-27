@@ -1,15 +1,15 @@
 <?php
-$page_title = 'Rejected Opportunity';
+$page_title = 'Rejected Proposal';
 $this->load->view('layouts/head', array('page_title' => $page_title));
 ?>
 <section class="content-header">
           <h1>
-            Rejected Opportunity
+            Rejected Proposal
            
           </h1>
           <ol class="breadcrumb">
             <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">Inactive Opportunity
+            <li><a href="#">Inactive Proposal
  </a></li>
            
           </ol>
@@ -23,7 +23,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
               <div class="box">
                 <div class="box-header" >
-                  <h3 class="box-title">Complete Opportunity
+                  <h3 class="box-title">Completed Proposal
 </h3>
                   <div style="float: right;">
                
@@ -39,7 +39,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
                       <tr>
                                             <th>S NO</th>
                                             <th>User Name</th>
-                                           <th>Opportunity Tittle</th>
+                                           <th>Proposal Title</th>
 
                                            
                                            <th>Category </th>

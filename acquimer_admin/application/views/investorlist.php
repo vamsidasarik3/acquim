@@ -171,7 +171,7 @@ $(document).ready(function(){
     });
   });
   $(".dropdown-itemm").click(function(e){
-    var val = confirm("Are you sure, you want to delete Invester?");
+    var val = confirm("Are you sure, you want to delete Investor?");
     if (val == true){
      setTimeout(function(){location.reload()},1000);
     }
@@ -195,7 +195,7 @@ $(document).ready(function(){
     }
   });
   $(".deactive").click(function(e){
-        var val = confirm("Are you sure, you want to Inactive this Invester?");
+        var val = confirm("Are you sure, you want to deactivate this Investor?");
         if (val == true){
      setTimeout(function(){location.reload()},1000);
     }
@@ -222,7 +222,7 @@ $(document).ready(function(){
         }
   });
   $(".useractive").click(function(e){
-    var val = confirm("Are you, sure you want to activate this Invester?");
+    var val = confirm("Are you, sure you want to activate this Investor?");
     if (val == true){
        setTimeout(function(){location.reload()},1000);
     }
@@ -250,7 +250,7 @@ $(document).ready(function(){
 <!--suspent-->
 <script>
 $(".suspenduser").click(function(e){
-    var val = confirm("Are you sure, you want to suspend this Invester?");
+    var val = confirm("Are you sure, you want to suspend this Investor?");
     if (val == true){
         setTimeout(function(){location.reload()},1000);
     }

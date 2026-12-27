@@ -9,7 +9,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
           </h1>
           <ol class="breadcrumb">
             <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">Perposal History </a></li>
+            <li><a href="#">Proposal History </a></li>
            
           </ol>
         </section>
@@ -22,7 +22,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
               <div class="box">
                 <div class="box-header" >
-                  <h3 class="box-title">Perposal History</h3>
+                  <h3 class="box-title">Proposal History</h3>
                   <div style="float: right;">
                 <!--<a href="<?php //echo base_url();?>createseller">
                     <button  class="btn btn-primary">Add Seller</button>
@@ -35,7 +35,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
                       <tr>
                                             <th>S NO</th>
                                             <th>User Name</th>
-                                           <th>Opportunity Tittle</th>
+                                           <th>Proposal Title</th>
                                            <th>Category </th>
 <th>Price </th>
                                          <th>Description </th>

@@ -49,10 +49,10 @@ Create Plan
              placeholder="Enter Price" required>
     </div>
      <div class="col-md-6 mt-3">
-      <label for="plan_name" class="form-label">Opportunity Limit</label>
+      <label for="plan_name" class="form-label">Proposal Limit</label>
       <input type="text" class="form-control" id="oppounity_limit" name="oppounity_limit"
              value="<?php echo !empty($tax_data['oppounity_limit']) ? $tax_data['oppounity_limit'] : ''; ?>"
-             placeholder="Enter Oppounity Limit" required>
+             placeholder="Enter Proposal Limit" required>
     </div>
 
    <div class="col-md-6 mt-3">

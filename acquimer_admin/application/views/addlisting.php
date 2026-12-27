@@ -127,7 +127,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
     
     <!-- Step 2: Opportunity -->
     <div class="form-step active" id="step2">
-      <h6>Opportunity Details</h6>
+      <h6>Proposal Details</h6>
       <div class="row mb-3">
         <div class="col-md-4">
           <label>Proposal ID (Unique)</label>
@@ -157,7 +157,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
     
     
               <div class="col-md-4">
-      <label class="form-label">Perposal Category</label>
+      <label class="form-label">Proposal Category</label>
       <select name="oppounity_category" class="form-control form-control-sm" style="width: 100%;">
         <option value="">Select Category</option>
         <?php 

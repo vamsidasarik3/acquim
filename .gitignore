@@ -85,6 +85,7 @@ Thumbs.db
 !database_category_subcategory_migration.sql
 !database_site_content_migration.sql
 !database_email_otp_migration.sql
+!database_tags_migration.sql
 *.sql.gz
 *.dump
 *.bak

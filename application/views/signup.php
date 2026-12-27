@@ -11,7 +11,7 @@
         </div>
       </a>
       <h2>Join India&rsquo;s Trusted Deal Marketplace</h2>
-      <p>Register as a Buyer to explore curated acquisition and investment opportunities, or as a Seller to list your business confidentially.</p>
+      <p>Register as a Buyer to explore curated acquisition and investment proposals, or as a Seller to list your business confidentially.</p>
       <div class="amf-auth-perk"><i class="fa-solid fa-building"></i><span>List businesses and receive qualified inquiries</span></div>
       <div class="amf-auth-perk"><i class="fa-solid fa-chart-line"></i><span>Access financials after NDA &amp; admin approval</span></div>
       <div class="amf-auth-perk"><i class="fa-solid fa-user-check"></i><span>Manual verification protects every member</span></div>

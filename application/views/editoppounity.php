@@ -1,6 +1,6 @@
 <?php
 $sp_doc_title = 'Edit Proposal — Seller Portal';
-$sp_page_title = 'Edit Opportunity Proposal';
+$sp_page_title = 'Edit Proposal';
 $sp_page_subtitle = 'Update financial details, timelines, deal manager contacts, and supporting documents.';
 $sp_active_nav = 'postoppo';
 $sp_breadcrumbs = array(
@@ -253,6 +253,21 @@ include(APPPATH . 'views/layouts/seller_head.php');
              class="form-control form-control-sm">
     </div>
   </div>
+
+  <?php
+    $eo_tag_options = !empty($available_tags) ? $available_tags : array();
+    $eo_selected_tags = !empty($selected_tag_ids) ? array_map('intval', $selected_tag_ids) : array();
+  ?>
+  <div class="row mb-3">
+    <div class="col-md-12">
+      <label class="form-label">Proposal Tags <small class="text-muted">(optional — search &amp; select multiple)</small></label>
+      <div class="am-tag-picker" id="sellerEditProposalTagPicker" data-input-name="tag_ids[]" data-placeholder="Search and select active tags...">
+        <script type="application/json" class="am-tag-options"><?php echo json_encode($eo_tag_options); ?></script>
+        <script type="application/json" class="am-tag-selected"><?php echo json_encode($eo_selected_tags); ?></script>
+      </div>
+    </div>
+  </div>
+  <script src="<?php echo base_url('home/assets/js/acquimer-tag-picker.js?v=1.0'); ?>"></script>
 
   <!-- File Uploads -->
   <div class="row mb-3">

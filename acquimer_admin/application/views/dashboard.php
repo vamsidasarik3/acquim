@@ -14,14 +14,14 @@ $recent_opps  = $this->db->order_by('id', 'DESC')->limit(5)->get('oppounity')->r
 <div class="am-page-header">
   <div>
     <h1 class="am-page-title">Dashboard</h1>
-    <p class="am-page-subtitle">Overview of AcquiMerge marketplace activity, users, and opportunities</p>
+    <p class="am-page-subtitle">Overview of AcquiMerge marketplace activity, users, and proposals</p>
   </div>
   <div class="am-page-actions">
     <a href="<?php echo base_url('alluserlist'); ?>" class="am-btn am-btn-secondary">
       <i data-lucide="users" style="width:16px;height:16px;"></i> Manage Users
     </a>
     <a href="<?php echo base_url('activeopportunitie'); ?>" class="am-btn am-btn-primary">
-      <i data-lucide="briefcase" style="width:16px;height:16px;"></i> View Opportunities
+      <i data-lucide="briefcase" style="width:16px;height:16px;"></i> View Proposals
     </a>
   </div>
 </div>
@@ -30,7 +30,7 @@ $recent_opps  = $this->db->order_by('id', 'DESC')->limit(5)->get('oppounity')->r
 <div class="am-stat-grid">
   <div class="am-stat-card">
     <div>
-      <div class="am-stat-label">Active Opportunities</div>
+      <div class="am-stat-label">Active Proposals</div>
       <div class="am-stat-value"><?php echo number_format($total_listings); ?></div>
       <a href="<?php echo base_url('activeopportunitie'); ?>" class="am-stat-link">View listings <i class="fa fa-arrow-right"></i></a>
     </div>
@@ -117,14 +117,14 @@ $recent_opps  = $this->db->order_by('id', 'DESC')->limit(5)->get('oppounity')->r
   <div class="col-md-6">
     <div class="am-card">
       <div class="am-card-header">
-        <h3 class="am-card-title"><i data-lucide="trending-up" style="width:17px;height:17px;color:#3185C5;"></i> Recent Opportunities</h3>
+        <h3 class="am-card-title"><i data-lucide="trending-up" style="width:17px;height:17px;color:#3185C5;"></i> Recent Proposals</h3>
         <a href="<?php echo base_url('activeopportunitie'); ?>" class="am-btn am-btn-secondary am-btn-sm">View All</a>
       </div>
       <div class="am-table-responsive">
         <table class="am-table">
           <thead>
             <tr>
-              <th>Opportunity</th>
+              <th>Proposal</th>
               <th>Price</th>
               <th>Status</th>
             </tr>
@@ -150,7 +150,7 @@ $recent_opps  = $this->db->order_by('id', 'DESC')->limit(5)->get('oppounity')->r
                 <td><span class="am-badge <?php echo $st[1]; ?>"><span class="am-badge-dot"></span><?php echo $st[0]; ?></span></td>
               </tr>
             <?php endforeach; else: ?>
-              <tr><td colspan="3" style="text-align:center;color:#718096;padding:24px;">No opportunities found.</td></tr>
+              <tr><td colspan="3" style="text-align:center;color:#718096;padding:24px;">No proposals found.</td></tr>
             <?php endif; ?>
           </tbody>
         </table>

@@ -90,7 +90,7 @@ include('navbar.php');
       <h4>Why Choose Our Growth Strategy?</h4>
       <p>We develop personalized plans to boost your business expansion and efficiency, aligning with your long-term vision.</p>
       <ul class="list-unstyled">
-        <li><i class="fas fa-check-circle" style="color: #151534; margin-right: 10px;"></i> Market Expansion: Identifying new markets and opportunities.</li>
+        <li><i class="fas fa-check-circle" style="color: #151534; margin-right: 10px;"></i> Market Expansion: Identifying new markets and proposals.</li>
         <li><i class="fas fa-check-circle" style="color: #151534; margin-right: 10px;"></i> Operational Scaling: Streamlining processes for efficient growth.</li>
         <li><i class="fas fa-check-circle" style="color: #151534; margin-right: 10px;"></i> Innovation Planning: Integrating cutting-edge strategies.</li>
         <li><i class="fas fa-check-circle" style="color: #151534; margin-right: 10px;"></i> Performance Metrics: Tracking and optimizing key growth indicators.</li>

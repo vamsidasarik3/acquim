@@ -105,6 +105,12 @@ $route['createsubcategory/(:num)'] = 'Welcome/createsubcategory/$1';
 $route['get_subcategories'] = 'Welcome/get_subcategories_by_category';
 $route['get_subcategories/(:num)'] = 'Welcome/get_subcategories_by_category/$1';
 
+$route['taglist'] = 'Welcome/taglist';
+$route['tag_save'] = 'Welcome/tag_save';
+$route['tag_status'] = 'Welcome/tag_status';
+$route['tag_delete'] = 'Welcome/tag_delete';
+$route['get_tags'] = 'Welcome/get_tags_json';
+
 
 $route['createsubsubcategory'] = 'Welcome/createsubsubcategory';
 $route['subsubcategorylist'] = 'Welcome/subsubcategorylist';

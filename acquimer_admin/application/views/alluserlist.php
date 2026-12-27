@@ -441,11 +441,11 @@ $default_status = isset($default_status) ? (string)$default_status : '';
         '<div class="col-sm-6"><p><strong>Company:</strong> ' + esc(u.company_name || '-') + '</p>' +
         '<p><strong>Status:</strong> ' + (parseInt(u.status, 10) === 1 ? 'Active' : 'Inactive') + '</p>' +
         '<p><strong>Registered:</strong> ' + esc(formatDate(u.created_at)) + '</p>' +
-        '<p><strong>Linked Records:</strong> ' + res.stats.opportunities + ' Opportunities, ' + res.stats.businesses + ' Businesses</p></div>' +
+        '<p><strong>Linked Records:</strong> ' + res.stats.opportunities + ' Proposals, ' + res.stats.businesses + ' Businesses</p></div>' +
       '</div>';
 
       if (opps.length) {
-        html += '<hr><h5 style="font-weight:600;margin-bottom:10px;">Recent Opportunities</h5><ul class="list-group">';
+        html += '<hr><h5 style="font-weight:600;margin-bottom:10px;">Recent Proposals</h5><ul class="list-group">';
         $.each(opps, function (_, o) {
           html += '<li class="list-group-item">' + esc(o.opportunity_title || o.company_name || 'Untitled') +
             ' <span class="pull-right" style="color:#718096;">' + esc(o.opportunity_offer_price || '') + '</span></li>';

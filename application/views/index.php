@@ -123,7 +123,7 @@ $hc_hero_style = !empty($hc_hero_style_parts) ? ' style="' . implode('; ', $hc_h
               <strong><?php echo count($acq_list); ?> Live</strong>
             </div>
             <div class="amf-floating-row">
-              <span>Merger Opportunities</span>
+              <span>Merger Proposals</span>
               <strong style="color:#5EEAD4;"><?php echo count($mrg_list); ?> Live</strong>
             </div>
             <div class="amf-floating-row">
@@ -148,7 +148,7 @@ $hc_hero_style = !empty($hc_hero_style_parts) ? ' style="' . implode('; ', $hc_h
       <form action="<?php echo base_url('welcome/filterpage1'); ?>" method="get" id="proposalForm" class="amf-search-card">
         <input type="hidden" name="deal_type" id="deal_type" value="">
 
-        <div class="amf-search-tabs" role="tablist" aria-label="Opportunity Type">
+        <div class="amf-search-tabs" role="tablist" aria-label="Proposal Type">
           <button type="button" class="amf-search-tab is-active" data-deal="">
             <i class="fa-solid fa-layer-group"></i><span><?php echo $hc_e($hc_s['tab_all'] ?? 'All Opportunities'); ?></span>
           </button>

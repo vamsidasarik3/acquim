@@ -11,7 +11,7 @@
         </div>
       </a>
       <h2>Confidential Access to High-Value Deals</h2>
-      <p>Sign in to manage business listings, evaluate acquisition opportunities, review NDA-protected documents, and track active transactions.</p>
+      <p>Sign in to manage business listings, evaluate acquisition proposals, review NDA-protected documents, and track active transactions.</p>
       <div class="amf-auth-perk"><i class="fa-solid fa-shield-halved"></i><span>Verified buyers, sellers, and institutional advisors</span></div>
       <div class="amf-auth-perk"><i class="fa-solid fa-lock"></i><span>Protected data rooms &amp; encrypted authentication</span></div>
       <div class="amf-auth-perk"><i class="fa-solid fa-handshake"></i><span>Guided M&amp;A advisory from discovery to closure</span></div>

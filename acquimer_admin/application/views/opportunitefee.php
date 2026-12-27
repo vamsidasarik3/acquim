@@ -1,14 +1,14 @@
 <?php
-$page_title = 'Opportunity Fees';
+$page_title = 'Proposal Fees';
 $this->load->view('layouts/head', array('page_title' => $page_title));
 ?>
 <section class="content-header">
           <h1>
-           Opportunity Fees             
+           Proposal Fees             
           </h1>
           <ol class="breadcrumb">
             <li><a href="#"><i class="fa fa-dashboard"></i> Home</a></li>
-            <li><a href="#">    Opportunity Fees    </a></li>
+            <li><a href="#">    Proposal Fees    </a></li>
            
           </ol>
         </section>
@@ -21,7 +21,7 @@ $this->load->view('layouts/head', array('page_title' => $page_title));
 
               <div class="box">
                 <div class="box-header">
-                   <h3 class="box-title"> Opportunity Fees   </h3>
+                   <h3 class="box-title"> Proposal Fees   </h3>
                   <div style="float: right;">
                       
                       

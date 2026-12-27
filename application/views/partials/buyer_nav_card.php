@@ -42,7 +42,7 @@ $bp_groups = array(
     ),
   ),
   array(
-    'label' => 'Opportunities',
+    'label' => 'Proposals',
     'items' => array(
       array('key' => 'interestedpost', 'label' => 'My Inquiries', 'icon' => 'fa-regular fa-heart', 'href' => base_url('buyerpanel?tab=interestedpost')),
       array('key' => 'assigneddeal', 'label' => 'Assigned Deals', 'icon' => 'fa-regular fa-handshake', 'href' => base_url('buyerpanel?tab=assigneddeal')),

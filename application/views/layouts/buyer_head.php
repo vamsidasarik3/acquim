@@ -60,12 +60,12 @@ if ($show_stats && $bp_uid_h > 0 && isset($ci_bh->db)) {
             <div class="min-w-0">
               <span class="amf-bp-role-pill"><i class="fa-solid fa-chart-line" aria-hidden="true"></i> Buyer &amp; Investor Portal</span>
               <h1 class="amf-bp-welcome-title">Welcome back, <?php echo htmlspecialchars($bp_name_h, ENT_QUOTES, 'UTF-8'); ?>.</h1>
-              <p class="amf-bp-welcome-desc">Track your deal interests, assigned transactions, agreements, payments and saved opportunities.</p>
+              <p class="amf-bp-welcome-desc">Track your deal interests, assigned transactions, agreements, payments and saved proposals.</p>
             </div>
           </div>
           <div class="amf-bp-banner-actions">
             <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-primary">
-              <i class="fa-solid fa-compass" aria-hidden="true"></i> Browse Opportunities
+              <i class="fa-solid fa-compass" aria-hidden="true"></i> Browse Proposals
             </a>
             <a href="<?php echo base_url('favorites'); ?>" class="btn-bp-outline">
               <i class="fa-regular fa-bookmark" aria-hidden="true"></i> Saved Deals
@@ -138,7 +138,7 @@ if ($show_stats && $bp_uid_h > 0 && isset($ci_bh->db)) {
             <span class="amf-bp-stat-icon"><i class="fa-regular fa-bookmark" aria-hidden="true"></i></span>
             <span class="amf-bp-stat-meta">
               <span class="amf-bp-stat-val d-block" id="bpSavedCount">0</span>
-              <span class="amf-bp-stat-label d-block">Saved Opportunities</span>
+              <span class="amf-bp-stat-label d-block">Saved Proposals</span>
             </span>
             <i class="fa-solid fa-chevron-right amf-bp-stat-arrow" aria-hidden="true"></i>
           </a>

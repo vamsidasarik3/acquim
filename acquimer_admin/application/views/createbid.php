@@ -60,9 +60,9 @@ button.btn-primary:hover {
 
   <div class="row">
     <div class="col-md-6 mb-3">
-      <label for="deal_id" class="form-label">Opportunity Title <span class="text-danger">*</span></label>
+      <label for="deal_id" class="form-label">Proposal Title <span class="text-danger">*</span></label>
       <select class="custom-select2 form-control" name="deal_id" required>
-        <option value="">--Select Opportunity--</option>
+        <option value="">--Select Proposal--</option>
         <?php if (!empty($taxlist)) {
           foreach ($taxlist as $value) {
             $selected = (!empty($tax_data['deal_id']) && $value['id'] == $tax_data['deal_id']) ? 'selected' : '';

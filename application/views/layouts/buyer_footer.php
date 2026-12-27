@@ -17,7 +17,7 @@
         <strong>AcquiMerge<sup>&reg;</sup></strong> &middot; &copy; <?php echo date('Y'); ?> All rights reserved.
       </div>
       <nav class="amf-bp-footer-links" aria-label="Utility links">
-        <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Opportunities</a>
+        <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>">Proposals</a>
         <a href="<?php echo base_url('favorites'); ?>">Saved Deals</a>
         <a href="<?php echo base_url('Welcome/privacy/14'); ?>">FAQ</a>
         <a href="<?php echo base_url('Welcome/privacy/1'); ?>">Privacy Policy</a>

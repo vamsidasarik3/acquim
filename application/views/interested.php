@@ -1,7 +1,7 @@
 <?php
 $bp_doc_title = 'My Inquiries — Buyer Portal';
 $bp_active_nav = 'interestedpost';
-$bp_page_title = 'Interested Opportunities';
+$bp_page_title = 'Interested Proposals';
 $bp_page_desc = 'Track all acquisition, merger, and investment inquiries you have submitted.';
 $bp_breadcrumbs = array(
   array('label' => 'Buyer Portal', 'url' => base_url('buyerpanel')),
@@ -35,7 +35,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
           <tr>
             <th>Post ID</th>
             <th>Category</th>
-            <th>Opportunity Title</th>
+            <th>Proposal Title</th>
             <th>Status</th>
             <th>Date of Interest</th>
             <th>Seller</th>
@@ -78,8 +78,8 @@ include(APPPATH . 'views/layouts/buyer_head.php');
     <div class="amf-bp-empty">
       <div class="amf-bp-empty-icon"><i class="fa-regular fa-heart" aria-hidden="true"></i></div>
       <h3 class="amf-bp-empty-title">No Inquiries Submitted Yet</h3>
-      <p class="amf-bp-empty-desc mb-3">Browse verified opportunities and express interest to start a confidential conversation.</p>
-      <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-primary">Browse Opportunities</a>
+      <p class="amf-bp-empty-desc mb-3">Browse verified proposals and express interest to start a confidential conversation.</p>
+      <a href="<?php echo base_url('Welcome/pagelisting/1'); ?>" class="btn-bp-primary">Browse Proposals</a>
     </div>
   <?php endif; ?>
 </section>
