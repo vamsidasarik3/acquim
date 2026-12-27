@@ -2862,6 +2862,9 @@ $whr1 = array('1'=>'1');
 	$data['selected_tag_ids'] = $resolved_tags['ids'];
 	$data['selected_tag_slugs'] = $resolved_tags['slugs'];
 
+	$search_term = trim((string)$this->input->get('search'));
+	$data['search'] = $search_term;
+
 	if ($cat_id > 0) {
 		$this->db->where('category', $cat_id);
 	}
@@ -2871,6 +2874,16 @@ $whr1 = array('1'=>'1');
 	if (!empty($resolved_tags['ids'])) {
 		$tag_id_list = implode(',', array_map('intval', $resolved_tags['ids']));
 		$this->db->where("EXISTS (SELECT 1 FROM `proposal_tags` pt WHERE pt.proposal_id = `oppounity`.`id` AND pt.tag_id IN ({$tag_id_list}))", NULL, FALSE);
+	}
+	if ($search_term !== '') {
+		$like_esc = $this->db->escape_like_str($search_term);
+		$this->db->group_start();
+		$this->db->like('opportunity_title', $search_term);
+		$this->db->or_like('opportunity_description', $search_term);
+		$this->db->or_like('industry', $search_term);
+		$this->db->or_like('location', $search_term);
+		$this->db->or_where("EXISTS (SELECT 1 FROM `proposal_tags` pts INNER JOIN `tags` tgs ON tgs.id = pts.tag_id WHERE pts.proposal_id = `oppounity`.`id` AND tgs.status = 1 AND (tgs.name LIKE '%{$like_esc}%' ESCAPE '!' OR tgs.slug LIKE '%{$like_esc}%' ESCAPE '!'))", NULL, FALSE);
+		$this->db->group_end();
 	}
 	$this->db->where('payment', 1);
 	$this->db->where_in('status', [1, 4]);  // OR condition for status
@@ -3003,11 +3016,13 @@ private function _run_opportunity_filter() {
     }
 
     if ($data['search'] !== '') {
+        $like_esc = $this->db->escape_like_str($data['search']);
         $this->db->group_start();
         $this->db->like('opportunity_title', $data['search']);
         $this->db->or_like('opportunity_description', $data['search']);
         $this->db->or_like('industry', $data['search']);
         $this->db->or_like('location', $data['search']);
+        $this->db->or_where("EXISTS (SELECT 1 FROM `proposal_tags` pts INNER JOIN `tags` tgs ON tgs.id = pts.tag_id WHERE pts.proposal_id = `oppounity`.`id` AND tgs.status = 1 AND (tgs.name LIKE '%{$like_esc}%' ESCAPE '!' OR tgs.slug LIKE '%{$like_esc}%' ESCAPE '!'))", NULL, FALSE);
         $this->db->group_end();
     }
 

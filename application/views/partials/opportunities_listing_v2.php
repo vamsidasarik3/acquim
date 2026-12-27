@@ -217,6 +217,9 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
     <style>
       .amf-tag-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:20px;padding:12px 14px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;}
       .amf-tag-bar-lbl{font-size:12.5px;font-weight:700;color:#0a2035;margin-right:4px;display:inline-flex;align-items:center;gap:6px;}
+      .amf-tag-search-input{height:32px;padding:4px 11px;font-size:12.5px;border:1px solid #cbd5e1;border-radius:999px;outline:none;min-width:150px;max-width:200px;color:#1e293b;background:#f8fafc;transition:border-color .15s,background .15s;}
+      .amf-tag-search-input:focus{border-color:#0a2035;background:#fff;box-shadow:0 0 0 2px rgba(10,32,53,.08);}
+      .amf-tag-no-match{font-size:12.5px;color:#64748b;display:none;}
       .amf-tag-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12.8px;font-weight:500;text-decoration:none;transition:all .16s ease;cursor:pointer;}
       .amf-tag-pill:hover{border-color:#0a2035;color:#0a2035;background:#f8fafc;transform:translateY(-1px);}
       .amf-tag-pill.is-active{background:#0a2035;border-color:#d9a441;color:#fff;box-shadow:0 2px 6px rgba(10,32,53,.16);}
@@ -228,6 +231,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
     </style>
     <div class="amf-tag-bar" id="amfTagFilterBar" role="region" aria-label="Filter Proposals by Tag">
       <span class="amf-tag-bar-lbl"><i class="fa-solid fa-hashtag" style="color:var(--am-gold-dark);"></i>Tags:</span>
+      <input type="search" id="amfTagSearchInput" class="amf-tag-search-input" placeholder="Search tags..." aria-label="Search tags" autocomplete="off">
       <?php
         $all_tags_params = $base_query;
         unset($all_tags_params['tags'], $all_tags_params['tag'], $all_tags_params['page']);
@@ -270,6 +274,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
           <span class="amf-tag-pill-cnt"><?php echo $ft_cnt; ?></span>
         </a>
       <?php endforeach; ?>
+      <span class="amf-tag-no-match" id="amfTagNoMatch">No matching tags.</span>
       <?php if (!empty($sel_tag_ids)): ?>
         <a href="<?php echo htmlspecialchars($all_tags_url, ENT_QUOTES, 'UTF-8'); ?>" class="amf-tag-clear-link">
           <i class="fa-solid fa-xmark me-1"></i>Clear Tags
@@ -297,7 +302,7 @@ $hero_cls = ($variant === 'merger') ? 'is-merger' : (($variant === 'investment')
 
           <div class="amf-filter-sec">
             <label class="amf-filter-sec-lbl" for="fSearch">Keyword</label>
-            <input type="text" id="fSearch" name="search" class="form-control" placeholder="Search title or sector..." value="<?php echo htmlspecialchars((string)$this->input->get('search'), ENT_QUOTES, 'UTF-8'); ?>">
+            <input type="text" id="fSearch" name="search" class="form-control" placeholder="Search title, sector, or tag..." value="<?php echo htmlspecialchars((string)$this->input->get('search'), ENT_QUOTES, 'UTF-8'); ?>">
           </div>
 
           <div class="amf-filter-sec">
@@ -517,6 +522,25 @@ function amfApplyFilters(rootEl) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+  // Live search filter for tag pills
+  var tagSearchInput = document.getElementById('amfTagSearchInput');
+  if (tagSearchInput) {
+    tagSearchInput.addEventListener('input', function () {
+      var q = (tagSearchInput.value || '').trim().toLowerCase();
+      var pills = document.querySelectorAll('#amfTagFilterBar .amf-tag-pill[data-tag-slug]');
+      var visible = 0;
+      pills.forEach(function (pill) {
+        var slug = (pill.getAttribute('data-tag-slug') || '').toLowerCase();
+        var text = (pill.textContent || '').toLowerCase();
+        var match = !q || slug.indexOf(q) !== -1 || text.indexOf(q) !== -1;
+        pill.style.display = match ? '' : 'none';
+        if (match) visible++;
+      });
+      var noMatch = document.getElementById('amfTagNoMatch');
+      if (noMatch) noMatch.style.display = (q && visible === 0) ? 'inline' : 'none';
+    });
+  }
+
   // Clone filter card into mobile offcanvas safely on open
   var offEl = document.getElementById('amfMobileFilters');
   if (offEl) {
