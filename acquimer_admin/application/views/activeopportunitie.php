@@ -204,12 +204,12 @@ $default_status = isset($default_status) ? (string)$default_status : 'all';
           ?>
           <div class="form-group">
             <label>Proposal Tags <small class="text-muted">(optional)</small></label>
-            <div class="am-tag-picker" id="adminModalTagPicker" data-input-name="tag_ids[]" data-placeholder="Search and select tags...">
+            <div class="am-tag-picker" id="adminModalTagPicker" data-input-name="tag_ids[]" data-allow-create="1" data-create-url="<?php echo base_url('tag_save'); ?>" data-placeholder="Search or type a new tag name...">
               <script type="application/json" class="am-tag-options"><?php echo json_encode($ao_tag_options); ?></script>
               <script type="application/json" class="am-tag-selected">[]</script>
             </div>
           </div>
-          <script src="/home/assets/js/acquimer-tag-picker.js?v=1.0"></script>
+          <script src="/home/assets/js/acquimer-tag-picker.js?v=1.1"></script>
         </div>
         <div class="modal-footer">
           <button type="button" class="am-btn am-btn-secondary" data-dismiss="modal">Cancel</button>

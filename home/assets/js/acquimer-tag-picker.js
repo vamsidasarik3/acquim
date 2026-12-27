@@ -31,6 +31,9 @@
       '.am-tag-opt:hover{background:#f1f5f9;}',
       '.am-tag-opt.is-selected{background:#eff6ff;color:#0a2035;font-weight:600;}',
       '.am-tag-opt.is-disabled{opacity:.55;cursor:not-allowed;background:#f8fafc;}',
+      '.am-tag-create{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;font-size:13.5px;color:#0a2035;font-weight:600;background:#fffbeb;border-top:1px solid #fde68a;cursor:pointer;}',
+      '.am-tag-create:hover{background:#fef3c7;}',
+      '.am-tag-error{padding:7px 12px;font-size:12.5px;color:#b91c1c;background:#fef2f2;border-top:1px solid #fecaca;}',
       '.am-tag-empty{padding:10px 12px;font-size:13px;color:#64748b;}'
     ].join('\n');
     document.head.appendChild(style);
@@ -52,6 +55,8 @@
 
     var inputName = root.getAttribute('data-input-name') || 'tag_ids[]';
     var placeholder = root.getAttribute('data-placeholder') || 'Search and select tags...';
+    var allowCreate = root.getAttribute('data-allow-create') === '1';
+    var createUrl = root.getAttribute('data-create-url') || '';
     var options = parseJson(root.querySelector('.am-tag-options'), []);
     var selectedIds = parseJson(root.querySelector('.am-tag-selected'), []).map(function (id) {
       return Number(id);
@@ -59,7 +64,9 @@
 
     var state = {
       options: options,
-      selected: Array.from(new Set(selectedIds))
+      selected: Array.from(new Set(selectedIds)),
+      creating: false,
+      errorMsg: ''
     };
 
     var hiddenWrap = document.createElement('div');
@@ -127,48 +134,141 @@
       searchInput.placeholder = state.selected.length > 0 ? 'Add another tag...' : placeholder;
     }
 
+    function hasExactName(name) {
+      var target = String(name || '').trim().toLowerCase();
+      if (!target) return false;
+      for (var i = 0; i < state.options.length; i++) {
+        if (String(state.options[i].name || '').trim().toLowerCase() === target) return true;
+      }
+      return false;
+    }
+
+    function makeSlug(name) {
+      return String(name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
+    }
+
+    function createNewTag(rawName) {
+      var name = String(rawName || '').trim();
+      if (!name || !allowCreate || !createUrl || state.creating) return;
+      state.creating = true;
+      state.errorMsg = '';
+      renderDropdown();
+
+      var body = new URLSearchParams();
+      body.append('name', name);
+      body.append('status', '1');
+
+      fetch(createUrl, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'Accept': 'application/json'
+        },
+        body: body.toString()
+      })
+        .then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (data) {
+            return { ok: r.ok, status: r.status, data: data };
+          });
+        })
+        .then(function (res) {
+          state.creating = false;
+          if (res.data && Number(res.data.status) === 1 && Number(res.data.id) > 0) {
+            var newId = Number(res.data.id);
+            var opt = findOption(newId);
+            if (!opt) {
+              opt = { id: newId, name: name, slug: makeSlug(name), status: 1 };
+              state.options.push(opt);
+            }
+            if (state.selected.indexOf(newId) === -1) {
+              state.selected.push(newId);
+            }
+            searchInput.value = '';
+            state.errorMsg = '';
+            render();
+            searchInput.focus();
+          } else {
+            state.errorMsg = (res.data && res.data.msg) ? res.data.msg : 'Could not create tag.';
+            renderDropdown();
+          }
+        })
+        .catch(function () {
+          state.creating = false;
+          state.errorMsg = 'Network error while creating tag.';
+          renderDropdown();
+        });
+    }
+
     function renderDropdown() {
-      var q = searchInput.value.trim().toLowerCase();
+      var rawQ = searchInput.value.trim();
+      var q = rawQ.toLowerCase();
       dropdown.innerHTML = '';
       var matches = state.options.filter(function (opt) {
         if (!q) return true;
         return String(opt.name || '').toLowerCase().indexOf(q) !== -1 ||
                String(opt.slug || '').toLowerCase().indexOf(q) !== -1;
       });
-      if (matches.length === 0) {
+      if (matches.length === 0 && !(allowCreate && createUrl && rawQ !== '')) {
         var empty = document.createElement('div');
         empty.className = 'am-tag-empty';
         empty.textContent = state.options.length === 0 ? 'No active tags available.' : 'No matching tags found.';
         dropdown.appendChild(empty);
-        return;
-      }
-      matches.forEach(function (opt) {
-        var id = Number(opt.id);
-        var isSel = state.selected.indexOf(id) !== -1;
-        var isInactive = Number(opt.status) === 0;
-        var row = document.createElement('div');
-        row.className = 'am-tag-opt' + (isSel ? ' is-selected' : '') + (isInactive && !isSel ? ' is-disabled' : '');
-        var nameSpan = document.createElement('span');
-        nameSpan.textContent = opt.name + (isInactive ? ' (Inactive)' : '');
-        var statusSpan = document.createElement('span');
-        statusSpan.style.fontSize = '12px';
-        statusSpan.textContent = isSel ? 'Selected ✓' : (isInactive ? 'Inactive' : '+ Add');
-        row.appendChild(nameSpan);
-        row.appendChild(statusSpan);
-        row.addEventListener('click', function (e) {
-          e.stopPropagation();
-          if (isInactive && !isSel) return;
-          if (isSel) {
-            state.selected = state.selected.filter(function (x) { return Number(x) !== id; });
-          } else {
-            state.selected.push(id);
-          }
-          searchInput.value = '';
-          render();
-          searchInput.focus();
+      } else {
+        matches.forEach(function (opt) {
+          var id = Number(opt.id);
+          var isSel = state.selected.indexOf(id) !== -1;
+          var isInactive = Number(opt.status) === 0;
+          var row = document.createElement('div');
+          row.className = 'am-tag-opt' + (isSel ? ' is-selected' : '') + (isInactive && !isSel ? ' is-disabled' : '');
+          var nameSpan = document.createElement('span');
+          nameSpan.textContent = opt.name + (isInactive ? ' (Inactive)' : '');
+          var statusSpan = document.createElement('span');
+          statusSpan.style.fontSize = '12px';
+          statusSpan.textContent = isSel ? 'Selected ✓' : (isInactive ? 'Inactive' : '+ Add');
+          row.appendChild(nameSpan);
+          row.appendChild(statusSpan);
+          row.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (isInactive && !isSel) return;
+            if (isSel) {
+              state.selected = state.selected.filter(function (x) { return Number(x) !== id; });
+            } else {
+              state.selected.push(id);
+            }
+            searchInput.value = '';
+            state.errorMsg = '';
+            render();
+            searchInput.focus();
+          });
+          dropdown.appendChild(row);
         });
-        dropdown.appendChild(row);
-      });
+      }
+
+      if (allowCreate && createUrl && rawQ !== '' && !hasExactName(rawQ)) {
+        var createRow = document.createElement('div');
+        createRow.className = 'am-tag-create';
+        var labelSpan = document.createElement('span');
+        labelSpan.textContent = state.creating ? ('Creating "' + rawQ + '"...') : ('+ Create & add "' + rawQ + '"');
+        var hintSpan = document.createElement('span');
+        hintSpan.style.fontSize = '11.5px';
+        hintSpan.style.color = '#92400e';
+        hintSpan.textContent = state.creating ? '' : 'Enter';
+        createRow.appendChild(labelSpan);
+        createRow.appendChild(hintSpan);
+        createRow.addEventListener('click', function (e) {
+          e.stopPropagation();
+          createNewTag(rawQ);
+        });
+        dropdown.appendChild(createRow);
+      }
+
+      if (state.errorMsg) {
+        var errRow = document.createElement('div');
+        errRow.className = 'am-tag-error';
+        errRow.textContent = state.errorMsg;
+        dropdown.appendChild(errRow);
+      }
     }
 
     function render() {
@@ -197,6 +297,28 @@
       if (e.key === 'Backspace' && searchInput.value === '' && state.selected.length > 0) {
         state.selected.pop();
         render();
+      } else if (e.key === 'Enter') {
+        var rawQ = searchInput.value.trim();
+        if (allowCreate && createUrl && rawQ !== '') {
+          e.preventDefault();
+          var exact = null;
+          for (var i = 0; i < state.options.length; i++) {
+            if (String(state.options[i].name || '').trim().toLowerCase() === rawQ.toLowerCase()) {
+              exact = state.options[i];
+              break;
+            }
+          }
+          if (exact) {
+            var eid = Number(exact.id);
+            if (Number(exact.status) !== 0 && state.selected.indexOf(eid) === -1) {
+              state.selected.push(eid);
+            }
+            searchInput.value = '';
+            render();
+          } else {
+            createNewTag(rawQ);
+          }
+        }
       } else if (e.key === 'Escape') {
         root.classList.remove('is-open');
       }

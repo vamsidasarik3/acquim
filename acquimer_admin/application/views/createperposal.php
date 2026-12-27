@@ -299,12 +299,12 @@ $cp_selected_tags = !empty($selected_tag_ids) ? array_map('intval', $selected_ta
         </div>
 
         <div class="col-md-7 form-group">
-          <label>Proposal Tags <small style="font-weight:400;color:#64748b;">(optional &mdash; search &amp; select multiple)</small></label>
-          <div class="am-tag-picker" id="adminCreateProposalTagPicker" data-input-name="tag_ids[]" data-placeholder="Search and select tags...">
+          <label>Proposal Tags <small style="font-weight:400;color:#64748b;">(optional &mdash; search, select, or type to create new)</small></label>
+          <div class="am-tag-picker" id="adminCreateProposalTagPicker" data-input-name="tag_ids[]" data-allow-create="1" data-create-url="<?php echo base_url('tag_save'); ?>" data-placeholder="Search or type a new tag name...">
             <script type="application/json" class="am-tag-options"><?php echo json_encode($cp_tag_options); ?></script>
             <script type="application/json" class="am-tag-selected"><?php echo json_encode($cp_selected_tags); ?></script>
           </div>
-          <span class="am-pf-hint">Manage global tags anytime from <strong>Marketplace &rarr; Proposal Tags</strong>.</span>
+          <span class="am-pf-hint">If a tag doesn&rsquo;t exist yet, type its name and click <strong>+ Create &amp; add</strong> (or press Enter).</span>
         </div>
       </div>
     </div>
@@ -482,7 +482,7 @@ $cp_selected_tags = !empty($selected_tag_ids) ? array_map('intval', $selected_ta
 </form>
 
 <script src="/home/assets/js/acquimer-category-cascade.js?v=1.0"></script>
-<script src="/home/assets/js/acquimer-tag-picker.js?v=1.0"></script>
+<script src="/home/assets/js/acquimer-tag-picker.js?v=1.1"></script>
 <script>
 (function () {
   var imgInput = document.getElementById('image');

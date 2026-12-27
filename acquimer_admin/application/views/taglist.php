@@ -174,7 +174,7 @@ foreach ($tags_list as $tg) {
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="am-btn am-btn-outline" data-dismiss="modal">Cancel</button>
+          <button type="button" class="am-btn am-btn-secondary" data-dismiss="modal">Cancel</button>
           <button type="submit" class="am-btn am-btn-primary" id="amTagSaveBtn">Save Tag</button>
         </div>
       </form>
@@ -182,8 +182,10 @@ foreach ($tags_list as $tg) {
   </div>
 </div>
 
+<?php $this->load->view('layouts/footer'); ?>
+
 <script>
-(function () {
+(function ($) {
   var saveUrl = "<?php echo base_url('tag_save'); ?>";
   var statusUrl = "<?php echo base_url('tag_status'); ?>";
   var deleteUrl = "<?php echo base_url('tag_delete'); ?>";
@@ -215,11 +217,11 @@ foreach ($tags_list as $tg) {
 
   $(document).on('click', '.am-edit-tag-btn', function () {
     var $b = $(this);
-    $('#tf_id').val($b.data('id'));
-    $('#tf_name').val($b.data('name'));
-    $('#tf_slug').val($b.data('slug'));
-    $('#tf_description').val($b.data('description'));
-    $('#tf_status').val(String($b.data('status')));
+    $('#tf_id').val($b.attr('data-id'));
+    $('#tf_name').val($b.attr('data-name'));
+    $('#tf_slug').val($b.attr('data-slug'));
+    $('#tf_description').val($b.attr('data-description'));
+    $('#tf_status').val(String($b.attr('data-status')));
     $('#amTagFormError').hide().text('');
     $('#amTagModalTitle').text('Edit Tag');
     $('#amTagModal').modal('show');
@@ -246,7 +248,11 @@ foreach ($tags_list as $tg) {
       error: function (xhr) {
         $btn.prop('disabled', false).text('Save Tag');
         var msg = 'Server error while saving tag.';
-        if (xhr.responseJSON && xhr.responseJSON.msg) msg = xhr.responseJSON.msg;
+        if (xhr.responseJSON && xhr.responseJSON.msg) {
+          msg = xhr.responseJSON.msg;
+        } else if (xhr.status === 401) {
+          msg = 'Your session has expired. Please refresh and log in again.';
+        }
         $('#amTagFormError').text(msg).show();
       }
     });
@@ -254,8 +260,8 @@ foreach ($tags_list as $tg) {
 
   $(document).on('click', '.am-toggle-tag-btn', function () {
     var $b = $(this);
-    var id = $b.data('id');
-    var newStatus = $b.data('status');
+    var id = $b.attr('data-id');
+    var newStatus = $b.attr('data-status');
     var label = Number(newStatus) === 1 ? 'activate' : 'deactivate';
     if (!window.confirm('Are you sure you want to ' + label + ' this tag?')) return;
     $.ajax({
@@ -270,15 +276,18 @@ foreach ($tags_list as $tg) {
           alert(res && res.msg ? res.msg : 'Failed to update tag status.');
         }
       },
-      error: function () { alert('Server error while updating tag status.'); }
+      error: function (xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'Server error while updating tag status.';
+        alert(msg);
+      }
     });
   });
 
   $(document).on('click', '.am-delete-tag-btn', function () {
     var $b = $(this);
-    var id = $b.data('id');
-    var name = $b.data('name');
-    var cnt = Number($b.data('count') || 0);
+    var id = $b.attr('data-id');
+    var name = $b.attr('data-name');
+    var cnt = Number($b.attr('data-count') || 0);
     if (cnt > 0) {
       alert('Cannot delete tag "' + name + '" because it is assigned to ' + cnt + ' proposal(s). Deactivate it or remove it from those proposals first.');
       return;
@@ -296,10 +305,11 @@ foreach ($tags_list as $tg) {
           alert(res && res.msg ? res.msg : 'Failed to delete tag.');
         }
       },
-      error: function () { alert('Server error while deleting tag.'); }
+      error: function (xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'Server error while deleting tag.';
+        alert(msg);
+      }
     });
   });
-})();
+})(jQuery);
 </script>
-
-<?php $this->load->view('layouts/footer'); ?>
