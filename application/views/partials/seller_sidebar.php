@@ -49,6 +49,108 @@ $sp_nav_groups = array(
     ),
   ),
   array(
+    'id'    => 'proposals',
+    'label' => 'Proposal Management',
+    'items' => array(
+      array(
+        'key'   => 'postoppo',
+        'label' => 'My Proposals',
+        'icon'  => 'fa-solid fa-briefcase',
+        'href'  => base_url('sellerpanel?tab=postoppo'),
+      ),
+      array(
+        'key'   => 'postdeal',
+        'label' => 'Create New Proposal',
+        'icon'  => 'fa-solid fa-circle-plus',
+        'href'  => base_url('sellerpanel?tab=postdeal'),
+      ),
+    ),
+  ),
+  array(
+    'id'    => 'bids',
+    'label' => 'Buyer Interest & Bids',
+    'items' => array(
+      array(
+        'key'   => 'leads',
+        'label' => 'Incoming Bids',
+        'icon'  => 'fa-solid fa-gavel',
+        'href'  => base_url('sellerpanel?tab=leads'),
+      ),
+      array(
+        'key'   => 'counteroffers',
+        'label' => 'Counter Offers',
+        'icon'  => 'fa-solid fa-reply-all',
+        'href'  => base_url('sellerpanel?tab=leads&filter=counter'),
+      ),
+    ),
+  ),
+  array(
+    'id'    => 'deals',
+    'label' => 'Deal Management',
+    'items' => array(
+      array(
+        'key'   => 'uploadagreement',
+        'label' => 'My Deals',
+        'icon'  => 'fa-regular fa-handshake',
+        'href'  => base_url('sellerpanel?tab=uploadagreement'),
+      ),
+      array(
+        'key'   => 'pendingdocs',
+        'label' => 'Pending Document Verification',
+        'icon'  => 'fa-solid fa-file-shield',
+        'href'  => base_url('sellerpanel?tab=uploadagreement&filter=docs'),
+      ),
+      array(
+        'key'   => 'logout',
+        'label' => 'Active Deals',
+        'icon'  => 'fa-solid fa-chart-line',
+        'href'  => base_url('sellerpanel?tab=logout'),
+      ),
+      array(
+        'key'   => 'assetclosure',
+        'label' => 'Completed Deals',
+        'icon'  => 'fa-regular fa-circle-check',
+        'href'  => base_url('sellerpanel?tab=assetclosure'),
+      ),
+    ),
+  ),
+  array(
+    'id'    => 'documents',
+    'label' => 'Documents & Agreements',
+    'items' => array(
+      array(
+        'key'   => 'documents',
+        'label' => 'Documents',
+        'icon'  => 'fa-regular fa-folder-open',
+        'href'  => base_url('sellerpanel?tab=documents'),
+      ),
+      array(
+        'key'   => 'agreements',
+        'label' => 'Agreements',
+        'icon'  => 'fa-solid fa-file-signature',
+        'href'  => base_url('sellerpanel?tab=uploadagreement'),
+      ),
+    ),
+  ),
+  array(
+    'id'    => 'finance',
+    'label' => 'Financial Management',
+    'items' => array(
+      array(
+        'key'   => 'financialclosure',
+        'label' => 'Payments',
+        'icon'  => 'fa-regular fa-credit-card',
+        'href'  => base_url('sellerpanel?tab=financialclosure'),
+      ),
+      array(
+        'key'   => 'transactions',
+        'label' => 'Transaction History',
+        'icon'  => 'fa-solid fa-clock-rotate-left',
+        'href'  => base_url('sellerpanel?tab=financialclosure'),
+      ),
+    ),
+  ),
+  array(
     'id'    => 'account',
     'label' => 'Account',
     'items' => array(
@@ -60,81 +162,15 @@ $sp_nav_groups = array(
       ),
       array(
         'key'   => 'assignedplan',
-        'label' => 'My Plan',
-        'icon'  => 'fa-regular fa-credit-card',
+        'label' => 'My Plan & Subscription',
+        'icon'  => 'fa-regular fa-id-badge',
         'href'  => base_url('sellerpanel?tab=assignedplan'),
       ),
-    ),
-  ),
-  array(
-    'id'    => 'business',
-    'label' => 'Business Management',
-    'items' => array(
       array(
-        'key'   => 'postdeal',
-        'label' => 'My Businesses',
-        'icon'  => 'fa-regular fa-building',
-        'href'  => base_url('sellerpanel?tab=postdeal'),
-      ),
-    ),
-  ),
-  array(
-    'id'    => 'deals',
-    'label' => 'Deal Management',
-    'items' => array(
-      array(
-        'key'   => 'postoppo',
-        'label' => 'My Proposals',
-        'icon'  => 'fa-solid fa-briefcase',
-        'href'  => base_url('sellerpanel?tab=postoppo'),
-      ),
-      array(
-        'key'   => 'leads',
-        'label' => 'Buyer Bids & Interest',
-        'icon'  => 'fa-solid fa-gavel',
-        'href'  => base_url('sellerpanel?tab=leads'),
-      ),
-    ),
-  ),
-  array(
-    'id'    => 'documents',
-    'label' => 'Documents',
-    'items' => array(
-      array(
-        'key'   => 'documents',
-        'label' => 'Documents',
-        'icon'  => 'fa-regular fa-folder-open',
-        'href'  => base_url('sellerpanel?tab=documents'),
-      ),
-      array(
-        'key'   => 'uploadagreement',
-        'label' => 'Upload Agreement',
-        'icon'  => 'fa-solid fa-file-arrow-up',
-        'href'  => base_url('sellerpanel?tab=uploadagreement'),
-      ),
-    ),
-  ),
-  array(
-    'id'    => 'completion',
-    'label' => 'Deal Completion',
-    'items' => array(
-      array(
-        'key'   => 'logout',
-        'label' => 'Counter-Sign',
-        'icon'  => 'fa-solid fa-file-signature',
-        'href'  => base_url('sellerpanel?tab=logout'),
-      ),
-      array(
-        'key'   => 'financialclosure',
-        'label' => 'Financial Closure',
-        'icon'  => 'fa-solid fa-scale-balanced',
-        'href'  => base_url('sellerpanel?tab=financialclosure'),
-      ),
-      array(
-        'key'   => 'assetclosure',
-        'label' => 'Asset Closure',
-        'icon'  => 'fa-regular fa-circle-check',
-        'href'  => base_url('sellerpanel?tab=assetclosure'),
+        'key'   => 'notifications',
+        'label' => 'Notifications',
+        'icon'  => 'fa-regular fa-bell',
+        'href'  => base_url('sellerpanel'),
       ),
     ),
   ),

@@ -209,7 +209,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
         <table class="table amf-bp-table mb-0">
           <thead>
             <tr>
-              <th>Post ID</th>
+              <th>Bid / Proposal</th>
               <th>Category</th>
               <th>Proposal Title</th>
               <th>Status</th>
@@ -222,33 +222,85 @@ include(APPPATH . 'views/layouts/buyer_head.php');
           </thead>
           <tbody>
             <?php
+            $bp_stage_map = array(
+              'pending_review'       => array('Pending Review', 'is-warning'),
+              'counter_offered'       => array('Counter Offer Received', 'is-info'),
+              'buyer_counter_offered' => array('Counter Offered', 'is-info'),
+              'withdrawn'             => array('Withdrawn', 'is-neutral'),
+              'counter_accepted'     => array('Counter Accepted', 'is-success'),
+              'counter_rejected'     => array('Counter Rejected', 'is-danger'),
+              'bid_accepted'         => array('Bid Accepted', 'is-success'),
+              'rejected'             => array('Rejected', 'is-danger'),
+              'pending_documents'    => array('Pending Documents', 'is-warning'),
+              'under_verification'   => array('Under Verification', 'is-info'),
+              'documents_approved'   => array('Documents Approved', 'is-success'),
+              'ready_to_create_deal' => array('Ready to Create Deal', 'is-success'),
+              'deal_created'         => array('Deal Created', 'is-teal'),
+              'active'               => array('Active', 'is-success'),
+              'completed'            => array('Completed', 'is-teal'),
+            );
             $bp_st_map = array(
-              0 => array('Inactive', 'is-neutral'),
-              1 => array('Active', 'is-success'),
+              0 => array('Pending Review', 'is-warning'),
+              1 => array('Bid Accepted', 'is-success'),
               2 => array('Rejected', 'is-danger'),
-              3 => array('Complete', 'is-teal'),
-              4 => array('Process', 'is-warning'),
+              3 => array('Completed', 'is-teal'),
+              4 => array('Active', 'is-warning'),
             );
             foreach ($taxlist1 as $getdata):
               $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
               $category3 = $this->Common_model->getSingleRecordById('category', array('id' => $category2['category'] ?? 0));
               $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $category2['user_id'] ?? 0));
               $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id'] ?? 0));
-              $st = $bp_st_map[(int)($getdata['status'] ?? 0)] ?? array('Unknown', 'is-neutral');
+              $wfStage = trim((string)($getdata['workflow_stage'] ?? ''));
+              $bpStCode = (int)($getdata['status'] ?? 0);
+              if ($wfStage !== '' && isset($bp_stage_map[$wfStage])) {
+                $st = $bp_stage_map[$wfStage];
+              } elseif ($bpStCode === 2 && !empty($getdata['counter_amount'])) {
+                $st = array('Counter Offered', 'is-info');
+              } else {
+                $st = $bp_st_map[$bpStCode] ?? array('Unknown', 'is-neutral');
+              }
             ?>
               <tr>
-                <td class="fw-semibold text-nowrap">DL<?php echo !empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'; ?></td>
+                <td class="text-nowrap">
+                  <div class="fw-semibold">BID-<?php echo (int)$getdata['id']; ?></div>
+                  <div class="text-muted small">PR-<?php echo !empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'; ?></div>
+                  <?php if (!empty($getdata['deal_code'])): ?>
+                    <div class="text-teal small fw-semibold"><?php echo htmlspecialchars((string)$getdata['deal_code'], ENT_QUOTES, 'UTF-8'); ?></div>
+                  <?php endif; ?>
+                </td>
                 <td><?php echo htmlspecialchars(!empty($category3['category_name']) ? $category3['category_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td class="fw-medium"><?php echo htmlspecialchars(!empty($category2['opportunity_title']) ? $category2['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td><span class="amf-bp-badge <?php echo $st[1]; ?>"><?php echo $st[0]; ?></span></td>
-                <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                <td class="text-muted text-nowrap"><?php echo htmlspecialchars(am_format_date($getdata['created_date'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></td>
                 <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
-                <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '0', ENT_QUOTES, 'UTF-8'); ?> Rs/-</td>
-                <td class="text-end">
-                  <a href="<?php echo base_url('Welcome/deleteinterest/' . (int)$getdata['id']); ?>" class="amf-bp-icon-btn is-danger" title="Delete Inquiry" onclick="return confirm('Are you sure you want to remove this inquiry?');">
-                    <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
-                  </a>
+                <td class="fw-semibold text-nowrap">
+                  <?php echo htmlspecialchars(am_format_currency($getdata['comment'] ?? 0, $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8'); ?>
+                  <?php if (!empty($getdata['counter_amount'])): ?>
+                    <div class="text-primary small fw-normal">Counter: <?php echo htmlspecialchars(am_format_currency($getdata['counter_amount'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php if (!empty($getdata['counter_note'])): ?>
+                      <div class="text-muted small fw-normal"><?php echo htmlspecialchars((string)$getdata['counter_note'], ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                  <?php endif; ?>
+                </td>
+                <td class="text-end text-nowrap">
+                  <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-end">
+                    <?php if (!empty($getdata['counter_amount']) && (int)($getdata['accept_status'] ?? 0) === 2 && ($wfStage === 'counter_offered' || $wfStage === '')): ?>
+                      <button type="button" class="btn btn-success btn-sm js-respond-counter" data-bid-id="<?php echo (int)$getdata['id']; ?>" data-action="accept">Accept Counter</button>
+                      <button type="button" class="btn btn-outline-danger btn-sm js-respond-counter" data-bid-id="<?php echo (int)$getdata['id']; ?>" data-action="reject">Reject</button>
+                    <?php endif; ?>
+                    <?php if ((int)($getdata['accept_status'] ?? 0) === 1 && (int)($getdata['buyer_docs_status'] ?? 0) < 1): ?>
+                      <button type="button" class="btn btn-outline-primary btn-sm js-bp-docs-submitted" data-bid-id="<?php echo (int)$getdata['id']; ?>">Docs Submitted</button>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-outline-secondary btn-sm js-bp-history-btn" data-bid-id="<?php echo (int)$getdata['id']; ?>" title="View Negotiation History">
+                      <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> History
+                    </button>
+                    <a href="<?php echo base_url('Welcome/bid_details/' . (int)$getdata['id']); ?>" class="btn btn-outline-dark btn-sm" title="Open Bid Details">Details</a>
+                    <a href="<?php echo base_url('Welcome/deleteinterest/' . (int)$getdata['id']); ?>" class="amf-bp-icon-btn is-danger" title="Delete Inquiry" onclick="return AcquiUI.confirmLink(this, 'Are you sure you want to remove this inquiry?', 'Remove Bid');">
+                      <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+                    </a>
+                  </div>
                 </td>
               </tr>
             <?php endforeach; ?>
@@ -403,10 +455,10 @@ include(APPPATH . 'views/layouts/buyer_head.php');
                 <td class="text-nowrap">
                   <?php if (!empty($getdata['document'])): ?>
                     <div class="d-inline-flex align-items-center gap-1">
-                      <a href="<?php echo base_url('upload/channels/' . $getdata['document']); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Agreement">
+                      <a href="<?php echo base_url('Welcome/file/agreement/' . (int)$getdata['id'] . '/document'); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Agreement">
                         <i class="fa-regular fa-eye" aria-hidden="true"></i>
                       </a>
-                      <a href="<?php echo base_url('upload/channels/' . $getdata['document']); ?>" download class="amf-bp-icon-btn" title="Download Agreement">
+                      <a href="<?php echo base_url('Welcome/file/agreement/' . (int)$getdata['id'] . '/document?download=1'); ?>" class="amf-bp-icon-btn" title="Download Agreement">
                         <i class="fa-solid fa-download" aria-hidden="true"></i>
                       </a>
                     </div>
@@ -484,7 +536,10 @@ include(APPPATH . 'views/layouts/buyer_head.php');
           <tbody>
             <?php foreach ($taxlist6 as $getdata):
               $category1 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
-              $category3 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id']));
+              $category3 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id'], 'user_id' => $getdata['buyer_id'], 'accept_status' => 1));
+              if (empty($category3)) {
+                $category3 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id'], 'accept_status' => 1));
+              }
               $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['buyer_id']));
 
               $this->db->select('COALESCE(SUM(payment_amount),0) as total_paid');
@@ -502,7 +557,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
                 <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                 <td>
                   <?php if (!empty($getdata['seller_assign'])): ?>
-                    <a href="<?php echo base_url('upload/channels/' . $getdata['seller_assign']); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Signed Agreement">
+                    <a href="<?php echo base_url('Welcome/file/agreement/' . (int)$getdata['id'] . '/seller_assign'); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Signed Agreement">
                       <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
                     </a>
                   <?php else: ?>
@@ -578,7 +633,7 @@ include(APPPATH . 'views/layouts/buyer_head.php');
                 <td><span class="amf-bp-badge is-success">Complete</span></td>
                 <td>
                   <?php if (!empty($category7['agreement_file'])): ?>
-                    <a href="<?php echo base_url('upload/channels/' . $category7['agreement_file']); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Closure File">
+                    <a href="<?php echo base_url('Welcome/file/financial/' . (int)$category7['id'] . '/agreement_file'); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn" title="View Closure File">
                       <i class="fa-regular fa-eye" aria-hidden="true"></i>
                     </a>
                   <?php else: ?>
@@ -591,9 +646,9 @@ include(APPPATH . 'views/layouts/buyer_head.php');
                   <?php
                   $files = !empty($category6['closer_file']) ? json_decode($category6['closer_file'], true) : array();
                   if (!empty($files) && is_array($files)):
-                    foreach ($files as $file):
+                    foreach ($files as $f_idx => $file):
                   ?>
-                      <a href="<?php echo base_url('upload/channels/' . $file); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn mb-1" title="View Asset File">
+                      <a href="<?php echo base_url('Welcome/file/asset/' . (int)$category6['id'] . '/' . (int)$f_idx); ?>" target="_blank" rel="noopener" class="amf-bp-icon-btn mb-1" title="View Asset File">
                         <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
                       </a>
                   <?php
@@ -696,9 +751,110 @@ include(APPPATH . 'views/layouts/buyer_head.php');
   </section>
 </div>
 
+<!-- Bid & Counter-Bid History Modal -->
+<div class="modal fade" id="bpBidHistoryModal" tabindex="-1" aria-labelledby="bpBhModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="bpBhModalLabel">Negotiation History</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="bpBhModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <?php
 $bp_extra_scripts = ($this->session->flashdata('show_tab') === 'interestedpost')
   ? "<script>window.BP_INITIAL_TAB = 'interestedpost';</script>"
   : '';
+$bp_extra_scripts .= "<script>
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.js-bp-history-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var bidId = btn.getAttribute('data-bid-id');
+      var body = document.getElementById('bpBhModalBody');
+      var title = document.getElementById('bpBhModalLabel');
+      if (title) title.textContent = 'Negotiation History — BID-' + bidId;
+      if (body) body.innerHTML = '<div class=\"text-muted small py-3 text-center\">Loading history...</div>';
+      var modalEl = document.getElementById('bpBidHistoryModal');
+      if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      fetch('" . base_url('Welcome/bid_history/') . "' + encodeURIComponent(bidId), {
+        headers: {'X-Requested-With': 'XMLHttpRequest'}
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if (!d || d.status !== 'success') {
+          body.innerHTML = '<div class=\"alert alert-danger py-2 small mb-0\">' + (d && d.message ? d.message : 'Unable to load history.') + '</div>';
+          return;
+        }
+        if (!d.history || !d.history.length) {
+          body.innerHTML = '<div class=\"text-muted small py-3 text-center\">No negotiation history recorded yet.</div>';
+          return;
+        }
+        var labelMap = {
+          bid_submitted: 'Bid Submitted',
+          counter_offered: 'Counter Offer',
+          counter_accepted: 'Counter Accepted',
+          counter_rejected: 'Counter Rejected',
+          bid_accepted: 'Bid Accepted',
+          bid_rejected: 'Bid Rejected'
+        };
+        var esc = function(s){ var el = document.createElement('div'); el.textContent = s == null ? '' : String(s); return el.innerHTML; };
+        var html = '<div class=\"list-group list-group-flush\">';
+        d.history.forEach(function(ev) {
+          var roleBadge = ev.actor_role === 'seller' ? '<span class=\"badge bg-dark me-1\">Seller</span>' : '<span class=\"badge bg-primary me-1\">Buyer</span>';
+          var evLabel = labelMap[ev.event_type] || ev.event_type;
+          html += '<div class=\"list-group-item px-0\">'
+            + '<div class=\"d-flex justify-content-between align-items-center\">'
+            + '<div>' + roleBadge + '<strong>' + esc(evLabel) + '</strong></div>'
+            + '<small class=\"text-muted\">' + esc(ev.display_time || ev.created_at) + '</small></div>'
+            + (ev.amount ? '<div class=\"mt-1 small\">Amount: <strong>' + esc(ev.display_amount || (window.AcquiUI ? AcquiUI.formatCurrency(ev.amount, d.currency || 'INR') : ev.amount)) + '</strong></div>' : '')
+            + (ev.note ? '<div class=\"mt-1 small text-muted\">' + esc(ev.note) + '</div>' : '')
+            + '</div>';
+        });
+        html += '</div>';
+        body.innerHTML = html;
+      }).catch(function(){
+        body.innerHTML = '<div class=\"alert alert-danger py-2 small mb-0\">Failed to load history.</div>';
+      });
+    });
+  });
+  document.querySelectorAll('.js-respond-counter').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.getAttribute('data-bid-id');
+      var action = btn.getAttribute('data-action');
+      fetch('" . base_url('Welcome/respond_counter') . "', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'},
+        body: 'id=' + encodeURIComponent(id) + '&action=' + encodeURIComponent(action)
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if (d.status === 'success') {
+          AcquiUI.success(d.message || 'Updated').then(function(){ location.reload(); });
+        } else {
+          AcquiUI.error(d.message || 'Unable to update.');
+        }
+      });
+    });
+  });
+  document.querySelectorAll('.js-bp-docs-submitted').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.getAttribute('data-bid-id');
+      fetch('" . base_url('Welcome/mark_docs_submitted') . "', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'},
+        body: 'id=' + encodeURIComponent(id)
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if (d.status === 'success') {
+          AcquiUI.success(d.message || 'Updated').then(function(){ location.reload(); });
+        } else {
+          AcquiUI.error(d.message || 'Unable to update.');
+        }
+      });
+    });
+  });
+});
+</script>";
 include(APPPATH . 'views/layouts/buyer_footer.php');
 ?>

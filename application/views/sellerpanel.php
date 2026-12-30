@@ -281,7 +281,6 @@ include(APPPATH . 'views/layouts/seller_head.php');
     ?>
 
     <form method="post" action="<?= base_url('Welcome/editprofile') ?>" enctype="multipart/form-data">
-      <input type="hidden" name="email" value="<?= htmlspecialchars($userdata['email'] ?? '') ?>">
 
       <div class="amf-sp-form-section mt-0 pt-0 border-top-0">
         <h3 class="amf-sp-form-section-title"><i class="fa-regular fa-user" aria-hidden="true"></i> Account Information</h3>
@@ -295,15 +294,29 @@ include(APPPATH . 'views/layouts/seller_head.php');
             <input type="email" disabled value="<?= htmlspecialchars($userdata['email'] ?? '') ?>" class="form-control" readonly>
           </div>
           <div class="col-md-4">
-            <label class="form-label">Password</label>
-            <input type="password" name="password" value="<?= htmlspecialchars($userdata['password'] ?? '') ?>" class="form-control" readonly>
+            <label class="form-label">Phone / Mobile Number</label>
+            <input type="text" name="mobile_no" value="<?= htmlspecialchars($userdata['mobile_no'] ?? '') ?>" class="form-control" placeholder="Enter mobile number">
           </div>
-          <div class="col-md-6">
+          <div class="col-md-4">
+            <label class="form-label">Position / Designation</label>
+            <input type="text" name="person_podition" value="<?= htmlspecialchars($userdata['person_podition'] ?? '') ?>" class="form-control" placeholder="e.g. Founder, Director">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">New Password <small class="text-muted">(leave blank to keep current)</small></label>
+            <input type="password" name="password" value="" autocomplete="new-password" class="form-control" placeholder="Min 8 characters">
+          </div>
+          <div class="col-md-4">
             <label class="form-label">Profile Picture</label>
-            <input type="file" name="profile_image" class="form-control">
-            <?php if (!empty($userdata['profile_image'])): ?>
+            <input type="file" name="profile_image" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control">
+            <?php if (!empty($userdata['profile_image'])):
+              $sp_pimg = basename(trim((string)$userdata['profile_image']));
+              $sp_pimg_ext = strtolower(pathinfo($sp_pimg, PATHINFO_EXTENSION));
+              $sp_pimg_url = in_array($sp_pimg_ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true)
+                ? base_url('upload/channels/' . $sp_pimg)
+                : base_url('home/assets/img/acnewicon.png');
+            ?>
               <div class="amf-sp-media-preview">
-                <img src="<?php echo base_url('upload/channels/' . $userdata['profile_image']); ?>" alt="Profile Picture" onerror="this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
+                <img src="<?php echo htmlspecialchars($sp_pimg_url, ENT_QUOTES, 'UTF-8'); ?>" alt="Profile Picture" onerror="this.onerror=null;this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
                 <span class="text-muted" style="font-size:12px;">Current profile photo</span>
               </div>
             <?php endif; ?>
@@ -315,11 +328,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
         <h3 class="amf-sp-form-section-title"><i class="fa-regular fa-building" aria-hidden="true"></i> Company Details</h3>
         <div class="row g-3">
           <div class="col-md-4">
-            <label class="form-label">Company Name</label>
-            <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control">
-          </div>
-          <div class="col-md-4">
-            <label class="form-label">Business Name (Legal Entity)</label>
+            <label class="form-label">Company / Business Name (Legal Entity)</label>
             <input type="text" name="company_name" value="<?= htmlspecialchars($userdata['company_name'] ?? '') ?>" class="form-control">
           </div>
           <div class="col-md-4">
@@ -333,10 +342,12 @@ include(APPPATH . 'views/layouts/seller_head.php');
           <div class="col-md-4">
             <label class="form-label">Company Category</label>
             <select class="custom-select2 form-control" name="company_category" style="width: 100%;">
+              <option value="">Select Category</option>
               <?php
+              $sp_cur_cat = (string)($userdata['company_category'] ?? '');
               if (!empty($taxlist)) {
                 foreach ($taxlist as $key => $value) {
-                  $selected = (isset($tax_data['name']) && $value['id'] == $tax_data['name']) ? 'selected' : '';
+                  $selected = ($sp_cur_cat !== '' && (string)$value['id'] === $sp_cur_cat) ? 'selected' : '';
               ?>
                 <option value="<?php echo $value['id']; ?>" <?php echo $selected; ?>>
                   <?php echo htmlspecialchars($value['category_name'], ENT_QUOTES, 'UTF-8'); ?>
@@ -381,6 +392,10 @@ include(APPPATH . 'views/layouts/seller_head.php');
             <label class="form-label">City</label>
             <input type="text" name="city" value="<?= htmlspecialchars($userdata['city'] ?? '') ?>" class="form-control">
           </div>
+          <div class="col-md-4">
+            <label class="form-label">ZIP / Postal Code</label>
+            <input type="text" name="zipcode" value="<?= htmlspecialchars($userdata['zipcode'] ?? '') ?>" class="form-control" placeholder="e.g. 500081">
+          </div>
           <div class="col-md-6">
             <label class="form-label">Headquarters Address</label>
             <input type="text" name="address" value="<?= htmlspecialchars($userdata['address'] ?? '') ?>" class="form-control">
@@ -399,10 +414,16 @@ include(APPPATH . 'views/layouts/seller_head.php');
           </div>
           <div class="col-md-4">
             <label class="form-label">Company Logo / Photo</label>
-            <input type="file" name="company_logo" class="form-control">
-            <?php if (!empty($userdata['company_logo'])): ?>
+            <input type="file" name="company_logo" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control">
+            <?php if (!empty($userdata['company_logo'])):
+              $sp_logo = basename(trim((string)$userdata['company_logo']));
+              $sp_logo_ext = strtolower(pathinfo($sp_logo, PATHINFO_EXTENSION));
+              $sp_logo_url = in_array($sp_logo_ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true)
+                ? base_url('upload/channels/' . $sp_logo)
+                : base_url('home/assets/img/acnewicon.png');
+            ?>
               <div class="amf-sp-media-preview is-logo">
-                <img src="<?php echo base_url('upload/channels/' . $userdata['company_logo']); ?>" alt="Company Logo" onerror="this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
+                <img src="<?php echo htmlspecialchars($sp_logo_url, ENT_QUOTES, 'UTF-8'); ?>" alt="Company Logo" onerror="this.onerror=null;this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>'">
                 <span class="text-muted" style="font-size:12px;">Current logo</span>
               </div>
             <?php endif; ?>
@@ -483,7 +504,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
                                       <a href="<?php echo base_url('Welcome/editbusiness/' . $getdata['id']); ?>" class="amf-sp-icon-btn" title="Edit Business" aria-label="Edit Business">
                                           <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
                                       </a>
-                                      <a href="<?php echo base_url('Welcome/delete/' . $getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Business" aria-label="Delete Business" onclick="return confirm('Are you sure you want to delete this record?');">
+                                      <a href="<?php echo base_url('Welcome/delete/' . $getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Business" aria-label="Delete Business" onclick="return AcquiUI.confirmLink(this, 'Are you sure you want to delete this record?', 'Delete Business');">
                                           <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
                                       </a>
                                     </div>
@@ -782,7 +803,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
                   <a href="<?php echo base_url('Welcome/editoppounity/'.$getdata['id']); ?>" class="amf-sp-icon-btn" title="Edit Proposal" aria-label="Edit Proposal">
                     <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
                   </a>
-                  <a href="<?php echo base_url('Welcome/deleteoppounity/'.$getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Proposal" aria-label="Delete Proposal" onclick="return confirm('Are you sure you want to delete this opportunity?');">
+                  <a href="<?php echo base_url('Welcome/deleteoppounity/'.$getdata['id']); ?>" class="amf-sp-icon-btn is-danger" title="Delete Proposal" aria-label="Delete Proposal" onclick="return AcquiUI.confirmLink(this, 'Are you sure you want to delete this proposal?', 'Delete Proposal');">
                     <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
                   </a>
                 </div>
@@ -1102,7 +1123,7 @@ document.addEventListener('change', function(e) {
   if (e.target.type === 'file' && e.target.name === 'image[]') {
     const file = e.target.files[0];
     if (file && !file.type.startsWith('image/')) {
-      alert('Only image files (JPG, PNG, etc.) are allowed.');
+      AcquiUI.warning('Only image files (JPG, PNG, etc.) are allowed.', 'Invalid File');
       e.target.value = ''; // clear invalid file
     }
   }
@@ -1130,12 +1151,12 @@ document.getElementById('proposalForm').addEventListener('submit', function(even
   });
 
   if (oversizedFiles.length > 0) {
-    alert("⚠️ These files exceed " + maxSizeMB + " MB:\n\n" + oversizedFiles.join("\n"));
+    AcquiUI.warning("These files exceed " + maxSizeMB + " MB: " + oversizedFiles.join(", "), 'File Too Large');
     return;
   }
 
   if (totalSize > totalLimitMB) {
-    alert("⚠️ Total upload size exceeds " + totalLimitMB + " MB. Please upload fewer or smaller files.");
+    AcquiUI.warning("Total upload size exceeds " + totalLimitMB + " MB. Please upload fewer or smaller files.", 'File Too Large');
     return;
   }
 
@@ -1148,15 +1169,15 @@ document.getElementById('proposalForm').addEventListener('submit', function(even
     .then(response => response.json())
     .then(data => {
       if (data.success) {
-        alert('✅ Proposal submitted successfully!');
+        AcquiUI.success('Proposal submitted successfully!');
         window.location.href = "<?= base_url(); ?>";
       } else {
-        alert('❌ ' + (data.message || 'Something went wrong. Please try again.'));
+        AcquiUI.error(data.message || 'Something went wrong. Please try again.');
       }
     })
     .catch(err => {
       console.error(err);
-      alert('⚠️ Upload failed. Try with smaller files.');
+      AcquiUI.warning('Upload failed. Try with smaller files.', 'Upload Failed');
     })
     .finally(() => {
       submitButton.disabled = false;
@@ -1198,7 +1219,7 @@ function addProposalDoc() {
 function addImage() {
   let wrapper = document.getElementById("image-wrapper");
   if (wrapper.querySelectorAll("input").length >= 10) {
-    alert("Maximum 10 images allowed!");
+    AcquiUI.warning("Maximum 10 images allowed!", 'Limit Reached');
     return;
   }
   let input = document.createElement("input");
@@ -1248,7 +1269,7 @@ function addImage() {
           <table class="table amf-sp-table mb-0">
             <thead>
               <tr>
-                <th>Deal ID</th>
+                <th>Bid / Proposal</th>
                 <th>Company Name</th>
                 <th>Proposal Title</th>
                 <th>Status</th>
@@ -1260,26 +1281,63 @@ function addImage() {
             </thead>
             <tbody>
               <?php
+              $sp_wf_map = array(
+                'pending_review'       => array('Pending Review', 'is-warning'),
+                'counter_offered'       => array('Counter Offered', 'is-info'),
+                'buyer_counter_offered' => array('Counter Offer Received', 'is-info'),
+                'withdrawn'             => array('Withdrawn', 'is-neutral'),
+                'counter_accepted'     => array('Counter Accepted', 'is-success'),
+                'counter_rejected'     => array('Counter Rejected', 'is-danger'),
+                'bid_accepted'         => array('Bid Accepted', 'is-success'),
+                'rejected'             => array('Rejected', 'is-danger'),
+                'pending_documents'    => array('Pending Documents', 'is-warning'),
+                'under_verification'   => array('Under Verification', 'is-info'),
+                'documents_approved'   => array('Documents Approved', 'is-success'),
+                'ready_to_create_deal' => array('Ready to Create Deal', 'is-success'),
+                'deal_created'         => array('Deal Created', 'is-teal'),
+                'active'               => array('Active', 'is-success'),
+                'completed'            => array('Completed', 'is-info'),
+              );
               foreach ($taxlist5 as $getdata):
                 $category2 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
                 $category4 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
                 $category5 = $this->Common_model->getSingleRecordById('business', array('id' => $category2['business_id'] ?? 0));
                 $stCode = isset($getdata['status']) ? (int)$getdata['status'] : 0;
-                $stBadgeMap = array(
-                  0 => array('Open', 'is-warning'),
-                  1 => array('Active', 'is-success'),
-                  2 => array('Rejected', 'is-danger'),
-                  3 => array('Complete', 'is-info'),
-                );
-                $stBadge = $stBadgeMap[$stCode] ?? array('Unknown', 'is-neutral');
+                $hasCounter = !empty($getdata['counter_amount']);
+                $wfStage = trim((string)($getdata['workflow_stage'] ?? ''));
+                if ($wfStage !== '' && isset($sp_wf_map[$wfStage])) {
+                  $stBadge = $sp_wf_map[$wfStage];
+                } elseif ($stCode === 2 && $hasCounter) {
+                  $stBadge = array('Counter Offered', 'is-info');
+                } else {
+                  $stBadgeMap = array(
+                    0 => array('Pending Review', 'is-warning'),
+                    1 => array('Bid Accepted', 'is-success'),
+                    2 => array('Rejected', 'is-danger'),
+                    3 => array('Completed', 'is-info'),
+                    4 => array('Active', 'is-warning'),
+                  );
+                  $stBadge = $stBadgeMap[$stCode] ?? array('Unknown', 'is-neutral');
+                }
               ?>
                 <tr>
-                  <td class="fw-semibold text-nowrap">DL<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'); ?></td>
+                  <td class="text-nowrap">
+                    <div class="fw-semibold">BID-<?php echo (int)$getdata['id']; ?></div>
+                    <div class="text-muted small">PR-<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : '—'); ?></div>
+                    <?php if (!empty($getdata['deal_code'])): ?>
+                      <div class="text-success small fw-semibold"><?php echo htmlspecialchars((string)$getdata['deal_code'], ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                  </td>
                   <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                   <td class="fw-medium"><?php echo htmlspecialchars(!empty($category2['opportunity_title']) ? $category2['opportunity_title'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                   <td><span class="amf-sp-badge <?= $stBadge[1] ?>"><?= $stBadge[0] ?></span></td>
                   <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
-                  <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-semibold text-nowrap">
+                    <?php echo !empty($getdata['comment']) ? htmlspecialchars(am_format_currency($getdata['comment'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8') : '—'; ?>
+                    <?php if (!empty($getdata['counter_amount'])): ?>
+                      <div class="text-primary small fw-normal">Counter: <?php echo htmlspecialchars(am_format_currency($getdata['counter_amount'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                  </td>
                   <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                   <td class="text-end text-nowrap">
                     <div class="d-inline-flex align-items-center gap-1">
@@ -1289,6 +1347,28 @@ function addImage() {
                       <button type="button" class="amf-sp-btn-reject js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="2">
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i> Reject
                       </button>
+                      <?php if ((int)($getdata['accept_status'] ?? 0) !== 1): ?>
+                        <button type="button" class="btn btn-outline-primary btn-sm js-counter-bid-btn"
+                          data-bid-id="<?php echo (int)$getdata['id']; ?>"
+                          data-buyer-amt="<?php echo htmlspecialchars((string)($getdata['comment'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                          data-counter-amt="<?php echo htmlspecialchars((string)($getdata['counter_amount'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                          data-counter-note="<?php echo htmlspecialchars((string)($getdata['counter_note'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                          <i class="fa-solid fa-reply" aria-hidden="true"></i> Counter
+                        </button>
+                      <?php endif; ?>
+                      <button type="button" class="btn btn-outline-secondary btn-sm js-bid-history-btn" data-bid-id="<?php echo (int)$getdata['id']; ?>" title="View Negotiation History">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> History
+                      </button>
+                      <a href="<?php echo base_url('Welcome/bid_details/' . (int)$getdata['id']); ?>" class="btn btn-outline-dark btn-sm" title="Open Bid Details">Details</a>
+                      <?php if ((int)($getdata['accept_status'] ?? 0) === 1): ?>
+                        <?php if ((int)($getdata['seller_docs_status'] ?? 0) < 1): ?>
+                          <button type="button" class="btn btn-outline-primary btn-sm js-sp-wf-btn" data-url="Welcome/mark_docs_submitted" data-bid-id="<?php echo (int)$getdata['id']; ?>">Docs Submitted</button>
+                        <?php elseif ((int)($getdata['buyer_docs_status'] ?? 0) >= 1 && (int)($getdata['seller_docs_status'] ?? 0) < 2): ?>
+                          <button type="button" class="btn btn-outline-success btn-sm js-sp-wf-btn" data-url="Welcome/verify_deal_docs" data-bid-id="<?php echo (int)$getdata['id']; ?>">Approve Docs</button>
+                        <?php elseif ((int)($getdata['seller_docs_status'] ?? 0) === 2 && (int)($getdata['buyer_docs_status'] ?? 0) === 2 && empty($getdata['deal_code'])): ?>
+                          <button type="button" class="btn btn-success btn-sm js-sp-wf-btn" data-url="Welcome/create_deal_from_bid" data-bid-id="<?php echo (int)$getdata['id']; ?>">Create Deal</button>
+                        <?php endif; ?>
+                      <?php endif; ?>
                     </div>
                   </td>
                 </tr>
@@ -1331,9 +1411,14 @@ function addImage() {
                 <tr>
                   <td class="fw-semibold text-nowrap">#<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
                   <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
-                  <td><span class="amf-sp-badge is-warning">Open</span></td>
+                  <td><span class="amf-sp-badge is-warning">Submitted</span></td>
                   <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
-                  <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="fw-semibold text-nowrap">
+                    <?php echo !empty($getdata['comment']) ? htmlspecialchars(am_format_currency($getdata['comment'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8') : '—'; ?>
+                    <?php if (!empty($getdata['counter_amount'])): ?>
+                      <div class="text-primary small fw-normal">Counter: <?php echo htmlspecialchars(am_format_currency($getdata['counter_amount'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                  </td>
                   <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                   <td class="text-end text-nowrap">
                     <div class="d-inline-flex align-items-center gap-1">
@@ -1343,6 +1428,19 @@ function addImage() {
                       <button type="button" class="amf-sp-btn-reject js-bid-status-btn" data-userid="<?php echo (int)$getdata['id']; ?>" data-status="2">
                         <i class="fa-solid fa-xmark" aria-hidden="true"></i> Reject
                       </button>
+                      <?php if ((int)($getdata['accept_status'] ?? 0) !== 1): ?>
+                        <button type="button" class="btn btn-outline-primary btn-sm js-counter-bid-btn"
+                          data-bid-id="<?php echo (int)$getdata['id']; ?>"
+                          data-buyer-amt="<?php echo htmlspecialchars((string)($getdata['comment'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                          data-counter-amt="<?php echo htmlspecialchars((string)($getdata['counter_amount'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                          data-counter-note="<?php echo htmlspecialchars((string)($getdata['counter_note'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                          <i class="fa-solid fa-reply" aria-hidden="true"></i> Counter
+                        </button>
+                      <?php endif; ?>
+                      <button type="button" class="btn btn-outline-secondary btn-sm js-bid-history-btn" data-bid-id="<?php echo (int)$getdata['id']; ?>" title="View Negotiation History">
+                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> History
+                      </button>
+                      <a href="<?php echo base_url('Welcome/bid_details/' . (int)$getdata['id']); ?>" class="btn btn-outline-dark btn-sm" title="Open Bid Details">Details</a>
                     </div>
                   </td>
                 </tr>
@@ -1371,7 +1469,9 @@ function addImage() {
                 <th>Status</th>
                 <th>Buyer Name</th>
                 <th>Bid Amount</th>
+                <th>Counter Offer</th>
                 <th>Created Date</th>
+                <th class="text-end">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -1384,10 +1484,35 @@ function addImage() {
                 <tr>
                   <td class="fw-semibold text-nowrap">#<?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : '—'); ?></td>
                   <td><?php echo htmlspecialchars(!empty($category5['company_name']) ? $category5['company_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
-                  <td><span class="amf-sp-badge is-danger">Rejected</span></td>
+                  <td>
+                    <?php if (!empty($getdata['counter_amount'])): ?>
+                      <span class="amf-sp-badge is-info">Counter Bid</span>
+                    <?php else: ?>
+                      <span class="amf-sp-badge is-danger">Rejected</span>
+                    <?php endif; ?>
+                  </td>
                   <td><?php echo htmlspecialchars(!empty($category4['full_name']) ? $category4['full_name'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
                   <td class="fw-semibold text-nowrap"><?php echo htmlspecialchars(!empty($getdata['comment']) ? $getdata['comment'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-nowrap">
+                    <?php if (!empty($getdata['counter_amount'])): ?>
+                      <span class="fw-semibold text-primary"><?php echo htmlspecialchars(am_format_currency($getdata['counter_amount'], $category2['opportunity_currency'] ?? 'INR'), ENT_QUOTES, 'UTF-8'); ?></span>
+                      <?php if (!empty($getdata['counter_note'])): ?>
+                        <div class="text-muted small"><?php echo htmlspecialchars((string)$getdata['counter_note'], ENT_QUOTES, 'UTF-8'); ?></div>
+                      <?php endif; ?>
+                    <?php else: ?>
+                      <span class="text-muted">—</span>
+                    <?php endif; ?>
+                  </td>
                   <td class="text-muted text-nowrap"><?php echo htmlspecialchars(!empty($getdata['created_date']) ? $getdata['created_date'] : '—', ENT_QUOTES, 'UTF-8'); ?></td>
+                  <td class="text-end text-nowrap">
+                    <button type="button" class="btn btn-outline-primary btn-sm js-counter-bid-btn"
+                      data-bid-id="<?php echo (int)$getdata['id']; ?>"
+                      data-buyer-amt="<?php echo htmlspecialchars((string)($getdata['comment'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                      data-counter-amt="<?php echo htmlspecialchars((string)($getdata['counter_amount'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"
+                      data-counter-note="<?php echo htmlspecialchars((string)($getdata['counter_note'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                      <i class="fa-solid fa-reply" aria-hidden="true"></i> <?php echo !empty($getdata['counter_amount']) ? 'Update Counter' : 'Counter Bid'; ?>
+                    </button>
+                  </td>
                 </tr>
               <?php endforeach; ?>
             </tbody>
@@ -1433,25 +1558,223 @@ document.addEventListener("DOMContentLoaded", function() {
       .then(function(res) { return res.json(); })
       .then(function(data) {
         if (data.status === "success") {
-          if (typeof Swal !== 'undefined') {
+          if (String(status) === "2" && typeof Swal !== 'undefined') {
+            Swal.fire({
+              title: 'Bid Rejected',
+              text: 'Would you like to send a counter bid to this buyer?',
+              icon: 'info',
+              showCancelButton: true,
+              confirmButtonText: 'Send Counter Bid',
+              cancelButtonText: 'Done',
+              confirmButtonColor: '#091D32'
+            }).then(function(result) {
+              if (result.isConfirmed) {
+                openCounterModal(userId, '', '', '');
+              } else {
+                location.reload();
+              }
+            });
+          } else if (typeof Swal !== 'undefined') {
             Swal.fire({ title: 'Updated', text: 'Bid status updated successfully.', icon: 'success', confirmButtonColor: '#091D32' })
               .then(function() { location.reload(); });
           } else {
-            alert("Status updated");
-            location.reload();
+            AcquiUI.success("Bid status updated successfully.").then(function() { location.reload(); });
           }
         } else {
-          alert("Error: " + (data.message || "Failed to update"));
+          AcquiUI.error(data.message || "Failed to update");
         }
       })
       .catch(function(err) {
-        alert("Request failed");
+        AcquiUI.error("Request failed");
         console.error(err);
       });
     });
   });
+
+  function openCounterModal(bidId, buyerAmt, counterAmt, counterNote) {
+    document.getElementById('cbBidId').value = bidId || '';
+    document.getElementById('cbBuyerAmt').textContent = buyerAmt ? buyerAmt : '—';
+    document.getElementById('cbAmount').value = counterAmt || '';
+    document.getElementById('cbNote').value = counterNote || '';
+    var errEl = document.getElementById('cbError');
+    if (errEl) { errEl.classList.add('d-none'); errEl.textContent = ''; }
+    var modalEl = document.getElementById('counterBidModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+  }
+
+  document.querySelectorAll('#leads .js-sp-wf-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var bidId = btn.getAttribute('data-bid-id');
+      var path = btn.getAttribute('data-url');
+      fetch("<?php echo base_url(); ?>" + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest" },
+        body: "id=" + encodeURIComponent(bidId)
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === 'success') {
+          AcquiUI.success(data.message || 'Updated').then(function() { location.reload(); });
+        } else {
+          AcquiUI.error(data.message || 'Unable to update.');
+        }
+      });
+    });
+  });
+
+  document.querySelectorAll('#leads .js-bid-history-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var bidId = btn.getAttribute('data-bid-id');
+      var body = document.getElementById('bhModalBody');
+      var title = document.getElementById('bhModalLabel');
+      if (title) title.textContent = 'Negotiation History — BID-' + bidId;
+      if (body) body.innerHTML = '<div class="text-muted small py-3 text-center">Loading history...</div>';
+      var modalEl = document.getElementById('bidHistoryModal');
+      if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getOrCreateInstance(modalEl).show();
+      fetch("<?php echo base_url('Welcome/bid_history/'); ?>" + encodeURIComponent(bidId), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if (!d || d.status !== 'success') {
+          body.innerHTML = '<div class="alert alert-danger py-2 small mb-0">' + (d && d.message ? d.message : 'Unable to load history.') + '</div>';
+          return;
+        }
+        if (!d.history || !d.history.length) {
+          body.innerHTML = '<div class="text-muted small py-3 text-center">No negotiation history recorded yet.</div>';
+          return;
+        }
+        var labelMap = {
+          bid_submitted: 'Bid Submitted',
+          counter_offered: 'Counter Offer',
+          counter_accepted: 'Counter Accepted',
+          counter_rejected: 'Counter Rejected',
+          bid_accepted: 'Bid Accepted',
+          bid_rejected: 'Bid Rejected'
+        };
+        var esc = function(s){ var el = document.createElement('div'); el.textContent = s == null ? '' : String(s); return el.innerHTML; };
+        var html = '<div class="list-group list-group-flush">';
+        d.history.forEach(function(ev) {
+          var roleBadge = ev.actor_role === 'seller' ? '<span class="badge bg-dark me-1">Seller</span>' : '<span class="badge bg-primary me-1">Buyer</span>';
+          var evLabel = labelMap[ev.event_type] || ev.event_type;
+          html += '<div class="list-group-item px-0">'
+            + '<div class="d-flex justify-content-between align-items-center">'
+            + '<div>' + roleBadge + '<strong>' + esc(evLabel) + '</strong></div>'
+            + '<small class="text-muted">' + esc(ev.display_time || ev.created_at) + '</small></div>'
+            + (ev.amount ? '<div class="mt-1 small">Amount: <strong>' + esc(ev.display_amount || (window.AcquiUI ? AcquiUI.formatCurrency(ev.amount, d.currency || 'INR') : ev.amount)) + '</strong></div>' : '')
+            + (ev.note ? '<div class="mt-1 small text-muted">' + esc(ev.note) + '</div>' : '')
+            + '</div>';
+        });
+        html += '</div>';
+        body.innerHTML = html;
+      }).catch(function(){
+        body.innerHTML = '<div class="alert alert-danger py-2 small mb-0">Failed to load history.</div>';
+      });
+    });
+  });
+
+  document.querySelectorAll('#leads .js-counter-bid-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      openCounterModal(
+        btn.getAttribute('data-bid-id'),
+        btn.getAttribute('data-buyer-amt'),
+        btn.getAttribute('data-counter-amt'),
+        btn.getAttribute('data-counter-note')
+      );
+    });
+  });
+
+  var cbForm = document.getElementById('counterBidForm');
+  if (cbForm) {
+    cbForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var bidId = document.getElementById('cbBidId').value;
+      var amt = document.getElementById('cbAmount').value.trim();
+      var note = document.getElementById('cbNote').value.trim();
+      var errEl = document.getElementById('cbError');
+      if (!bidId || amt === '' || isNaN(amt) || Number(amt) <= 0) {
+        errEl.textContent = 'Please enter a valid positive counter bid amount.';
+        errEl.classList.remove('d-none');
+        return;
+      }
+      fetch("<?php echo base_url('Welcome/counterbid'); ?>", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Requested-With": "XMLHttpRequest" },
+        body: "id=" + encodeURIComponent(bidId) + "&counter_amount=" + encodeURIComponent(amt) + "&counter_note=" + encodeURIComponent(note)
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.status === 'success') {
+          var modalEl = document.getElementById('counterBidModal');
+          if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+          }
+          if (typeof Swal !== 'undefined') {
+            Swal.fire({ title: 'Counter Bid Sent', text: data.message, icon: 'success', confirmButtonColor: '#091D32' })
+              .then(function() { location.reload(); });
+          } else {
+            AcquiUI.success(data.message).then(function() { location.reload(); });
+          }
+        } else {
+          errEl.textContent = data.message || 'Failed to save counter bid.';
+          errEl.classList.remove('d-none');
+        }
+      })
+      .catch(function() {
+        errEl.textContent = 'Request failed. Please try again.';
+        errEl.classList.remove('d-none');
+      });
+    });
+  }
 });
 </script>
+
+<!-- Bid & Counter-Bid History Modal -->
+<div class="modal fade" id="bidHistoryModal" tabindex="-1" aria-labelledby="bhModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="bhModalLabel">Negotiation History</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="bhModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Counter Bid Modal -->
+<div class="modal fade" id="counterBidModal" tabindex="-1" aria-labelledby="counterBidModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form id="counterBidForm" method="post" action="<?php echo base_url('Welcome/counterbid'); ?>">
+        <div class="modal-header">
+          <h5 class="modal-title" id="counterBidModalLabel">Send Counter Bid</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="cbBidId" name="id" value="">
+          <p class="text-muted small mb-2">Buyer Bid Amount: <strong id="cbBuyerAmt">—</strong></p>
+          <div class="mb-3">
+            <label for="cbAmount" class="form-label">Counter Bid Amount *</label>
+            <input type="number" step="0.01" min="1" class="form-control" id="cbAmount" name="counter_amount" required>
+          </div>
+          <div class="mb-2">
+            <label for="cbNote" class="form-label">Note to Buyer (Optional)</label>
+            <textarea class="form-control" id="cbNote" name="counter_note" rows="3" maxlength="500" placeholder="Optional message or terms..."></textarea>
+          </div>
+          <div id="cbError" class="alert alert-danger py-2 px-3 small d-none mb-0"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-sm">Send Counter Bid</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 
 <!-- Edit/Action Modal -->
 <div class="modal fade" id="bidActionModal" tabindex="-1" aria-labelledby="bidActionModalLabel" aria-hidden="true">
@@ -1584,7 +1907,10 @@ document.addEventListener("DOMContentLoaded", function() {
               $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['seller_id']));
               $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['buyer_id']));
               $category4 = $this->Common_model->getSingleRecordById('oppounity', array('id' => $getdata['deal_id']));
-              $category5 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id']));
+              $category5 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id'], 'user_id' => $getdata['buyer_id'], 'accept_status' => 1));
+              if (empty($category5)) {
+                $category5 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['deal_id'], 'accept_status' => 1));
+              }
             ?>
             <tr>
               <td class="fw-semibold text-nowrap">DL<?php echo (!empty($category4['id']) ? (int)$category4['id'] : '—'); ?></td>
@@ -1596,7 +1922,7 @@ document.addEventListener("DOMContentLoaded", function() {
               <td><span class="amf-sp-badge is-success">Complete</span></td>
               <td class="text-nowrap">
                 <?php if (!empty($getdata['agreement_file'])) { ?>
-                  <a href="<?php echo base_url('upload/channels/'.$getdata['agreement_file']); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View Closure File">
+                  <a href="<?php echo base_url('Welcome/file/financial/' . (int)$getdata['id'] . '/agreement_file'); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View Closure File">
                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
                   </a>
                 <?php } else { echo '<span class="text-muted">No file</span>'; } ?>
@@ -1812,10 +2138,10 @@ document.addEventListener("DOMContentLoaded", function() {
                 <td class="text-nowrap">
                   <?php if (!empty($getdata['buyer_assign'])): ?>
                     <div class="d-inline-flex align-items-center gap-1">
-                      <a href="<?php echo base_url('upload/channels/' . $getdata['buyer_assign']); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View File">
+                      <a href="<?php echo base_url('Welcome/file/agreement/' . (int)$getdata['id'] . '/buyer_assign'); ?>" target="_blank" rel="noopener" class="amf-sp-icon-btn" title="View File">
                         <i class="fa-regular fa-eye" aria-hidden="true"></i>
                       </a>
-                      <a href="<?php echo base_url('upload/channels/' . $getdata['buyer_assign']); ?>" download class="amf-sp-icon-btn" title="Download File">
+                      <a href="<?php echo base_url('Welcome/file/agreement/' . (int)$getdata['id'] . '/buyer_assign?download=1'); ?>" class="amf-sp-icon-btn" title="Download File">
                         <i class="fa-solid fa-download" aria-hidden="true"></i>
                       </a>
                     </div>
@@ -1930,7 +2256,10 @@ $userdata = $this->session->userdata(USER_SESSION);
           foreach ($taxlist7 as $getdata) {
               $category1 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['seller_id']]);
               $category2 = $this->Common_model->getSingleRecordById('oppounity', ['id' => $getdata['deal_id']]);
-              $category3 = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $getdata['deal_id']]);
+              $category3 = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $getdata['deal_id'], 'user_id' => $getdata['buyer_id'], 'accept_status' => 1]);
+              if (empty($category3)) {
+                $category3 = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $getdata['deal_id'], 'accept_status' => 1]);
+              }
               $category4 = $this->Common_model->getSingleRecordById('customerlist', ['id' => $getdata['buyer_id']]);
               $dealAmount = !empty($category3['comment']) ? $category3['comment'] : 0;
 
@@ -1976,7 +2305,7 @@ $userdata = $this->session->userdata(USER_SESSION);
                     <?php
                     $files = json_decode($pay['payment_proof'], true);
                     if (!empty($files[0])) {
-                        $fileUrl = base_url("upload/channels/" . $files[0]);
+                        $fileUrl = base_url("Welcome/file/payment/" . (int)$pay['id'] . "/0");
                         echo "<a href='{$fileUrl}' target='_blank' rel='noopener' class='amf-sp-icon-btn' title='View Payment Proof'><i class='fa-regular fa-eye' aria-hidden='true'></i></a>";
                     } else {
                         echo "<span class='text-muted'>No file</span>";
@@ -2127,7 +2456,7 @@ $userdata = $this->session->userdata(USER_SESSION);
     const statusCell = document.getElementById("status");
 
     if (fileInput.files.length === 0) {
-      alert("Please upload an agreement before sending.");
+      AcquiUI.warning("Please upload an agreement before sending.", 'Missing File');
       return;
     }
 
@@ -2140,7 +2469,7 @@ $userdata = $this->session->userdata(USER_SESSION);
     event.target.disabled = true;
     event.target.innerText = "Sent ✔";
 
-    alert("Agreement sent successfully!");
+    AcquiUI.success("Agreement sent successfully!");
   }
 </script>
 
@@ -2154,7 +2483,7 @@ document.addEventListener("DOMContentLoaded", function() {
   document.querySelectorAll(".acceptBidBtn").forEach(function(btn) {
     btn.addEventListener("click", function() {
       let bidId = this.getAttribute("data-id");
-      alert("Bid " + bidId + " Accepted ✅");
+      AcquiUI.success("Bid " + bidId + " accepted.");
     });
   });
 
@@ -2162,7 +2491,7 @@ document.addEventListener("DOMContentLoaded", function() {
   document.querySelectorAll(".rejectBidBtn").forEach(function(btn) {
     btn.addEventListener("click", function() {
       let bidId = this.getAttribute("data-id");
-      alert("Bid " + bidId + " Rejected ❌");
+      AcquiUI.warning("Bid " + bidId + " rejected.", 'Bid Rejected');
     });
   });
 });

@@ -10,6 +10,7 @@ class Welcome extends CI_Controller {
     	$this->load->library('session');
 
 		$this->load->database('admin');
+		$this->db->query("SET time_zone = '+00:00'");
      	$this->load->helper('url');
      		$this->load->model('Common_model');
 
@@ -45,13 +46,32 @@ class Welcome extends CI_Controller {
 			}
 		}
 		$this->load->model('Tag_model');
+
+		$ui_migrator = dirname(rtrim(FCPATH, '/\\')) . '/database_user_integrity_auto.php';
+		if (is_file($ui_migrator)) {
+			require_once $ui_migrator;
+			if (function_exists('acquimer_ensure_user_integrity_schema')) {
+				acquimer_ensure_user_integrity_schema($this->db);
+			}
+		}
+
+		// Centralized Admin authentication guard for all Admin endpoints except login/logout
+		$method = strtolower((string)$this->router->fetch_method());
+		$public_methods = array('index', 'logout');
+		if (!in_array($method, $public_methods, true)) {
+			$is_json = $this->input->is_ajax_request() || preg_match('/^(get_|tag_|user_|opportunity_|activate_user|change_status|deleteRecord|changepaymentstatus|changebidstatus|statusupdate)/i', $method);
+			$this->_require_admin((bool)$is_json);
+		}
     
 	}
 
 	private function _require_admin($json = false)
 	{
 		$userdata = $this->session->userdata(ADMIN_SESSION);
-		if (empty($userdata) || empty($userdata['id'])) {
+		$admin_id = !empty($userdata['id']) ? (int)$userdata['id'] : 0;
+		$db_admin = $admin_id > 0 ? $this->db->where('id', $admin_id)->where('status', 1)->limit(1)->get('admin')->row_array() : array();
+		if (empty($db_admin)) {
+			$this->session->unset_userdata(ADMIN_SESSION);
 			if ($json) {
 				http_response_code(401);
 				header('Content-Type: application/json');
@@ -61,7 +81,8 @@ class Welcome extends CI_Controller {
 			redirect(base_url());
 			exit;
 		}
-		return $userdata;
+		unset($db_admin['password'], $db_admin['c_password']);
+		return $db_admin;
 	}
 
 	public function get_subcategories_by_category($category_id = "")
@@ -161,19 +182,30 @@ class Welcome extends CI_Controller {
 
 
 
-public function file($filename)
+public function file($filename = '')
     {
-        $path = FCPATH . 'upload/channels/' . $filename;
-
-        if (file_exists($path)) {
-            header('Content-Type: application/pdf');
-            header('Content-Disposition: attachment; filename="'.$filename.'"');
-            header('Content-Length: ' . filesize($path));
-            readfile($path);
-            exit;
-        } else {
+        $this->_require_admin();
+        $safe = basename(rawurldecode((string)$filename));
+        if ($safe === '' || $safe === '.' || $safe === '..' || preg_match('/\.(php[0-9]?|phtml|phar|sh|exe)$/i', $safe)) {
             show_404();
+            return;
         }
+        $baseDir = realpath(dirname(rtrim(FCPATH, '/\\')) . DIRECTORY_SEPARATOR . 'upload' . DIRECTORY_SEPARATOR . 'channels');
+        if ($baseDir === FALSE) {
+            show_404();
+            return;
+        }
+        $path = realpath($baseDir . DIRECTORY_SEPARATOR . $safe);
+        if ($path === FALSE || strpos($path, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) {
+            show_404();
+            return;
+        }
+        $mime = function_exists('mime_content_type') ? (string)@mime_content_type($path) : 'application/octet-stream';
+        header('Content-Type: ' . ($mime ?: 'application/octet-stream'));
+        header('Content-Disposition: attachment; filename="' . str_replace('"', '', $safe) . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+        exit;
     }
 
      public function managerlist() {
@@ -188,12 +220,15 @@ public function file($filename)
 
 
 public function userdetails($id="") {
-     
-        
-     $whr1 = array('user_id'=>$id);  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
-            
-    $this->load->view('userdetails', $data);
+     $this->_require_admin();
+     $uid = (int)$id;
+     if ($uid <= 0) {
+         show_404();
+         return;
+     }
+     $whr1 = array('user_id' => $uid);
+     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
+     $this->load->view('userdetails', $data);
 }
 
 
@@ -261,6 +296,7 @@ public function userinvestment() {
 
 
 public function addlisting($id="") {
+    $this->_require_admin();
     
     $data = array();
 		if(isset($_POST) && !empty($_POST)){
@@ -330,6 +366,7 @@ $whr10 = array('1'=>'1');
 $this->load->view('addlisting', $data);
 }
 public function inactiveedit($id="") {
+    $this->_require_admin();
     
     $data = array();
 		if(isset($_POST) && !empty($_POST)){
@@ -676,7 +713,14 @@ public function dashboard(){
  }
 
 public function activate_user() {
-    $user_id = $this->input->post('id');
+    $this->_require_admin(true);
+    header('Content-Type: application/json');
+    $user_id = (int)$this->input->post('id');
+    if ($user_id <= 0) {
+        http_response_code(400);
+        echo json_encode(array('status' => 0, 'msg' => 'Invalid user ID.'));
+        return;
+    }
 
     // Update broker status to 1 (active)
     $this->db->where('id', $user_id);
@@ -913,23 +957,45 @@ public function createseller($id = "")
 }
 public function createbid($id = "")
 {
+    $this->_require_admin();
     $data = array();
 
-    if (!empty($_POST)) {
+    if ($this->input->post()) {
+        $deal_id = (int)$this->input->post("deal_id");
+        $buyer_id = (int)$this->input->post("user_id");
+        $amount = trim((string)$this->input->post("comment", TRUE));
+        $edit_id = (int)$this->input->post('id');
 
-        
-                    	  $insert_data['deal_id'] = $_POST["deal_id"];
-                    	  $insert_data['user_id'] = $_POST["user_id"];
-                    	  $insert_data['comment'] = $_POST["comment"];
+        if ($deal_id <= 0 || $buyer_id <= 0 || $amount === '' || !is_numeric($amount) || (float)$amount <= 0) {
+            $this->session->set_flashdata('error', 'Valid proposal, buyer, and positive bid amount are required.');
+            redirect(base_url('createbid' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
 
-$exists = $this->Common_model->getSingleRecordById('oppounity', array('id' => $_POST["deal_id"]));
-                    	  $insert_data['seller_id'] = $exists["user_id"];
-                    	  $insert_data['seller_id'] = $exists["user_id"];
-                    	  $insert_data['status'] = 1;
-                    	  $insert_data['created_date'] = date('Y-m-d');
-      
-        if (!empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $_POST['id']));
+        $exists = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        $buyer  = $this->Common_model->getSingleRecordById('customerlist', array('id' => $buyer_id, 'type' => 'buyer'));
+        if (empty($exists) || empty($buyer)) {
+            $this->session->set_flashdata('error', 'Invalid proposal or buyer selected.');
+            redirect(base_url('createbid' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+
+        $insert_data = array(
+            'deal_id'      => $deal_id,
+            'user_id'      => $buyer_id,
+            'comment'      => $amount,
+            'seller_id'    => (int)$exists['user_id'],
+            'status'       => 1,
+            'created_date' => date('Y-m-d'),
+        );
+
+        if ($edit_id > 0) {
+            $bid_row = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $edit_id));
+            if (empty($bid_row)) {
+                show_404();
+                return;
+            }
+            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $edit_id));
         } else {
             $result_id = $this->Common_model->addRecords('deals_interest', $insert_data);
         }
@@ -941,7 +1007,7 @@ $exists = $this->Common_model->getSingleRecordById('oppounity', array('id' => $_
     }
 
     if (!empty($id)) {
-        $whr = array('id' => $id);
+        $whr = array('id' => (int)$id);
         $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', $whr);
     }
 
@@ -954,38 +1020,38 @@ $exists = $this->Common_model->getSingleRecordById('oppounity', array('id' => $_
     $this->load->view('createbid', $data);
 }
 
-
-
 public function createdealsdrop($id = "")
 {
-     $data = array();
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			
-		 
-                    	$insert_data['name'] = $_POST["name"];
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('dealdrop',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('dealdrop',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
+    $this->_require_admin();
+    $data = array();
+    if ($this->input->post()) {
+        $name = trim((string)$this->input->post("name", TRUE));
+        $edit_id = (int)$this->input->post('id');
+        if ($name === '') {
+            $this->session->set_flashdata('error', 'Deal drop name is required.');
+            redirect(base_url('createdealsdrop' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+        $insert_data = array('name' => $name);
+        if ($edit_id > 0) {
+            $exists = $this->Common_model->getSingleRecordById('dealdrop', array('id' => $edit_id));
+            if (empty($exists)) {
+                show_404();
+                return;
+            }
+            $result_id = $this->Common_model->updateRecords('dealdrop', $insert_data, array('id' => $edit_id));
+        } else {
+            $result_id = $this->Common_model->addRecords('dealdrop', $insert_data);
+        }
+        if ($result_id) {
             redirect(base_url('dealsdroplist'));
-        } 
-
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('dealdrop', $whr);
-	    
-		}
-	  
-    
-    
-        $this->load->view('createdealsdrop', $data);
+            return;
+        }
+    }
+    if (!empty($id)) {
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('dealdrop', array('id' => (int)$id));
+    }
+    $this->load->view('createdealsdrop', $data);
 }
 
 
@@ -1170,6 +1236,7 @@ public function createcategory($id = "")
 
 public function createperposal($id = "")
 {
+    $this->_require_admin();
     $data = array();
 
     if (isset($_POST) && !empty($_POST)) {
@@ -1283,32 +1350,53 @@ public function createperposal($id = "")
 
 public function createemployee($id = "")
 {
+    $this->_require_admin();
     $data = array();
-    if(isset($_POST) && !empty($_POST)){
-        $insert_data = array();
+    if ($this->input->post()) {
+        $edit_id = (int)$this->input->post('id');
+        $name    = trim((string)$this->input->post("employee_name", TRUE));
+        $doj     = trim((string)$this->input->post("date_of_joining", TRUE));
+        $phone   = trim((string)$this->input->post("phone_no", TRUE));
+        $email   = strtolower(trim((string)$this->input->post("email", TRUE)));
 
-        $insert_data['employee_name']   = $_POST["employee_name"];
-        $insert_data['date_of_joining'] = $_POST["date_of_joining"];
-        $insert_data['phone_no']        = $_POST["phone_no"];
-        $insert_data['email']           = $_POST["email"];
+        if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->session->set_flashdata('error', 'Valid employee name and email address are required.');
+            redirect(base_url('createemployee' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+        if ($phone !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
+            $this->session->set_flashdata('error', 'Invalid phone number format.');
+            redirect(base_url('createemployee' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
 
-        if (isset($_POST['id']) && !empty($_POST['id'])){
-            // Update case
-            $result_id = $this->Common_model->updateRecords('employee', $insert_data, array('id'=>$_POST['id']));
+        $insert_data = array(
+            'employee_name'   => $name,
+            'date_of_joining' => $doj,
+            'phone_no'        => $phone,
+            'email'           => $email,
+        );
+
+        if ($edit_id > 0) {
+            $existing = $this->Common_model->getSingleRecordById('employee', array('id' => $edit_id));
+            if (empty($existing)) {
+                show_404();
+                return;
+            }
+            $result_id = $this->Common_model->updateRecords('employee', $insert_data, array('id' => $edit_id));
         } else {
-            // Insert case
-            $insert_data['reset_token'] = $this->generateToken(); // token generate
+            $insert_data['reset_token'] = $this->generateToken();
             $result_id = $this->Common_model->addRecords('employee', $insert_data);
         }
 
         if ($result_id) {
             redirect(base_url('allemployee'));
+            return;
         }
     }
 
-    if(!empty($id)) {
-        $whr = array('id'=>$id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('employee', $whr);
+    if (!empty($id)) {
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('employee', array('id' => (int)$id));
     }
 
     $this->load->view('createemployee', $data);
@@ -1782,17 +1870,17 @@ public function createsubcategory($id = "")
 }
 public function editsubscribe($id = "")
 {
+    $this->_require_admin();
     $data = array();
     if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['plan_id'] = $_POST["plan_id"];
-        
-        if (isset($id) && !empty($id)) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
+        $target_id = !empty($id) ? (int)$id : (int)$this->input->post('id');
+        if ($target_id <= 0) {
+            $this->session->set_flashdata('error', 'Invalid subscriber ID.');
+            redirect(base_url('subscriberlist'));
+            return;
         }
-
+        $insert_data = array('plan_id' => (int)$this->input->post('plan_id'));
+        $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $target_id));
         if ($result_id) {
             redirect(base_url('subscriberlist'));
         }
@@ -1869,68 +1957,93 @@ public function createmanager($id = "")
 
 public function changepaymentstatus($id = "")
 {
+    $this->_require_admin();
     $data = array();
-    
-    if ($this->input->post()) {
-        $insert_data = array();
-        $insert_data['status'] = $this->input->post("status");
-        $post_id = $this->input->post("id");        
-        $result_id = false;
 
-        if (!empty($post_id)) {
-            $result_id = $this->Common_model->updateRecords('deal_payment', $insert_data, array('id' => $post_id));
+    if ($this->input->post()) {
+        $post_id = (int)$this->input->post("id");
+        $status  = trim((string)$this->input->post("status"));
+        if ($post_id <= 0 || !in_array($status, array('0', '1', '2', '3'), true)) {
+            show_error('Invalid payment ID or status.', 400);
+            return;
+        }
+        $existing = $this->Common_model->getSingleRecordById('deal_payment', array('id' => $post_id));
+        if (empty($existing)) {
+            show_404();
+            return;
         }
 
-        if (!empty($result_id)) {
+        $result_id = $this->Common_model->updateRecords('deal_payment', array('status' => (int)$status), array('id' => $post_id));
+        if ($result_id) {
             redirect(base_url('dealpayment'));
+            return;
         }
     }
 
-    // Load record for editing
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('deal_payment', $whr);
+        $pid = (int)$id;
+        if ($pid <= 0) {
+            show_404();
+            return;
+        }
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('deal_payment', array('id' => $pid));
+        if (empty($data['tax_data'])) {
+            show_404();
+            return;
+        }
     }
 
     $this->load->view('changepaymentstatus', $data);
 }
 
-
-
-
-
-
-public function changebidstatus($id="") {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   
-   $data = array();     
+public function changebidstatus($id = "") {
+    $this->_require_admin();
+    $data = array();
 
     if ($this->input->post()) {
-        $insert_data = array();
-        $insert_data['status'] = $this->input->post("status");
-                $insert_data['comment'] = $this->input->post("comment");
+        $post_id = (int)$this->input->post("id");
+        if ($post_id <= 0) {
+            $post_id = (int)$id;
+        }
+        $status  = trim((string)$this->input->post("status"));
+        $comment = trim((string)$this->input->post("comment", TRUE));
 
-
-        $post_id = $this->input->post("deal_id");
-        $result_id = false;
-
-        if (!empty($post_id)) {
-            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('deal_id' => $post_id));
+        if ($post_id <= 0 || !in_array($status, array('0', '1', '2', '3', '4'), true)) {
+            show_error('Invalid bid ID or status.', 400);
+            return;
+        }
+        $existing = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $post_id));
+        if (empty($existing)) {
+            show_404();
+            return;
         }
 
-        if (!empty($result_id)) {
+        $insert_data = array('status' => (int)$status);
+        if ($comment !== '') {
+            $insert_data['comment'] = $comment;
+        }
+
+        $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $post_id));
+        if ($result_id) {
             redirect(base_url('openbids'));
+            return;
         }
     }
 
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', $whr);
+        $bid_id = (int)$id;
+        if ($bid_id <= 0) {
+            show_404();
+            return;
+        }
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+        if (empty($data['tax_data'])) {
+            show_404();
+            return;
+        }
     }
-   
-       $this->load->view('changebidstatus', $data);
+
+    $this->load->view('changebidstatus', $data);
 }
 
   public function activeemployee() {
@@ -2415,25 +2528,40 @@ public function alllisting() {
     $this->load->view('assignagreement', $data);
 }
 
-public function downloadDocument($id)
+public function downloadDocument($id = 0)
 {
-    // DB se record nikaalo
-    $category3 = $this->Common_model->getSingleRecordById('assign_ageeement', ['id' => $id]);
-
-    if (!empty($category3['document'])) {
-        $fileName = $category3['document']; // original file name
-        $filePath = FCPATH . 'upload/channels/' . $fileName; // full path on server
-
-        if (file_exists($filePath)) {
-            $this->load->helper('download');
-            // File ko asli naam ke saath forcefully download karna
-            force_download($fileName, file_get_contents($filePath));
-        } else {
-            show_404();
-        }
-    } else {
+    $this->_require_admin();
+    $doc_id = (int)$id;
+    if ($doc_id <= 0) {
         show_404();
+        return;
     }
+
+    $category3 = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => $doc_id));
+    if (empty($category3['document'])) {
+        show_404();
+        return;
+    }
+
+    $safe = basename(trim((string)$category3['document']));
+    if ($safe === '' || $safe === '.' || $safe === '..' || preg_match('/\.(php[0-9]?|phtml|phar|sh|exe)$/i', $safe)) {
+        show_404();
+        return;
+    }
+
+    $baseDir = realpath(dirname(rtrim(FCPATH, '/\\')) . DIRECTORY_SEPARATOR . 'upload' . DIRECTORY_SEPARATOR . 'channels');
+    if ($baseDir === FALSE) {
+        show_404();
+        return;
+    }
+    $filePath = realpath($baseDir . DIRECTORY_SEPARATOR . $safe);
+    if ($filePath === FALSE || strpos($filePath, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($filePath)) {
+        show_404();
+        return;
+    }
+
+    $this->load->helper('download');
+    force_download($safe, file_get_contents($filePath));
 }
 
 
@@ -2486,18 +2614,15 @@ public function finacialcloser() {
     $this->load->view('progressdeal', $data);
 }
 public function documentationdeal() {
+    $this->_require_admin();
     $whr1 = array('1'=>'1');  
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
     $this->load->view('documentationdeal', $data);
 }
 public function confirmdeal() {
-    
-     $whr1 = array('1'=>'1');  
+    $this->_require_admin();
+    $whr1 = array('1'=>'1');  
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
     $this->load->view('confirmdeal', $data);
 }
 public function completedeal() {
@@ -2739,8 +2864,8 @@ public function changepassword($id = "")
         }
 
         $update_data = array(
-            'password'   => md5($password),
-            'c_password' => md5($c_password)
+            'password'   => password_hash($password, PASSWORD_DEFAULT),
+            'c_password' => ''
         );
 
         $result = $this->Common_model->updateRecords('admin', $update_data, array('id' => $target_id));
@@ -2804,8 +2929,20 @@ public function editprofile($id = "")
             }
 
             $allowed_exts = array('jpg', 'jpeg', 'png', 'gif', 'webp');
+            $allowed_mimes = array('image/jpeg', 'image/png', 'image/gif', 'image/webp');
+            $tmp_path = $_FILES['profile_image']['tmp_name'];
             $ext = strtolower(pathinfo($_FILES['profile_image']['name'], PATHINFO_EXTENSION));
-            if (!in_array($ext, $allowed_exts, true)) {
+            $detected_mime = '';
+            if (function_exists('finfo_open')) {
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                if ($finfo) {
+                    $detected_mime = (string)finfo_file($finfo, $tmp_path);
+                    finfo_close($finfo);
+                }
+            } elseif (function_exists('mime_content_type')) {
+                $detected_mime = (string)@mime_content_type($tmp_path);
+            }
+            if (!in_array($ext, $allowed_exts, true) || !in_array($detected_mime, $allowed_mimes, true) || @getimagesize($tmp_path) === FALSE) {
                 $this->session->set_flashdata('error', 'Invalid image format. Allowed: JPG, JPEG, PNG, GIF, WEBP.');
                 redirect(base_url('Welcome/editprofile/' . $target_id));
                 return;
@@ -2816,7 +2953,7 @@ public function editprofile($id = "")
                 return;
             }
 
-            $new_filename = 'admin_' . $target_id . '_' . time() . '.' . $ext;
+            $new_filename = 'admin_' . $target_id . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
             $dest = $upload_dir . $new_filename;
             if (move_uploaded_file($_FILES['profile_image']['tmp_name'], $dest)) {
                 $existing = $this->Common_model->getSingleRecordById('admin', array('id' => $target_id));
@@ -2864,61 +3001,93 @@ public function editprofile($id = "")
 	
 	public function createagreement($id="")
 	{
-		 $data = array();
-		   $userdata = $this->session->userdata(ADMIN_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			  if (isset($_FILES['document']) && $_FILES['document']['size'] > 0) {
-            $upload_data = $this->uploadchannelfile('document'); // Ensure this function handles the file upload
-            if ($upload_data) {
-                $insert_data['document'] = $upload_data; // Store the image path
-            } else {
-                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
-            }
-        }
-			
-		
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('assign_ageeement',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('assign_ageeement',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
-            redirect(base_url('bannerlist'));
-        } 
+		$this->_require_admin();
+		$data = array();
 
+		if ($this->input->post()) {
+			$edit_id = (int)$this->input->post('id');
+			$deal_id = (int)$this->input->post('deal_id');
+			if ($deal_id <= 0) {
+				show_error('Valid proposal/deal ID is required.', 400);
+				return;
+			}
+			$opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+			if (empty($opp)) {
+				show_404();
+				return;
+			}
+
+			$insert_data = array(
+				'deal_id'   => $deal_id,
+				'seller_id' => (int)$opp['user_id'],
+			);
+			$req_buyer_id = (int)$this->input->post('buyer_id');
+			$accepted_whr = array('deal_id' => $deal_id, 'accept_status' => 1);
+			if ($req_buyer_id > 0) {
+				$accepted_whr['user_id'] = $req_buyer_id;
+			}
+			$accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', $accepted_whr);
+			if (empty($accepted_bid)) {
+				show_error('No accepted bid found for this proposal and buyer.', 400);
+				return;
+			}
+			$verified_buyer_id = (int)$accepted_bid['user_id'];
+			$insert_data['buyer_id'] = $verified_buyer_id;
+
+			if ($edit_id <= 0) {
+				$dup_ag = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id, 'buyer_id' => $verified_buyer_id));
+				if (!empty($dup_ag)) {
+					show_error('An agreement already exists for this proposal and buyer.', 409);
+					return;
+				}
+			}
+
+			if (isset($_FILES['document']) && (int)($_FILES['document']['size'] ?? 0) > 0) {
+				$upload_data = $this->uploadchannelfile('document');
+				if (is_string($upload_data) && $upload_data !== '') {
+					$insert_data['document'] = $upload_data;
+				} else {
+					$this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+					redirect(base_url('assignagreement'));
+					return;
+				}
+			}
+
+			if ($edit_id > 0) {
+				$existing = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => $edit_id));
+				if (empty($existing)) {
+					show_404();
+					return;
+				}
+				$result_id = $this->Common_model->updateRecords('assign_ageeement', $insert_data, array('id' => $edit_id));
+			} else {
+				$result_id = $this->Common_model->addRecords('assign_ageeement', $insert_data);
+			}
+			if ($result_id) {
+				redirect(base_url('assignagreement'));
+				return;
+			}
 		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('banner', $whr);
-	    
+
+		if (!empty($id)) {
+			$data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => (int)$id));
 		}
-		
-	
-	  
-    	
-    		$this->load->view('createagreement',$data);
+
+		$this->load->view('createagreement', $data);
 	}
 	
 	
 		public function bannerlist()
 	{
-		 $whr1 = array('1'=>'1');
-
-	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('banner', 'id', 'DESC',$whr1);
-	
-    		$this->load->view('bannerlist',$data);
+		$this->_require_admin();
+		$whr1 = array('1'=>'1');
+		$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('banner', 'id', 'DESC',$whr1);
+		$this->load->view('bannerlist',$data);
 	}
 	
 
 public function contactuslist() {
-    
-  
+    $this->_require_admin();
     $this->load->view('contactuslist');
 } 
 public function createvendor($id = "")
@@ -2970,24 +3139,56 @@ $whr2 = array('1' => '1');
 
 public function createcustomer($id = "")
 {
+    $this->_require_admin();
     $data = array();
     if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['full_name'] = $_POST["full_name"];
-        $insert_data['email_id'] = $_POST["email_id"];
-        $insert_data['phone_no'] = $_POST["phone_no"];
-        $insert_data['country'] = $_POST["country"];
-        $insert_data['city'] = $_POST["city"];
-        $insert_data['status'] = 1;
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
+        $edit_id   = !empty($_POST['id']) ? (int)$_POST['id'] : 0;
+        $full_name = trim((string)$this->input->post('full_name', TRUE));
+        $email     = strtolower(trim((string)($this->input->post('email', TRUE) ?: $this->input->post('email_id', TRUE))));
+        $mobile_no = trim((string)($this->input->post('mobile_no', TRUE) ?: $this->input->post('phone_no', TRUE)));
+        $raw_type  = strtolower(trim((string)$this->input->post('type', TRUE)));
+
+        if ($full_name === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->session->set_flashdata('error', 'Please enter a valid full name and email address.');
+            redirect(base_url('createcustomer' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+
+        // Enforce email uniqueness
+        $this->db->where('LOWER(email) =', $email);
+        if ($edit_id > 0) $this->db->where('id !=', $edit_id);
+        if ($this->db->count_all_results('customerlist') > 0) {
+            $this->session->set_flashdata('error', 'An account with this email address already exists.');
+            redirect(base_url('createcustomer' . ($edit_id > 0 ? '/' . $edit_id : '')));
+            return;
+        }
+
+        $insert_data = array(
+            'full_name'  => $full_name,
+            'email'      => $email,
+            'mobile_no'  => $mobile_no,
+            'country'    => trim((string)$this->input->post('country', TRUE)),
+            'city'       => trim((string)$this->input->post('city', TRUE)),
+            'updated_at' => date('Y-m-d H:i:s'),
+        );
+
+        if (in_array($raw_type, array('buyer', 'seller'), true)) {
+            $insert_data['type'] = $raw_type;
+        } elseif ($edit_id === 0) {
+            $insert_data['type'] = 'buyer';
+        }
+
+        if ($edit_id > 0) {
+            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $edit_id));
         } else {
+            $insert_data['created_by'] = 'Admin';
+            $insert_data['status']     = 1;
+            $insert_data['verify_otp'] = 1;
             $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
         }
 
         if ($result_id) {
-            redirect(base_url('customerlist'));
+            redirect(base_url('alluserlist'));
         }
     }
 
@@ -3011,23 +3212,43 @@ public function index()
 
     if (!empty($_POST)) {
 
-        $email    = $this->input->post('email');
-        $password = md5($this->input->post('password')); // ✅ MD5 added
+        $email    = trim((string)$this->input->post('email', TRUE));
+        $plain_pw = (string)$this->input->post('password');
 
-        // Fetch admin with md5 password
         $chkreturnrequest = $this->Common_model->getSingleRecordById(
             'admin',
-            array(
-                'email'    => $email,
-                'password' => $password
-            )
+            array('email' => $email)
         );
 
-        if ($chkreturnrequest) {
+        $pw_ok = false;
+        if ($chkreturnrequest && !empty($chkreturnrequest['password'])) {
+            $stored = (string)$chkreturnrequest['password'];
+            if (password_verify($plain_pw, $stored)) {
+                $pw_ok = true;
+                if (password_needs_rehash($stored, PASSWORD_DEFAULT)) {
+                    $this->Common_model->updateRecords(
+                        'admin',
+                        array('password' => password_hash($plain_pw, PASSWORD_DEFAULT)),
+                        array('id' => (int)$chkreturnrequest['id'])
+                    );
+                }
+            } elseif (preg_match('/^[a-f0-9]{32}$/i', $stored) && hash_equals(strtolower($stored), md5($plain_pw))) {
+                $pw_ok = true;
+                $this->Common_model->updateRecords(
+                    'admin',
+                    array('password' => password_hash($plain_pw, PASSWORD_DEFAULT), 'c_password' => ''),
+                    array('id' => (int)$chkreturnrequest['id'])
+                );
+            }
+        }
 
-            if ($chkreturnrequest['status'] == 1) {
+        if ($pw_ok) {
 
-                // Set session
+            if ((int)$chkreturnrequest['status'] === 1) {
+
+                // Set session safely without password hashes
+                $this->session->sess_regenerate(TRUE);
+                unset($chkreturnrequest['password'], $chkreturnrequest['c_password']);
                 $this->session->set_userdata(ADMIN_SESSION, $chkreturnrequest);
                 $data['success'] = "Successfully logged in";
 
@@ -3088,30 +3309,50 @@ public function pageindex()
     		$this->load->view('maincategory',$data);
 	}
 public function statusupdatebids($id = "") {
-    $data = array();     
+    $this->_require_admin();
+    $data = array();
 
     if ($this->input->post()) {
-        $insert_data = array();
-        $insert_data['status'] = $this->input->post("status");
-        $insert_data['comment'] = $this->input->post("comment");
+        $post_id = (int)$this->input->post("id");
+        if ($post_id <= 0) {
+            $post_id = (int)$id;
+        }
+        $status  = trim((string)$this->input->post("status"));
+        $comment = trim((string)$this->input->post("comment", TRUE));
 
-        
-        $post_id = $this->input->post("id");
-        $result_id = false;
-
-        if (!empty($post_id)) {
-            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $post_id));
+        if ($post_id <= 0 || !in_array($status, array('0', '1', '2', '3', '4'), true)) {
+            show_error('Invalid bid ID or status.', 400);
+            return;
+        }
+        $existing = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $post_id));
+        if (empty($existing)) {
+            show_404();
+            return;
         }
 
-        if (!empty($result_id)) {
+        $insert_data = array('status' => (int)$status);
+        if ($comment !== '') {
+            $insert_data['comment'] = $comment;
+        }
+
+        $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $post_id));
+        if ($result_id) {
             redirect(base_url('openbids'));
+            return;
         }
     }
 
-    
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', $whr);
+        $bid_id = (int)$id;
+        if ($bid_id <= 0) {
+            show_404();
+            return;
+        }
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+        if (empty($data['tax_data'])) {
+            show_404();
+            return;
+        }
     }
 
     $this->load->view('changebidstatus', $data);
@@ -3238,41 +3479,81 @@ public function addbusiness($id = "")
 
 public function statusupdateoppounity($id = "")
 {
+    $this->_require_admin();
     $data = array();
 
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
+    if ($this->input->post()) {
+        $opp_id   = (int)$this->input->post("id");
+        $status   = trim((string)$this->input->post("status"));
+        $assigner = trim((string)$this->input->post("assigner"));
 
-        $assigner = $_POST["assigner"];
-        $insert_data['status'] = $_POST["status"];
-            $insert_data['investor_id'] = $_POST["investor_id"];
-        $insert_data['assigner'] = $assigner;
-
-        // Conditional assignment
-        if ($assigner == 'broker') {
-            $insert_data['broker_id'] = $_POST["broker_id"];
-            $insert_data['employee_id'] = 0; // optional: clear other field
-        } elseif ($assigner == 'employee') {
-            $insert_data['employee_id'] = $_POST["employee_id"];
-            $insert_data['broker_id'] = 0; // optional: clear other field
+        if ($opp_id <= 0 || !in_array($status, array('0', '1', '2', '3', '4'), true)) {
+            show_error('Invalid opportunity ID or status.', 400);
+            return;
+        }
+        if (!in_array($assigner, array('', 'broker', 'employee'), true)) {
+            show_error('Invalid assigner type.', 400);
+            return;
+        }
+        $existing = $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id));
+        if (empty($existing)) {
+            show_404();
+            return;
         }
 
-        // Use ID from POST data
-        if (!empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('oppounity', $insert_data, array('id' => $_POST['id']));
+        $insert_data = array(
+            'status'   => $status,
+            'assigner' => $assigner,
+        );
+
+        $inv_id = (int)$this->input->post("investor_id");
+        if ($inv_id > 0) {
+            $inv = $this->Common_model->getSingleRecordById('investor', array('id' => $inv_id, 'status' => 1));
+            if (empty($inv)) {
+                show_error('Selected investor is invalid or inactive.', 400);
+                return;
+            }
+            $insert_data['investor_id'] = $inv_id;
         } else {
-            $result_id = $this->Common_model->addRecords('oppounity', $insert_data);
+            $insert_data['investor_id'] = 0;
         }
 
+        if ($assigner === 'broker') {
+            $broker_id = (int)$this->input->post("broker_id");
+            if ($broker_id <= 0 || empty($this->Common_model->getSingleRecordById('apply_broker', array('id' => $broker_id, 'status' => 1)))) {
+                show_error('Selected broker is invalid or inactive.', 400);
+                return;
+            }
+            $insert_data['broker_id'] = $broker_id;
+            $insert_data['employee_id'] = 0;
+        } elseif ($assigner === 'employee') {
+            $emp_id = (int)$this->input->post("employee_id");
+            if ($emp_id <= 0 || empty($this->Common_model->getSingleRecordById('employee', array('id' => $emp_id, 'status' => 1)))) {
+                show_error('Selected employee is invalid or inactive.', 400);
+                return;
+            }
+            $insert_data['employee_id'] = $emp_id;
+            $insert_data['broker_id'] = 0;
+        }
+
+        $result_id = $this->Common_model->updateRecords('oppounity', $insert_data, array('id' => $opp_id));
         if ($result_id) {
             redirect(base_url('activeopportunitie'));
+            return;
         }
     }
 
-    // If ID passed in URL for edit view
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', $whr);
+        $opp_id = (int)$id;
+        if ($opp_id <= 0) {
+            show_404();
+            return;
+        }
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id));
+        if (empty($data['tax_data'])) {
+            show_404();
+            return;
+        }
     }
     
     
@@ -3729,7 +4010,22 @@ public function studentlist()
 			$insert_data = array();
 			$filearray = array();
 
+			foreach (array('profile_image', 'company_logo') as $imgKey) {
+				if (!empty($_FILES[$imgKey]['name']) && $_FILES[$imgKey]['size'] > 0) {
+					$imgRes = $this->_validate_and_store_customer_image($imgKey, $edit_id);
+					if (isset($imgRes['error'])) {
+						$this->session->set_flashdata('error', $imgRes['error']);
+						redirect(base_url('Welcome/activeuseredit/' . $edit_id));
+						return;
+					}
+					$filearray[$imgKey] = $imgRes['file_name'];
+				}
+			}
+
 			foreach ($_FILES as $key => $value){
+				if (in_array($key, array('profile_image', 'company_logo'), true)) {
+					continue;
+				}
 				if($value['size'] > 0) {
 					$filearraydata = $this->uploadchannelfile($key);
 					if (!empty($filearraydata) && is_string($filearraydata)) {
@@ -4139,6 +4435,46 @@ public function subunitlist()
 	
 	    
 		$this->load->view('subunitlist',$data);
+	}
+
+	private function _validate_and_store_customer_image($field_name, $customer_id = 0)
+	{
+		if (empty($_FILES[$field_name]['name']) || !isset($_FILES[$field_name]['tmp_name'])) {
+			return array('error' => 'Please choose an image file to upload.');
+		}
+		if ((int)($_FILES[$field_name]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+			return array('error' => 'Upload failed. Please try a smaller image file (max 2 MB).');
+		}
+		$tmp_path = $_FILES[$field_name]['tmp_name'];
+		$allowed_exts = array('jpg', 'jpeg', 'png', 'gif', 'webp');
+		$allowed_mimes = array('image/jpeg', 'image/png', 'image/gif', 'image/webp');
+		$ext = strtolower(pathinfo($_FILES[$field_name]['name'], PATHINFO_EXTENSION));
+		$detected_mime = '';
+		if (function_exists('finfo_open')) {
+			$finfo = finfo_open(FILEINFO_MIME_TYPE);
+			if ($finfo) {
+				$detected_mime = (string)finfo_file($finfo, $tmp_path);
+				finfo_close($finfo);
+			}
+		} elseif (function_exists('mime_content_type')) {
+			$detected_mime = (string)@mime_content_type($tmp_path);
+		}
+		if (!in_array($ext, $allowed_exts, true) || !in_array($detected_mime, $allowed_mimes, true) || @getimagesize($tmp_path) === FALSE) {
+			return array('error' => 'Invalid image format. Only JPG, JPEG, PNG, GIF, or WEBP images are allowed.');
+		}
+		if ((int)$_FILES[$field_name]['size'] > 2 * 1024 * 1024) {
+			return array('error' => 'Image file must be smaller than 2 MB.');
+		}
+		$upload_dir = dirname(FCPATH) . '/upload/channels/';
+		if (!is_dir($upload_dir)) {
+			@mkdir($upload_dir, 0755, true);
+		}
+		$prefix = ($field_name === 'company_logo') ? 'logo_' : 'user_';
+		$fname = $prefix . ($customer_id > 0 ? (int)$customer_id . '_' : '') . bin2hex(random_bytes(8)) . '.' . $ext;
+		if (!move_uploaded_file($tmp_path, $upload_dir . $fname)) {
+			return array('error' => 'Failed to save uploaded image.');
+		}
+		return array('file_name' => $fname);
 	}
 
 function uploadchannelfile($key)
@@ -5165,11 +5501,21 @@ public function contentcreater($id="")
 	
 	
 public function change_status() {
-    $tablename = $this->input->post('tablename');
-    $id = $this->input->post('id');
-    $status = $this->input->post('status');
-    $whrcol = $this->input->post('whrcol');
-    $whrstatuscol = $this->input->post('whrstatuscol');
+    $this->_require_admin(true);
+    header('Content-Type: application/json');
+    $tablename    = trim((string)$this->input->post('tablename', TRUE));
+    $id           = $this->input->post('id', TRUE);
+    $status       = $this->input->post('status', TRUE);
+    $whrcol       = trim((string)$this->input->post('whrcol', TRUE));
+    $whrstatuscol = trim((string)$this->input->post('whrstatuscol', TRUE));
+
+    $allowed_tables = array('customerlist', 'oppounity', 'business', 'apply_broker', 'employee', 'investor', 'deals_interest', 'category', 'subcategory', 'tags');
+    $allowed_cols   = array('id', 'status', 'accept_status', 'new_status', 'payment', 'verify_otp');
+    if (!in_array($tablename, $allowed_tables, true) || !in_array($whrcol, $allowed_cols, true) || !in_array($whrstatuscol, $allowed_cols, true) || $id === null || $id === '') {
+        http_response_code(400);
+        echo json_encode(array('status' => 0, 'msg' => 'Invalid status update request.'));
+        exit();
+    }
 
     // Update status in DB
     $this->db->where($whrcol, $id);
@@ -5389,12 +5735,24 @@ elseif ($status == 1 && $tablename == 'investor') {
     }
 
     public function logout()
-
 	{
 		$this->session->unset_userdata(ADMIN_SESSION);
-
+		$this->session->sess_destroy();
+		if (!headers_sent()) {
+			$cookieName = $this->config->item('sess_cookie_name') ?: 'am_admin_sess';
+			$cookiePath = $this->config->item('cookie_path') ?: '/acquimer_admin';
+			$cookieDomain = (string) $this->config->item('cookie_domain');
+			$cookieSecure = (bool) $this->config->item('cookie_secure');
+			setcookie($cookieName, '', array(
+				'expires' => time() - 3600,
+				'path' => $cookiePath,
+				'domain' => $cookieDomain,
+				'secure' => $cookieSecure,
+				'httponly' => TRUE,
+				'samesite' => 'Lax',
+			));
+		}
 		redirect(base_url(""),'refresh');
-
 	}
   
     

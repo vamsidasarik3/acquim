@@ -27,6 +27,9 @@
     <link href="<?php echo base_url();?>home/assets/plugins/daterangepicker/daterangepicker-bs3.css" rel="stylesheet" type="text/css" />
     <!-- bootstrap wysihtml5 - text editor -->
     <link href="<?php echo base_url();?>home/assets/plugins/bootstrap-wysihtml5/bootstrap3-wysihtml5.min.css" rel="stylesheet" type="text/css" />
+    <!-- Global SweetAlert2 & AcquiMerge UI Helper -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="<?php echo rtrim(dirname(rtrim(base_url(), '/')), '/'); ?>/home/assets/js/acquimer-ui.js?v=1.0"></script>
     
  <style>
 

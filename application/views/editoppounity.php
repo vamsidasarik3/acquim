@@ -280,8 +280,9 @@ include(APPPATH . 'views/layouts/seller_head.php');
       // Decode safely
       $docs = is_array($tax_data['perposal_doc']) ? $tax_data['perposal_doc'] : json_decode($tax_data['perposal_doc'], true);
       if (!empty($docs) && is_array($docs)):
-          foreach ($docs as $doc):
+          foreach ($docs as $doc_idx => $doc):
               $doc_path = base_url("upload/channels/") . $doc;
+              $doc_dl_url = base_url("Welcome/file/proposal/" . (int)($tax_data['id'] ?? 0) . "/" . (int)$doc_idx . "?download=1");
               $extension = strtolower(pathinfo($doc, PATHINFO_EXTENSION));
               $image_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
   ?>
@@ -291,8 +292,8 @@ include(APPPATH . 'views/layouts/seller_head.php');
                        alt="Document" 
                        style="width: 100px; height: auto; margin: 5px; border-radius: 6px;">
               <?php else: ?>
-                  <!-- Non-image file like PDF -->
-                  <a href="<?= $doc_path ?>" download style="margin: 5px; display:inline-block;">
+                  <!-- Non-image file like PDF (served via authenticated endpoint) -->
+                  <a href="<?= $doc_dl_url ?>" style="margin: 5px; display:inline-block;">
                       <img src="<?php echo base_url(); ?>upload/channels/download.png" 
                            alt="Download File" 
                            style="width: 40px;">

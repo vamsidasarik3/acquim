@@ -3,64 +3,62 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Welcome extends CI_Controller {
   function __construct()
-
 	{
-	parent::__construct();
-    
-    //$this->load->library('session');
-    	$this->load->library('session');
-
+		parent::__construct();
+		$this->load->library('session');
 		$this->load->database('admin');
-     	$this->load->helper('url');
-     		$this->load->model('Common_model');
-    
-   // $this->load->library('session');
+		$this->db->query("SET time_zone = '+00:00'");
+		$this->load->helper('url');
+		$this->load->model('Common_model');
 
-	//	$this->SessionModel->checkadminlogin(array("login","loginajax"));
-
+		$method = strtolower((string)$this->router->fetch_method());
+		$public_methods = array('index', 'logout');
+		if (!in_array($method, $public_methods, true)) {
+			$is_json = $this->input->is_ajax_request();
+			$this->_require_investor((bool)$is_json);
+		}
 	}
 
-	/**
-	 * Index Page for this controller.
-	 *
-	 * Maps to the following URL
-	 * 		http://example.com/index.php/welcome
-	 *	- or -
-	 * 		http://example.com/index.php/welcome/index
-	 *	- or -
-	 * Since this controller is set as the default controller in
-	 * config/routes.php, it's displayed at http://example.com/
-	 *
-	 * So any other public methods not prefixed with an underscore will
-	 * map to /index.php/welcome/<method_name>
-	 * @see https://codeigniter.com/userguide3/general/urls.html
-	 */
+	private function _require_investor($json = false)
+	{
+		$userdata = $this->session->userdata(INVESTOR_SESSION);
+		$inv_id = !empty($userdata['id']) ? (int)$userdata['id'] : 0;
+		$db_inv = $inv_id > 0
+			? $this->db->where('id', $inv_id)->where('status', 1)->limit(1)->get('investor')->row_array()
+			: array();
+		if (empty($db_inv)) {
+			$this->session->unset_userdata(INVESTOR_SESSION);
+			if ($json) {
+				$this->output->set_status_header(401)
+					->set_content_type('application/json')
+					->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized session. Please login again.')));
+				exit;
+			}
+			redirect(base_url());
+			exit;
+		}
+		unset($db_inv['password'], $db_inv['confirm_password']);
+		return $db_inv;
+	}
 
      public function managerlist() {
-    $whr = array('1' => '1');  // Correct array syntax
-    
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('manager', 'id', 'DESC', $whr);
-
-    $this->load->view('managerlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
   
   public function deactiveuserlist(){
-        $whr1 = array('1'=>'1');  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('vendorlist', 'id', 'DESC', $whr1);
-
-            $this->load->view('deactiveuserlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
  public function alluserlist(){
-        $whr1 = array('1'=>'1');  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('vendorlist', 'id', 'DESC', $whr1);
-
-            $this->load->view('alluserlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function activate_user() {
-    $userId = $this->input->post('id');
+    $this->output->set_status_header(403)
+        ->set_content_type('application/json')
+        ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized. User activation is restricted to Admin.')));
+    return;
 
     // Fetch user data
     $user = $this->Common_model->getSingleRecordById('customerlist', ['id' => $userId]);
@@ -466,59 +464,32 @@ public function createmanager($id = "")
 
 
 public function activelisting() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('venders_ads', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('activelisting', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function deactivelisting() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('venders_ads', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('deactivelisting', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function alllisting() {
-    
-  $userdata = $this->session->userdata(INVESTOR_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-   
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/investerpanel/'); 
-        exit;
-    }
-      
-         
-     $whr1 = array('investor_id'=>$subscriber_id);  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
-            
-    $this->load->view('alllisting', $data);
+    $inv = $this->_require_investor();
+    $subscriber_id = (int)$inv['id'];
 
-    
+    $whr1 = array('investor_id' => $subscriber_id);
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
+
+    $this->load->view('alllisting', $data);
 }
 
 
 
 public function myinvestment() {
-     
-    $userdata = $this->session->userdata(INVESTOR_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-   
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/investerpanel/'); 
-        exit;
-    }
-         
-     $whr1 = array('user_id'=>$subscriber_id);  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('myinvest', 'id', 'DESC', $whr1);
-            
+    $inv = $this->_require_investor();
+    $subscriber_id = (int)$inv['id'];
+
+    $whr1 = array('user_id' => $subscriber_id);
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('myinvest', 'id', 'DESC', $whr1);
+
     $this->load->view('myinvestment', $data);
 }
 
@@ -526,85 +497,39 @@ public function myinvestment() {
 
 
   public function allorderlisting() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('allorderlisting', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
   public function pendingdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('pendingdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function progressdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('progressdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function documentationdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('documentationdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function confirmdeal() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('confirmdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function completedeal() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('completedeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function document() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('document', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function ticketopen() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('ticketopen', $data);
-} 
+    show_error('Access denied. Restricted to Admin panel.', 403);
+}
 
 public function ticketclose() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('ticketclose', $data);
-} 
+    show_error('Access denied. Restricted to Admin panel.', 403);
+}
 	
 	
 	public function inquiry() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('inquiry', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 } 
 
 public function alllead() {
@@ -650,107 +575,24 @@ public function compose() {
 } 
 
 public function editprofile() {
-    
-  
-    $this->load->view('editprofile');
-} 
-	
-	
-	public function homebanner($id="")
-	{
-		 $data = array();
-		   $userdata = $this->session->userdata(USER_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			  if (isset($_FILES['images']) && $_FILES['images']['size'] > 0) {
-            $upload_data = $this->uploadchannelfile('images'); // Ensure this function handles the file upload
-            if ($upload_data) {
-                $insert_data['images'] = $upload_data; // Store the image path
-            } else {
-                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
-            }
-        }
-			
-		
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('banner',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('banner',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
-            redirect('https://acquimer.com/investerpanel/bannerlist');
-        } 
+    $inv = $this->_require_investor();
+    $data['user'] = $inv;
+    $this->load->view('editprofile', $data);
+}
 
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('banner', $whr);
-	    
-		}
-		
-	
-	  
-    	
-    		$this->load->view('homebanner',$data);
-	}
-	
-	
-		public function bannerlist()
-	{
-		 $whr1 = array('1'=>'1');
+public function homebanner($id="")
+{
+    show_error('Access denied. Restricted to Admin panel.', 403);
+}
 
-	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('banner', 'id', 'DESC',$whr1);
-	
-    		$this->load->view('bannerlist',$data);
-	}
-	
-
+public function bannerlist()
+{
+    show_error('Access denied. Restricted to Admin panel.', 403);
+}
 
 public function createvendor($id = "")
 {
-    $data = array();
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['full_name'] = $_POST["full_name"];
-        $insert_data['email_id'] = $_POST["email_id"];
-        $insert_data['phone_no'] = $_POST["phone_no"];
-        $insert_data['country'] = $_POST["country"];
-        $insert_data['city'] = $_POST["city"];
-        $insert_data['address'] = $_POST["address"];
-        $insert_data['category'] = $_POST["category"];
-        $insert_data['subcategory'] = $_POST["subcategory"];
-        $insert_data['business_name'] = $_POST["business_name"];
-        $insert_data['plantype'] = $_POST["plantype"];
-        
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('vendorlist', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('vendorlist', $insert_data);
-        }
-
-        if ($result_id) {
-            redirect('https://acquimer.com/investerpanel/vendorlist');
-        }
-    }
-
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('vendorlist', $whr);
-    }
-
-$whr2 = array('1' => '1');
-    $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'DESC', $whr2);
-
-    $whr3 = array('1' => '1');
-    $data['taxlist3'] = $this->Common_model->getAllRecordsOrderById('subcategory', 'id', 'DESC', $whr3);
-
-    $this->load->view('createvendor', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 
@@ -760,35 +602,7 @@ $whr2 = array('1' => '1');
 
 public function createcustomer($id = "")
 {
-    $data = array();
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['full_name'] = $_POST["full_name"];
-        $insert_data['email_id'] = $_POST["email_id"];
-        $insert_data['phone_no'] = $_POST["phone_no"];
-        $insert_data['country'] = $_POST["country"];
-        $insert_data['city'] = $_POST["city"];
-        $insert_data['status'] = 1;
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
-        }
-
-        if ($result_id) {
-            redirect('https://acquimer.com/investerpanel/customerlist');
-        }
-    }
-
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', $whr);
-    }
-
-
-
-    $this->load->view('createcustomer', $data);
+    show_error('Access denied. Customer management is restricted to the Admin panel.', 403);
 }
 
 
@@ -801,18 +615,32 @@ public function index() {
     $data = array();
     
     if (!empty($_POST)) {
-        $email = $_POST['email'];
-        $password =md5($_POST['password']); // Encrypt input password with MD5
-        
-        // Fetch user with MD5 encrypted password
-        $chkreturnrequest = $this->Common_model->getSingleRecordById('investor', array('email' => $email, 'password' => $password));
-        
-        if ($chkreturnrequest) {
-            if ($chkreturnrequest['status'] == 1) {
-                // Set session data
+        $email    = trim((string)$this->input->post('email', TRUE));
+        $plain_pw = (string)$this->input->post('password');
+
+        $chkreturnrequest = $this->Common_model->getSingleRecordById('investor', array('email' => $email));
+        $pw_ok = false;
+        if ($chkreturnrequest && !empty($chkreturnrequest['password'])) {
+            $stored = (string)$chkreturnrequest['password'];
+            if (password_verify($plain_pw, $stored)) {
+                $pw_ok = true;
+            } elseif (preg_match('/^[a-f0-9]{32}$/i', $stored) && hash_equals(strtolower($stored), md5($plain_pw))) {
+                $pw_ok = true;
+                $this->Common_model->updateRecords(
+                    'investor',
+                    array('password' => password_hash($plain_pw, PASSWORD_DEFAULT)),
+                    array('id' => (int)$chkreturnrequest['id'])
+                );
+            }
+        }
+
+        if ($pw_ok) {
+            if ((int)$chkreturnrequest['status'] === 1) {
+                $this->session->sess_regenerate(TRUE);
+                unset($chkreturnrequest['password'], $chkreturnrequest['confirm_password']);
                 $this->session->set_userdata(INVESTOR_SESSION, $chkreturnrequest);
                 $data['success'] = "Successfully logged in";
-             redirect('https://acquimer.com/investerpanel/alllisting');
+                redirect(base_url('alllisting'));
 
 
                 // Check user role and redirect accordingly
@@ -1318,40 +1146,74 @@ public function studentlist()
 	}
  public function invest($oppounity_id = "")
 {
+    $inv = $this->_require_investor();
+    $subscriber_id = (int)$inv['id'];
     $data = array();
-    $userdata = $this->session->userdata(INVESTOR_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
 
     if ($this->input->post()) {
-        $insert_data = array();
+        $edit_id = (int)$this->input->post('id');
+        $amount_raw = trim((string)$this->input->post("amount"));
+        if ($amount_raw === '' || !is_numeric($amount_raw) || (float)$amount_raw <= 0) {
+            show_error('Invalid investment amount.', 400);
+            return;
+        }
+        $amount = (string)(int)round((float)$amount_raw);
 
-        $insert_data['user_id'] = $subscriber_id;
-        $insert_data['oppounity_id'] = $oppounity_id; // URL se aaya hua ID
-        $insert_data['amount'] = $this->input->post("amount");
-
-        if ($this->input->post('id')) {
+        if ($edit_id > 0) {
+            $existing_inv = $this->Common_model->getSingleRecordById('myinvest', array('id' => $edit_id, 'user_id' => $subscriber_id));
+            if (empty($existing_inv)) {
+                show_error('You are not authorized to modify this investment.', 403);
+                return;
+            }
             $result_id = $this->Common_model->updateRecords(
                 'myinvest',
-                $insert_data,
-                array('id' => $this->input->post('id'))
+                array('amount' => $amount),
+                array('id' => $edit_id, 'user_id' => $subscriber_id)
             );
         } else {
+            $target_opp_id = (int)$this->input->post("oppounity_id");
+            if ($target_opp_id <= 0) {
+                $target_opp_id = (int)$oppounity_id;
+            }
+            if ($target_opp_id <= 0) {
+                show_error('Invalid proposal ID.', 400);
+                return;
+            }
+            $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => $target_opp_id, 'investor_id' => $subscriber_id));
+            if (empty($opp)) {
+                show_error('You are not authorized to invest in this proposal.', 403);
+                return;
+            }
+            $insert_data = array(
+                'user_id'      => $subscriber_id,
+                'oppounity_id' => $target_opp_id,
+                'amount'       => $amount,
+                'status'       => 0,
+            );
             $result_id = $this->Common_model->addRecords('myinvest', $insert_data);
         }
 
         if ($result_id) {
-            redirect('https://acquimer.com/investerpanel/alllisting');
+            redirect(base_url('myinvestment'));
+            return;
         }
     }
 
-    // Agar edit case hoga to yahan se fetch hoga
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('myinvest', $whr);
+    $req_id = (int)$oppounity_id;
+    $data['oppounity_id'] = 0;
+    if ($req_id > 0) {
+        $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => $req_id, 'investor_id' => $subscriber_id));
+        $own_invest = $this->Common_model->getSingleRecordById('myinvest', array('id' => $req_id, 'user_id' => $subscriber_id));
+        if (!empty($own_invest)) {
+            $data['tax_data'] = $own_invest;
+            $data['oppounity_id'] = (int)$own_invest['oppounity_id'];
+        } elseif (!empty($opp)) {
+            $data['oppounity_id'] = (int)$opp['id'];
+        } else {
+            show_error('You are not authorized to access this investment.', 403);
+            return;
+        }
     }
-
-    // form ke andar hidden field ke liye
-    $data['oppounity_id'] = $oppounity_id;
 
     $this->load->view('invest', $data);
 }
@@ -1942,66 +1804,39 @@ function uploadchannelfile($key)
 	
 	
 	public function change_status(){
-
-        $tablename = $_POST['tablename'];
-
-        $status = $_POST['status'];
-
-        $id = $_POST['id'];
-
-        $action = $_POST['action'];
-
-        $whrcol = $_POST['whrcol'];
-
-        $whrstatuscol = $_POST['whrstatuscol'];
-
-        $res = $this->Common_model->updateRecords($tablename, array($whrstatuscol=>$status), array($whrcol => $id));
-
-        // $resp = array('code'=>SUCCESS,'message'=>'Record has been '.$action.'successfully');
-
-        // echo json_encode($resp);
-
-        $msg = array('status'=>1, 'msg'=>'Record has been '.$action.' successfully');
-
-		echo json_encode($msg);
-
-		exit();
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
-
-
-
- 
-
-  public function deleteRecord()   
+  public function deleteRecord()
     {
-    
-        $id = $_POST['id'];
-
-        $table = $_POST['table'];
-
-        $colwhr = $_POST['colwhr'];
-
-      	$this->Common_model->deleteRecords($table,array($colwhr=>$id));
-      	
-      	$msg = array('status'=>1, 'msg'=>'Deleted successfully!');
-
-		echo json_encode($msg);
-
-		exit();
-
-     	// redirect(base_url().'adminnew/Service_list', 'refresh');
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
     public function logout()
-
 	{
-		$this->session->unset_userdata(USER_SESSION);
-
-		redirect("https://acquimer.com/investerpanel/",'refresh');
-
+		$this->session->unset_userdata(INVESTOR_SESSION);
+		$this->session->sess_destroy();
+		if (!headers_sent()) {
+			$cookieName = $this->config->item('sess_cookie_name') ?: 'am_inv_sess';
+			$cookiePath = $this->config->item('cookie_path') ?: '/investerpanel';
+			$cookieDomain = (string) $this->config->item('cookie_domain');
+			$cookieSecure = (bool) $this->config->item('cookie_secure');
+			setcookie($cookieName, '', array(
+				'expires' => time() - 3600,
+				'path' => $cookiePath,
+				'domain' => $cookieDomain,
+				'secure' => $cookieSecure,
+				'httponly' => TRUE,
+				'samesite' => 'Lax',
+			));
+		}
+		redirect(base_url(""),'refresh');
 	}
   
   

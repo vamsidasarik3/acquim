@@ -113,7 +113,9 @@ $userdata = $this->session->userdata(USER_SESSION);
 
       <div class="amf-nav-actions">
         <?php if (!empty($userdata) && !empty($userdata['full_name'])):
-          $profile_image = !empty($userdata['profile_image']) ? $userdata['profile_image'] : 'pdummyicon.jpg';
+          $raw_pimg = !empty($userdata['profile_image']) ? basename(trim((string)$userdata['profile_image'])) : '';
+          $pimg_ext = strtolower(pathinfo($raw_pimg, PATHINFO_EXTENSION));
+          $profile_image = ($raw_pimg !== '' && in_array($pimg_ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true)) ? $raw_pimg : 'pdummyicon.jpg';
           $is_buyer = (isset($userdata['type']) && $userdata['type'] === 'buyer');
           $panel_url = base_url($is_buyer ? 'buyerpanel' : 'sellerpanel');
           $panel_label = $is_buyer ? 'Buyer Dashboard' : 'Seller Dashboard';

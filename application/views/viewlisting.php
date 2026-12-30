@@ -225,9 +225,8 @@ $docs = json_decode($getdata['perposal_doc'], true); // JSON ko array me convert
   <h4 class="mb-3">Document Folder</h4>
 
   <?php if (!empty($docs)) { ?>
-      <?php foreach ($docs as $doc) { ?>
-        <a href="<?php echo base_url('upload/channels/'.$doc); ?>" 
-           download 
+      <?php foreach ($docs as $doc_idx => $doc) { ?>
+        <a href="<?php echo base_url('Welcome/file/proposal/' . (int)($getdata['id'] ?? 0) . '/' . (int)$doc_idx . '?download=1'); ?>" 
            class="folder-card d-inline-block p-3 text-decoration-none m-2">
           <div class="folder-icon"></div>
           <h6 class="mt-2 small text-dark"><?php echo $doc; ?></h6>
@@ -295,7 +294,7 @@ if (!empty($subscriber_id) && $user_type === 'buyer') {
   </script>
 <?php endif; ?>
 
-      <form  method="POST" action="<?= base_url('Welcome/buyerdealpost') ?>">
+      <form id="bidForm" method="POST" action="<?= base_url('Welcome/buyerdealpost') ?>">
   <div class="modal-body">
     <div class="mb-3">
       <label for="comment" class="form-label">Bid Amount</label>
@@ -329,7 +328,7 @@ if (!empty($subscriber_id) && $user_type === 'buyer') {
           $('#bid-message').text(response.message);
           $('#bidForm')[0].reset();
           setTimeout(function () {
-            $('#yourModalId').modal('hide'); // Replace with your modal ID
+            $('#bidModal').modal('hide');
             location.reload(); // Optional: reload page or update view
           }, 1500);
         } else {
@@ -435,7 +434,13 @@ function checkLogin() {
 
         <div class="founder-box d-flex align-items-center text-start mt-4">
             
-            <?php  echo (!empty($category3['profile_image'])?'<img src="'.base_url('upload/channels/'.$category3['profile_image']).'" style="width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin-right: 15px;">':''); ?>
+            <?php
+  $vl_pimg = !empty($category3['profile_image']) ? basename(trim((string)$category3['profile_image'])) : '';
+  $vl_pimg_ext = strtolower(pathinfo($vl_pimg, PATHINFO_EXTENSION));
+  $vl_pimg_valid = ($vl_pimg !== '' && in_array($vl_pimg_ext, array('jpg', 'jpeg', 'png', 'gif', 'webp'), true));
+  $vl_pimg_src = $vl_pimg_valid ? base_url('upload/channels/' . $vl_pimg) : base_url('home/assets/img/acnewicon.png');
+?>
+<img src="<?php echo htmlspecialchars($vl_pimg_src, ENT_QUOTES, 'UTF-8'); ?>" alt="Profile" style="width: 120px; height: 120px; object-fit: cover; border-radius: 10px; margin-right: 15px;" onerror="this.onerror=null;this.src='<?php echo base_url('home/assets/img/acnewicon.png'); ?>';">
             
             
         
@@ -568,29 +573,5 @@ function changeImage(direction) {
 
    <!-- Bootstrap Bundle JS (with Popper) -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-  <!-- Custom JavaScript -->
-  <script>
-    document.getElementById('bidForm').addEventListener('submit', function (e) {
-      e.preventDefault(); // Prevent default form submission
-
-      const bidAmount = document.getElementById('bidAmount').value;
-
-      if (bidAmount === '' || isNaN(bidAmount) || bidAmount <= 0) {
-        alert('Please enter a valid bid amount.');
-        return;
-      }
-
-      // Simulate submission - here you can use fetch() or AJAX to send to server
-      alert('Your bid of ₹' + bidAmount + ' has been submitted successfully!');
-
-      // Reset the form
-      this.reset();
-
-      // Hide the modal
-      const modal = bootstrap.Modal.getInstance(document.getElementById('bidModal'));
-      modal.hide();
-    });
-  </script>
 </body>
 </html>

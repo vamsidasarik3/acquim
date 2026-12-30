@@ -15,6 +15,7 @@ class Welcome extends CI_Controller {
     	$this->load->library('session');
 
 		$this->load->database('admin');
+		$this->db->query("SET time_zone = '+00:00'");
      	$this->load->helper('url');
      		$this->load->model('Common_model');
 
@@ -50,8 +51,67 @@ class Welcome extends CI_Controller {
 			}
 		}
 		$this->load->model('Tag_model');
-    
-  
+
+		$ui_migrator = rtrim(FCPATH, '/\\') . '/database_user_integrity_auto.php';
+		if (is_file($ui_migrator)) {
+			require_once $ui_migrator;
+			if (function_exists('acquimer_ensure_user_integrity_schema')) {
+				acquimer_ensure_user_integrity_schema($this->db);
+			}
+		}
+
+	}
+
+	/**
+	 * Enforces authenticated USER_SESSION, DB account validity (status=1, verify_otp=1),
+	 * and allowed role ('buyer' / 'seller') verified against aqua.customerlist.
+	 */
+	private function _require_customer_role($allowed_roles = array(), $json = false)
+	{
+		$userdata = $this->session->userdata(USER_SESSION);
+		$uid = !empty($userdata['id']) ? (int)$userdata['id'] : 0;
+		$db_user = $uid > 0 ? $this->db->where('id', $uid)->limit(1)->get('customerlist')->row_array() : array();
+
+		if (empty($db_user) || (int)$db_user['status'] !== 1 || (int)$db_user['verify_otp'] !== 1) {
+			$this->session->unset_userdata(USER_SESSION);
+			if ($json) {
+				$this->output->set_status_header(401)
+					->set_content_type('application/json')
+					->set_output(json_encode(array('success' => false, 'message' => 'Your session has expired. Please sign in again.')));
+				exit;
+			}
+			redirect(base_url('login'));
+			exit;
+		}
+
+		$role = strtolower(trim((string)($db_user['type'] ?? '')));
+		if (!in_array($role, array('buyer', 'seller'), true)) {
+			$this->session->unset_userdata(USER_SESSION);
+			if ($json) {
+				$this->output->set_status_header(403)
+					->set_content_type('application/json')
+					->set_output(json_encode(array('success' => false, 'message' => 'Invalid account role.')));
+				exit;
+			}
+			redirect(base_url('login'));
+			exit;
+		}
+
+		if (!empty($allowed_roles) && !in_array($role, $allowed_roles, true)) {
+			if ($json) {
+				$this->output->set_status_header(403)
+					->set_content_type('application/json')
+					->set_output(json_encode(array('success' => false, 'message' => 'You do not have permission to perform this action.')));
+				exit;
+			}
+			$fallback = ($role === 'buyer') ? 'buyerpanel' : 'sellerpanel';
+			$this->session->set_flashdata('error', 'Access restricted for your account role.');
+			redirect(base_url($fallback));
+			exit;
+		}
+
+		unset($db_user['password'], $db_user['c_password']);
+		return $db_user;
 	}
 
 	private function _get_subcategories_for_category($category_id)
@@ -292,39 +352,41 @@ public function auraforgetcheck() {
 
 public function deleteoppounity($id)
 {
-    $this->db->where('id', $id);
-    $this->db->delete('oppounity'); // यहाँ अपनी सही table का नाम डालें
+    $userdata = $this->_require_customer_role(array('seller'));
+    $this->db->where('id', (int)$id)->where('user_id', (int)$userdata['id']);
+    $this->db->delete('oppounity');
 
     $this->session->set_flashdata('success', 'Proposal deleted successfully');
-    redirect(base_url('sellerpanel/')); // listing page पर वापस भेजो
+    redirect(base_url('sellerpanel/'));
 }
 
 public function deleteinterest($id)
 {
-    $this->db->where('id', $id);
-    $this->db->delete('deals_interest'); // यहाँ अपनी सही table का नाम डालें
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $this->db->where('id', (int)$id)->where('user_id', (int)$userdata['id']);
+    $this->db->delete('deals_interest');
 
     $this->session->set_flashdata('success', 'Proposal deleted successfully');
-    redirect(base_url('interested')); 
+    redirect(base_url('interested'));
 }
 public function deletedocument($id)
 {
-    $this->db->where('id', $id);
-    $this->db->delete('doc_upload'); 
+    $userdata = $this->_require_customer_role(array('seller', 'buyer'));
+    $this->db->where('id', (int)$id)->where('user_id', (int)$userdata['id']);
+    $this->db->delete('doc_upload');
 
-    $this->session->set_flashdata('success', 'document deleted successfully');
-    redirect(base_url('Welcome/view_document')); 
+    $this->session->set_flashdata('success', 'Document deleted successfully');
+    redirect(base_url('Welcome/view_document'));
 }
-
-
 
 public function delete($id)
 {
-    $this->db->where('id', $id);
-    $this->db->delete('business'); 
+    $userdata = $this->_require_customer_role(array('seller'));
+    $this->db->where('id', (int)$id)->where('user_id', (int)$userdata['id']);
+    $this->db->delete('business');
 
     $this->session->set_flashdata('success', 'Company deleted successfully');
-    redirect(base_url('sellerpanel/')); 
+    redirect(base_url('sellerpanel/'));
 }
 
 
@@ -607,10 +669,20 @@ public function services(){
 public function financialclosureedit($id = "")
 {
     $data = array();
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
+        $deal_id = (int)$this->input->post("deal_id");
+        $opp_owner = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        $category1 = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id));
+        $is_seller_owner = (!empty($opp_owner) && (int)$opp_owner['user_id'] === $subscriber_id)
+            || (!empty($category1) && (int)$category1['seller_id'] === $subscriber_id);
+        if ($deal_id <= 0 || !$is_seller_owner) {
+            show_error('You are not authorized to submit financial closure for this deal.', 403);
+            return;
+        }
+
         $insert_data = array();
 
 foreach ($_FILES as $key => $value){
@@ -627,17 +699,12 @@ foreach ($_FILES as $key => $value){
 				$insert_data['agreement_file'] = $filearray['agreement_file'];
 			}
         $insert_data['seller_id']      = $subscriber_id;
-        $insert_data['deal_id']        = $this->input->post("deal_id");
+        $insert_data['deal_id']        = $deal_id;
         $insert_data['transation_value'] = $this->input->post("transation_value");
         $insert_data['payment_status'] = $this->input->post("payment_status");
         $insert_data['closer_date']    = $this->input->post("closer_date");
         $insert_data['comment']        = $this->input->post("comment");
- $category1 = $this->Common_model->getSingleRecordById(
-            'assign_ageeement',
-            array('deal_id' => $_POST["deal_id"])
-        );
-
-        $insert_data['buyer_id'] = $category1["buyer_id"];
+        $insert_data['buyer_id']       = !empty($category1['buyer_id']) ? (int)$category1['buyer_id'] : 0;
        
             $this->Common_model->addRecords('financial_closer', $insert_data);
        
@@ -653,68 +720,725 @@ foreach ($_FILES as $key => $value){
     $this->load->view('financialclosureedit', $data);
 }
 
-public function acceptstatus() {
-    if ($this->input->post()) {
-        $user_id = $this->input->post("id");   // अब user_id से लेंगे
-        $status  = $this->input->post("accept_status");
+private function _log_bid_history($bid_id, $deal_id, $actor_role, $actor_id, $event_type, $amount = null, $note = null, $prev_status = null, $new_status = null, $prev_amount = null) {
+    $bid_id = (int)$bid_id;
+    if ($bid_id <= 0 || !$this->db->table_exists('bid_history')) {
+        return;
+    }
+    $this->db->insert('bid_history', array(
+        'bid_id'      => $bid_id,
+        'deal_id'     => (int)$deal_id,
+        'actor_role'  => (string)$actor_role,
+        'actor_id'    => (int)$actor_id,
+        'event_type'  => (string)$event_type,
+        'prev_status' => ($prev_status !== null && $prev_status !== '') ? (string)$prev_status : NULL,
+        'new_status'  => ($new_status !== null && $new_status !== '') ? (string)$new_status : NULL,
+        'prev_amount' => ($prev_amount !== null && $prev_amount !== '') ? (string)$prev_amount : NULL,
+        'amount'      => ($amount !== null && $amount !== '') ? (string)$amount : NULL,
+        'note'        => ($note !== null && trim((string)$note) !== '') ? mb_substr(trim((string)$note), 0, 500) : NULL,
+        'created_at'  => gmdate('Y-m-d H:i:s'),
+    ));
+}
 
-        if (!empty($user_id)) {
-            $update_data = ['accept_status' => $status];
-            $result = $this->Common_model->updateRecords(
-                'deals_interest',
-                $update_data,
-                ['id' => $user_id]   // condition user_id के base पर
-            );
+public function bid_details($bid_id = 0) {
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'));
+    $uid = (int)$userdata['id'];
+    $role = strtolower(trim((string)($userdata['type'] ?? '')));
+    $bid_id = (int)$bid_id;
 
-            if ($result) {
-                echo json_encode(["status" => "success", "message" => "Status updated"]);
-            } else {
-                echo json_encode(["status" => "error", "message" => "Failed to update"]);
-            }
-            return;
+    if ($bid_id <= 0) {
+        show_404();
+        return;
+    }
+    $bid = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+    if (empty($bid)) {
+        show_404();
+        return;
+    }
+    $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => (int)$bid['deal_id']));
+    $is_buyer = ((int)$bid['user_id'] === $uid);
+    $is_seller = ((int)$bid['seller_id'] === $uid) || (!empty($opp) && (int)$opp['user_id'] === $uid);
+    if (!$is_buyer && !$is_seller) {
+        show_error('You are not authorized to view this bid.', 403);
+        return;
+    }
+
+    $data = array(
+        'bid'         => $bid,
+        'proposal'    => $opp,
+        'buyer'       => $this->Common_model->getSingleRecordById('customerlist', array('id' => (int)$bid['user_id'])),
+        'seller'      => $this->Common_model->getSingleRecordById('customerlist', array('id' => (int)$bid['seller_id'])),
+        'viewer_role' => $role,
+        'history'     => $this->db->table_exists('bid_history')
+            ? $this->db->from('bid_history')->where('bid_id', $bid_id)->order_by('id', 'ASC')->get()->result_array()
+            : array(),
+    );
+    $this->load->view('bid_details', $data);
+}
+
+public function buyer_counter_bid() {
+    $userdata = $this->_require_customer_role(array('buyer'), true);
+    $buyer_id = (int)$userdata['id'];
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    $amount_raw = trim((string)$this->input->post('amount', TRUE));
+    $note = mb_substr(trim((string)$this->input->post('note', TRUE)), 0, 500);
+    $expected_ver = $this->input->post('version');
+
+    if ($bid_id <= 0 || $amount_raw === '' || !is_numeric($amount_raw) || (float)$amount_raw <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Please enter a valid positive amount.']));
+        return;
+    }
+
+    $this->db->trans_begin();
+    $bid = $this->db->query('SELECT * FROM deals_interest WHERE id = ? FOR UPDATE', array($bid_id))->row_array();
+    if (empty($bid) || (int)$bid['user_id'] !== $buyer_id) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+    if ((int)$bid['accept_status'] === 1 || ($bid['workflow_stage'] ?? '') === 'withdrawn') {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Accepted or withdrawn bids cannot be modified.']));
+        return;
+    }
+    if ($expected_ver !== NULL && $expected_ver !== '' && (int)$expected_ver !== (int)($bid['version'] ?? 1)) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'This bid was updated by the other party. Please refresh and try again.']));
+        return;
+    }
+
+    $new_amt = (string)(float)$amount_raw;
+    $prev_status = (string)($bid['workflow_stage'] ?: 'pending_review');
+    $prev_amt = (string)($bid['comment'] ?? '');
+    $is_counter = !empty($bid['counter_amount']) || $prev_status === 'counter_offered';
+    $event_type = $is_counter ? 'counter_offered' : 'bid_updated';
+    $new_stage = $is_counter ? 'buyer_counter_offered' : 'pending_review';
+    $new_ver = (int)($bid['version'] ?? 1) + 1;
+
+    $this->db->where('id', $bid_id)->where('user_id', $buyer_id)->update('deals_interest', array(
+        'comment'        => $new_amt,
+        'status'         => 0,
+        'accept_status'  => 0,
+        'workflow_stage' => $new_stage,
+        'last_offer_by'  => 'buyer',
+        'version'        => $new_ver,
+        'updated_at'     => gmdate('Y-m-d H:i:s'),
+    ));
+
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(500)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Failed to update bid.']));
+        return;
+    }
+
+    $this->db->trans_commit();
+    $this->_log_bid_history($bid_id, (int)$bid['deal_id'], 'buyer', $buyer_id, $event_type, $new_amt, $note, $prev_status, $new_stage, $prev_amt);
+    $this->output->set_content_type('application/json')->set_output(json_encode([
+        'status' => 'success', 'workflow_stage' => $new_stage, 'amount' => $new_amt, 'version' => $new_ver,
+        'message' => $is_counter ? 'Revised counteroffer sent to Seller.' : 'Bid amount updated successfully.',
+    ]));
+}
+
+public function withdraw_bid() {
+    $userdata = $this->_require_customer_role(array('buyer'), true);
+    $buyer_id = (int)$userdata['id'];
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    $note = mb_substr(trim((string)$this->input->post('note', TRUE)), 0, 500);
+    if ($bid_id <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID.']));
+        return;
+    }
+
+    $this->db->trans_begin();
+    $bid = $this->db->query('SELECT * FROM deals_interest WHERE id = ? FOR UPDATE', array($bid_id))->row_array();
+    if (empty($bid) || (int)$bid['user_id'] !== $buyer_id) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+    if ((int)$bid['accept_status'] === 1 || ($bid['workflow_stage'] ?? '') === 'withdrawn') {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'This bid cannot be withdrawn.']));
+        return;
+    }
+
+    $prev_status = (string)($bid['workflow_stage'] ?: 'pending_review');
+    $new_ver = (int)($bid['version'] ?? 1) + 1;
+    $this->db->where('id', $bid_id)->where('user_id', $buyer_id)->update('deals_interest', array(
+        'status'         => 2,
+        'accept_status'  => 2,
+        'workflow_stage' => 'withdrawn',
+        'last_offer_by'  => 'buyer',
+        'version'        => $new_ver,
+        'updated_at'     => gmdate('Y-m-d H:i:s'),
+    ));
+
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(500)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Failed to withdraw bid.']));
+        return;
+    }
+
+    $this->db->trans_commit();
+    $this->_log_bid_history($bid_id, (int)$bid['deal_id'], 'buyer', $buyer_id, 'bid_withdrawn', $bid['comment'] ?? null, $note, $prev_status, 'withdrawn', $bid['comment'] ?? null);
+    $this->output->set_content_type('application/json')->set_output(json_encode([
+        'status' => 'success', 'workflow_stage' => 'withdrawn', 'version' => $new_ver, 'message' => 'Bid withdrawn successfully.',
+    ]));
+}
+
+public function bid_history($bid_id = 0) {
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'), true);
+    $uid = (int)$userdata['id'];
+    $bid_id = (int)$bid_id;
+    if ($bid_id <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID.']));
+        return;
+    }
+    $bid = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+    if (empty($bid)) {
+        $this->output->set_status_header(404)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Bid not found.']));
+        return;
+    }
+    $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => (int)$bid['deal_id']));
+    $is_buyer = ((int)$bid['user_id'] === $uid);
+    $is_seller = ((int)$bid['seller_id'] === $uid) || (!empty($opp) && (int)$opp['user_id'] === $uid);
+    if (!$is_buyer && !$is_seller) {
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+
+    $rows = $this->db->table_exists('bid_history')
+        ? $this->db->from('bid_history')->where('bid_id', $bid_id)->order_by('id', 'ASC')->get()->result_array()
+        : array();
+
+    foreach ($rows as &$r) {
+        $raw = trim((string)($r['created_at'] ?? ''));
+        $r['display_time'] = am_format_datetime($raw, 'UTC', true);
+        $r['relative_time'] = am_relative_time($raw, 'UTC');
+        $r['display_amount'] = ($r['amount'] !== null && $r['amount'] !== '')
+            ? am_format_currency($r['amount'], $opp['opportunity_currency'] ?? 'INR')
+            : null;
+    }
+    unset($r);
+
+    $this->output->set_content_type('application/json')->set_output(json_encode(array(
+        'status'      => 'success',
+        'bid_id'      => $bid_id,
+        'proposal_id' => (int)$bid['deal_id'],
+        'deal_code'   => $bid['deal_code'] ?? null,
+        'currency'    => !empty($opp['opportunity_currency']) ? $opp['opportunity_currency'] : 'INR',
+        'history'     => $rows,
+    )));
+}
+
+private function _set_bid_accept_status($interest_id, $status, $seller_id) {
+    $interest_id = (int)$interest_id;
+    $status      = (int)$status;
+    $seller_id   = (int)$seller_id;
+
+    if ($interest_id <= 0 || !in_array($status, array(1, 2), true)) {
+        return array('ok' => false, 'code' => 400, 'message' => 'Invalid bid ID or status');
+    }
+
+    $interest = $this->Common_model->getSingleRecordById('deals_interest', ['id' => $interest_id]);
+    if (empty($interest)) {
+        return array('ok' => false, 'code' => 404, 'message' => 'Bid not found');
+    }
+
+    $deal_id = (int)$interest['deal_id'];
+    $this->db->trans_begin();
+
+    // Lock parent proposal row to serialize concurrent accept/reject requests on the same deal_id
+    $opp = $this->db->query(
+        'SELECT id, user_id, payment, status FROM oppounity WHERE id = ? FOR UPDATE',
+        array($deal_id)
+    )->row_array();
+
+    if (empty($opp) || (int)$opp['user_id'] !== $seller_id) {
+        $this->db->trans_rollback();
+        return array('ok' => false, 'code' => 403, 'message' => 'Unauthorized');
+    }
+
+    if ($status === 1) {
+        if ((int)($opp['payment'] ?? 0) !== 1 || !in_array((string)($opp['status'] ?? ''), array('1', '4'), true)) {
+            $this->db->trans_rollback();
+            return array('ok' => false, 'code' => 400, 'message' => 'Cannot accept a bid on an unpublished proposal.');
+        }
+
+        $self_bid = $this->db->query('SELECT workflow_stage FROM deals_interest WHERE id = ? FOR UPDATE', array($interest_id))->row_array();
+        if (($self_bid['workflow_stage'] ?? '') === 'withdrawn') {
+            $this->db->trans_rollback();
+            return array('ok' => false, 'code' => 409, 'message' => 'Withdrawn bids cannot be accepted.');
+        }
+
+        // Single-winner guard under parent oppounity row lock
+        $other_accepted = $this->db->query(
+            'SELECT id FROM deals_interest WHERE deal_id = ? AND accept_status = 1 AND id != ? LIMIT 1 FOR UPDATE',
+            array($deal_id, $interest_id)
+        )->row_array();
+        if (!empty($other_accepted)) {
+            $this->db->trans_rollback();
+            return array('ok' => false, 'code' => 409, 'message' => 'Another bid has already been accepted for this proposal.');
         }
     }
+
+    $synced_status = ($status === 1) ? 1 : 2;
+    $stage = ($status === 1) ? 'pending_documents' : 'rejected';
+    $this->db->where('id', $interest_id)->where('deal_id', $deal_id)->update(
+        'deals_interest',
+        array(
+            'accept_status'  => $status,
+            'status'         => $synced_status,
+            'workflow_stage' => $stage,
+        )
+    );
+
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        return array('ok' => false, 'code' => 500, 'message' => 'Failed to update');
+    }
+
+    $this->db->trans_commit();
+    $this->_log_bid_history(
+        $interest_id,
+        $deal_id,
+        'seller',
+        $seller_id,
+        ($status === 1) ? 'bid_accepted' : 'bid_rejected',
+        $interest['comment'] ?? null,
+        null,
+        $interest['workflow_stage'] ?? null,
+        $stage,
+        $interest['comment'] ?? null
+    );
+    return array('ok' => true, 'code' => 200, 'message' => 'Status updated');
+}
+
+public function acceptstatus() {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $seller_id = (int)$userdata['id'];
+
+    if ($this->input->method() === 'post') {
+        $res = $this->_set_bid_accept_status(
+            $this->input->post("id"),
+            $this->input->post("accept_status"),
+            $seller_id
+        );
+        if (!$res['ok']) {
+            $this->output->set_status_header($res['code']);
+            echo json_encode(["status" => "error", "message" => $res['message']]);
+            return;
+        }
+        echo json_encode(["status" => "success", "message" => $res['message']]);
+        return;
+    }
+    $this->output->set_status_header(400);
     echo json_encode(["status" => "error", "message" => "Invalid request"]);
 }
 
-public function update_status() {
-        if ($this->input->server('REQUEST_METHOD') === 'POST') {
-            $bidId  = (int) $this->input->post('id');
-            $action = $this->input->post('action');
+public function counterbid() {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $seller_id = (int)$userdata['id'];
 
-            if ($action == "accept") {
-                $status = 1;
-            } elseif ($action == "reject") {
-                $status = 2;
-            } else {
-                echo json_encode(["status" => "error", "message" => "Invalid action"]);
-                return;
-            }
-
-            $updated = $this->Common_model->update_accept_status($bidId, $status);
-
-            if ($updated) {
-                echo json_encode(["status" => "success", "message" => "Bid updated"]);
-            } else {
-                echo json_encode(["status" => "error", "message" => "Failed to update"]);
-            }
-        }
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
     }
+
+    $bid_id = (int)$this->input->post('id');
+    $amount_raw = trim((string)$this->input->post('counter_amount', TRUE));
+    $note = mb_substr(trim((string)$this->input->post('counter_note', TRUE)), 0, 500);
+
+    if ($bid_id <= 0) {
+        $this->output->set_status_header(400)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID']));
+        return;
+    }
+    if ($amount_raw === '' || !is_numeric($amount_raw) || (float)$amount_raw <= 0) {
+        $this->output->set_status_header(400)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Please enter a valid positive counter bid amount.']));
+        return;
+    }
+
+    $interest = $this->Common_model->getSingleRecordById('deals_interest', ['id' => $bid_id]);
+    if (empty($interest)) {
+        $this->output->set_status_header(404)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Bid not found']));
+        return;
+    }
+
+    $deal_id = (int)$interest['deal_id'];
+    $this->db->trans_begin();
+    $opp = $this->db->query(
+        'SELECT id, user_id FROM oppounity WHERE id = ? FOR UPDATE',
+        array($deal_id)
+    )->row_array();
+
+    if (empty($opp) || (int)$opp['user_id'] !== $seller_id) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+
+    $locked_bid = $this->db->query(
+        'SELECT id, accept_status FROM deals_interest WHERE id = ? AND deal_id = ? FOR UPDATE',
+        array($bid_id, $deal_id)
+    )->row_array();
+    if (empty($locked_bid) || (int)$locked_bid['accept_status'] === 1) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Cannot send a counter bid on an already accepted bid.']));
+        return;
+    }
+
+    $counter_amt_str = (string)(float)$amount_raw;
+    $this->db->where('id', $bid_id)->where('deal_id', $deal_id)->update('deals_interest', array(
+        'status'             => 2,
+        'accept_status'      => 2,
+        'counter_amount'     => $counter_amt_str,
+        'counter_note'       => $note !== '' ? $note : NULL,
+        'counter_updated_at' => gmdate('Y-m-d H:i:s'),
+        'workflow_stage'     => 'counter_offered',
+    ));
+
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(500)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Failed to save counter bid.']));
+        return;
+    }
+
+    $this->db->trans_commit();
+    $this->_log_bid_history($bid_id, $deal_id, 'seller', $seller_id, 'counter_offered', $counter_amt_str, $note);
+    $this->output->set_content_type('application/json')
+        ->set_output(json_encode([
+            'status'         => 'success',
+            'message'        => 'Counter bid sent successfully.',
+            'counter_amount' => $counter_amt_str,
+        ]));
+}
+
+public function respond_counter() {
+    $userdata = $this->_require_customer_role(array('buyer'), true);
+    $buyer_id = (int)$userdata['id'];
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    $action = strtolower(trim((string)$this->input->post('action', TRUE)));
+    if ($bid_id <= 0 || !in_array($action, array('accept', 'reject'), true)) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID or action.']));
+        return;
+    }
+
+    $bid = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+    if (empty($bid) || (int)$bid['user_id'] !== $buyer_id) {
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+    if (empty($bid['counter_amount']) || !is_numeric($bid['counter_amount']) || (float)$bid['counter_amount'] <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'No active counter offer found for this bid.']));
+        return;
+    }
+
+    $deal_id = (int)$bid['deal_id'];
+    $this->db->trans_begin();
+    $opp = $this->db->query('SELECT id, payment, status FROM oppounity WHERE id = ? FOR UPDATE', array($deal_id))->row_array();
+    if (empty($opp)) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(404)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Proposal not found.']));
+        return;
+    }
+
+    if ($action === 'accept') {
+        $other = $this->db->query(
+            'SELECT id FROM deals_interest WHERE deal_id = ? AND accept_status = 1 AND id != ? LIMIT 1 FOR UPDATE',
+            array($deal_id, $bid_id)
+        )->row_array();
+        if (!empty($other)) {
+            $this->db->trans_rollback();
+            $this->output->set_status_header(409)->set_content_type('application/json')
+                ->set_output(json_encode(['status' => 'error', 'message' => 'Another bid has already been accepted for this proposal.']));
+            return;
+        }
+        $this->db->where('id', $bid_id)->where('user_id', $buyer_id)->update('deals_interest', array(
+            'comment'        => (string)(float)$bid['counter_amount'],
+            'status'         => 1,
+            'accept_status'  => 1,
+            'workflow_stage' => 'pending_documents',
+        ));
+        $msg = 'Counter offer accepted! Please complete document submission.';
+    } else {
+        $this->db->where('id', $bid_id)->where('user_id', $buyer_id)->update('deals_interest', array(
+            'status'         => 2,
+            'accept_status'  => 2,
+            'workflow_stage' => 'counter_rejected',
+        ));
+        $msg = 'Counter offer rejected.';
+    }
+
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(500)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Failed to update counter offer.']));
+        return;
+    }
+    $this->db->trans_commit();
+    $this->_log_bid_history(
+        $bid_id,
+        $deal_id,
+        'buyer',
+        $buyer_id,
+        ($action === 'accept') ? 'counter_accepted' : 'counter_rejected',
+        $bid['counter_amount'] ?? null,
+        null
+    );
+    $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'success', 'message' => $msg]));
+}
+
+public function mark_docs_submitted() {
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'), true);
+    $uid = (int)$userdata['id'];
+    $role = strtolower(trim((string)($userdata['type'] ?? '')));
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    if ($bid_id <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID.']));
+        return;
+    }
+
+    $bid = $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id));
+    if (empty($bid) || (int)$bid['accept_status'] !== 1) {
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Documents can only be submitted after bid acceptance.']));
+        return;
+    }
+
+    $is_owner = ($role === 'buyer' && (int)$bid['user_id'] === $uid) || ($role === 'seller' && (int)$bid['seller_id'] === $uid);
+    if (!$is_owner) {
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+
+    $s_docs = (int)($bid['seller_docs_status'] ?? 0);
+    $b_docs = (int)($bid['buyer_docs_status'] ?? 0);
+    if ($role === 'seller' && $s_docs < 1) { $s_docs = 1; }
+    if ($role === 'buyer' && $b_docs < 1) { $b_docs = 1; }
+    $next_stage = ($s_docs >= 1 && $b_docs >= 1) ? 'under_verification' : 'pending_documents';
+
+    $this->db->where('id', $bid_id)->update('deals_interest', array(
+        'seller_docs_status' => $s_docs,
+        'buyer_docs_status'  => $b_docs,
+        'workflow_stage'     => $next_stage,
+    ));
+
+    $this->output->set_content_type('application/json')->set_output(json_encode([
+        'status' => 'success',
+        'workflow_stage' => $next_stage,
+        'message' => ($next_stage === 'under_verification')
+            ? 'Both parties have submitted documents. Now under verification.'
+            : 'Your documents are marked submitted. Waiting for the other party.',
+    ]));
+}
+
+public function verify_deal_docs() {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $seller_id = (int)$userdata['id'];
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    $bid = $bid_id > 0 ? $this->Common_model->getSingleRecordById('deals_interest', array('id' => $bid_id)) : array();
+    if (empty($bid) || (int)$bid['seller_id'] !== $seller_id) {
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+    if ((int)$bid['accept_status'] !== 1 || (int)($bid['seller_docs_status'] ?? 0) < 1 || (int)($bid['buyer_docs_status'] ?? 0) < 1) {
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Both parties must submit required documents before verification.']));
+        return;
+    }
+
+    $this->db->where('id', $bid_id)->where('seller_id', $seller_id)->update('deals_interest', array(
+        'seller_docs_status' => 2,
+        'buyer_docs_status'  => 2,
+        'workflow_stage'     => 'ready_to_create_deal',
+    ));
+
+    $this->output->set_content_type('application/json')->set_output(json_encode([
+        'status' => 'success',
+        'workflow_stage' => 'ready_to_create_deal',
+        'message' => 'Documents approved. Ready to create Deal.',
+    ]));
+}
+
+public function create_deal_from_bid() {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $seller_id = (int)$userdata['id'];
+
+    if ($this->input->method() !== 'post') {
+        $this->output->set_status_header(405)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Method not allowed']));
+        return;
+    }
+
+    $bid_id = (int)$this->input->post('id');
+    if ($bid_id <= 0) {
+        $this->output->set_status_header(400)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Invalid bid ID.']));
+        return;
+    }
+
+    $this->db->trans_begin();
+    $bid = $this->db->query('SELECT * FROM deals_interest WHERE id = ? FOR UPDATE', array($bid_id))->row_array();
+    if (empty($bid) || (int)$bid['seller_id'] !== $seller_id) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(403)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
+        return;
+    }
+    if ((int)$bid['accept_status'] !== 1) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Deal cannot be created before bid acceptance.']));
+        return;
+    }
+    if ((int)($bid['seller_docs_status'] ?? 0) !== 2 || (int)($bid['buyer_docs_status'] ?? 0) !== 2) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(409)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Deal cannot be created until documents are verified and approved.']));
+        return;
+    }
+    if (!empty($bid['deal_code'])) {
+        $this->db->trans_commit();
+        $this->output->set_content_type('application/json')->set_output(json_encode([
+            'status' => 'success', 'deal_code' => $bid['deal_code'], 'message' => 'Deal already created.',
+        ]));
+        return;
+    }
+
+    $deal_code = 'DL-' . str_pad((string)$bid_id, 6, '0', STR_PAD_LEFT);
+    $this->db->where('id', $bid_id)->where('seller_id', $seller_id)->update('deals_interest', array(
+        'deal_code'       => $deal_code,
+        'deal_created_at' => gmdate('Y-m-d H:i:s'),
+        'workflow_stage'  => 'deal_created',
+    ));
+    if ($this->db->trans_status() === FALSE) {
+        $this->db->trans_rollback();
+        $this->output->set_status_header(500)->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'error', 'message' => 'Failed to create deal.']));
+        return;
+    }
+    $this->db->trans_commit();
+    $this->output->set_content_type('application/json')->set_output(json_encode([
+        'status' => 'success', 'deal_code' => $deal_code, 'workflow_stage' => 'deal_created',
+        'message' => 'Deal ' . $deal_code . ' created successfully!',
+    ]));
+}
+
+public function update_status() {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $seller_id = (int)$userdata['id'];
+
+    if ($this->input->server('REQUEST_METHOD') !== 'POST') {
+        $this->output->set_status_header(405);
+        echo json_encode(["status" => "error", "message" => "Method not allowed"]);
+        return;
+    }
+
+    $bidId  = (int)$this->input->post('id');
+    $action = trim((string)$this->input->post('action'));
+
+    if ($bidId <= 0) {
+        $this->output->set_status_header(400);
+        echo json_encode(["status" => "error", "message" => "Invalid bid ID"]);
+        return;
+    }
+
+    if ($action === "accept") {
+        $status = 1;
+    } elseif ($action === "reject") {
+        $status = 2;
+    } else {
+        $this->output->set_status_header(400);
+        echo json_encode(["status" => "error", "message" => "Invalid action"]);
+        return;
+    }
+
+    $res = $this->_set_bid_accept_status($bidId, $status, $seller_id);
+    if (!$res['ok']) {
+        $this->output->set_status_header($res['code']);
+        echo json_encode(["status" => "error", "message" => $res['message']]);
+        return;
+    }
+    echo json_encode(["status" => "success", "message" => "Bid updated"]);
+}
 
 public function sellerpanel() {
-    $userdata = $this->session->userdata(USER_SESSION);
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login')); 
-        exit;
-    }
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
     
     
     
     $data = [];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $filearray = [];
 
         // Upload all files
@@ -869,22 +1593,12 @@ $whr22 = array('user_id'=>$subscriber_id);
 
 public function view_document()
 {
-    $whr1 = array('1'=>'1');
+    $userdata = $this->_require_customer_role(array('seller', 'buyer'));
+    $user_id = (int)$userdata['id'];
 
-	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
-	
-	
-	
-	$this->db->where('category', $id);
-$this->db->where('payment', 1);
-$this->db->where_in('status', [1, 4]);  // OR condition for status
-$this->db->order_by('id', 'ASC');
-$query = $this->db->get('oppounity');
-$data['taxlist1'] = $query->result_array();
-    
-    
-    $userdata = $this->session->userdata(USER_SESSION);
-    $user_id = $userdata['id']; 
+    $whr1 = array('1'=>'1');
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC', $whr1);
+    $data['taxlist1'] = array();
 
     $whr = array('user_id' => $user_id);
     $data['documents'] = $this->Common_model->getRecordss('doc_upload', $whr);
@@ -895,13 +1609,8 @@ $data['taxlist1'] = $query->result_array();
 
 public function editoppounity($id="")
 {
-    $userdata = $this->session->userdata(USER_SESSION);
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login')); 
-        exit;
-    }
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
     
     // Get record by ID
     $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', ['id' => $id]);
@@ -935,17 +1644,13 @@ public function editoppounity($id="")
 
 public function editbusiness($id = "")
 {
-    // Step 1: Check session (optional)
-    $userdata = $this->session->userdata(USER_SESSION);
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login'));
-        exit;
-    }
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
 
-    // Step 2: Load models & lists for dropdowns
-    $data['tax_data'] = $this->Common_model->getSingleRecordById('business', ['id' => $id]);
+    // Step 2: Load models & lists for dropdowns (enforce ownership)
+    $data['tax_data'] = $this->Common_model->getSingleRecordById('business', ['id' => (int)$id, 'user_id' => $subscriber_id]);
     if (empty($data['tax_data'])) {
-        $this->session->set_flashdata('error', 'Business not found.');
+        $this->session->set_flashdata('error', 'Business not found or access denied.');
         redirect(base_url('sellerpanel?tab=postdeal'));
         return;
     }
@@ -956,7 +1661,7 @@ public function editbusiness($id = "")
         : array();
 
     // Step 3: If form is submitted (POST)
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $pair = $this->_validate_category_pair(
             $this->input->post('category'),
             $this->input->post('subcategory_id'),
@@ -982,8 +1687,8 @@ public function editbusiness($id = "")
             'updated_at'     => date('Y-m-d H:i:s'),
         ];
 
-        // Step 4: Update in DB
-        $this->Common_model->updateRecords('business', $updateData, ['id' => $id]);
+        // Step 4: Update in DB scoped strictly to owner
+        $this->Common_model->updateRecords('business', $updateData, ['id' => (int)$id, 'user_id' => $subscriber_id]);
 
         // Step 5: Flash message and redirect
         $this->session->set_flashdata('success', 'Business details updated successfully!');
@@ -1000,10 +1705,10 @@ public function editbusiness($id = "")
 
 
 public function buyerassetscloser1() {
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $deal_id = $this->input->post('deal_id');
         $buyer_comment = $this->input->post('buyer_comment');
         $closure_status = $this->input->post('closure_status');
@@ -1015,11 +1720,11 @@ public function buyerassetscloser1() {
             'closure_date' => date('Y-m-d'),
         ];
 
-        // Update by deal_id
+        // Update strictly scoped to deal_id AND buyer_id
         $result_id = $this->Common_model->updateRecords(
             'assets_closer',
             $update_data,
-            ['deal_id' => $deal_id]
+            ['deal_id' => (int)$deal_id, 'buyer_id' => $subscriber_id]
         );
 
         if ($result_id) {
@@ -1034,141 +1739,214 @@ public function buyerassetscloser1() {
 
 
 
-public function assetscloser(){
-      
-      		 $data = array();
-		   $userdata = $this->session->userdata(USER_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-	
-	if (isset($_FILES['closer_file']['name']) && !empty($_FILES['closer_file']['name'][0])) {
-    $filesCount = count($_FILES['closer_file']['name']);
-    $uploadedFiles = [];
+public function assetscloser($id = ""){
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
+    $data = array();
 
-    for ($i = 0; $i < $filesCount; $i++) {
-        $_FILES['file']['name']     = $_FILES['closer_file']['name'][$i];
-        $_FILES['file']['type']     = $_FILES['closer_file']['type'][$i];
-        $_FILES['file']['tmp_name'] = $_FILES['closer_file']['tmp_name'][$i];
-        $_FILES['file']['error']    = $_FILES['closer_file']['error'][$i];
-        $_FILES['file']['size']     = $_FILES['closer_file']['size'][$i];
-
-        $upload_data = $this->uploadchannelfile('file'); 
-        if ($upload_data) {
-            $uploadedFiles[] = $upload_data; // uploaded file name/path
+    if ($this->input->method() === 'post') {
+        $deal_id = (int)$this->input->post("deal_id");
+        if ($deal_id <= 0) {
+            show_error('Invalid deal ID.', 400);
+            return;
         }
-    }
 
-    // Save as JSON in DB (recommended)
-    if (!empty($uploadedFiles)) {
-        $insert_data['closer_file'] = json_encode($uploadedFiles);
-    }
-}
+        $opp_owner = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        $category1 = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id));
+        $is_seller_owner = (!empty($opp_owner) && (int)$opp_owner['user_id'] === $subscriber_id)
+            || (!empty($category1) && (int)$category1['seller_id'] === $subscriber_id);
+        if (!$is_seller_owner) {
+            show_error('You are not authorized to submit asset closure for this deal.', 403);
+            return;
+        }
 
-	
-			 
-		 $insert_data['deal_id'] = $_POST["deal_id"];
-		 $insert_data['seller_id'] = $subscriber_id;
-        $insert_data['comment'] = $_POST["comment"];
-        $category1 = $this->Common_model->getSingleRecordById(
-            'assign_ageeement',
-            array('deal_id' => $_POST["deal_id"])
-        );
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $deal_id, 'accept_status' => 1));
+        $buyer_id = !empty($category1['buyer_id'])
+            ? (int)$category1['buyer_id']
+            : (!empty($accepted_bid['user_id']) ? (int)$accepted_bid['user_id'] : 0);
+        if ($buyer_id <= 0) {
+            show_error('No accepted buyer associated with this deal.', 400);
+            return;
+        }
 
-        $insert_data['buyer_id'] = $category1["buyer_id"];
-		$insert_data['closure_date'] = date('Y-m-d');
+        $insert_data = array();
+        if (isset($_FILES['closer_file']['name']) && !empty($_FILES['closer_file']['name'][0])) {
+            $filesCount = count($_FILES['closer_file']['name']);
+            $uploadedFiles = [];
+            for ($i = 0; $i < $filesCount; $i++) {
+                $_FILES['file']['name']     = $_FILES['closer_file']['name'][$i];
+                $_FILES['file']['type']     = $_FILES['closer_file']['type'][$i];
+                $_FILES['file']['tmp_name'] = $_FILES['closer_file']['tmp_name'][$i];
+                $_FILES['file']['error']    = $_FILES['closer_file']['error'][$i];
+                $_FILES['file']['size']     = $_FILES['closer_file']['size'][$i];
 
-            
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('assets_closer',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('assets_closer',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
-            redirect(base_url('sellerpanel'));
-        } 
-
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('assets_closer', $whr);
-	    
-		}
-      
-      
-      
-    $whr1 = array('1'=>'1','accept_status'=>1);  
-    
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
-
-   
-    $this->load->view('assignagreement', $data);
-}
-
-
-public function assignagreement(){
-      
-      		 $data = array();
-		   $userdata = $this->session->userdata(ADMIN_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-		if(isset($_POST) && !empty($_POST)){
-			$insert_data = array();
-			  if (isset($_FILES['document']) && $_FILES['document']['size'] > 0) {
-            $upload_data = $this->uploadchannelfile('document'); // Ensure this function handles the file upload
-            if ($upload_data) {
-                $insert_data['document'] = $upload_data; // Store the image path
-            } else {
-                $this->session->set_flashdata('error_fileupload', 'Error uploading file!');
+                $upload_data = $this->uploadchannelfile('file');
+                if (is_string($upload_data) && $upload_data !== '') {
+                    $uploadedFiles[] = $upload_data;
+                } elseif (is_array($upload_data) && isset($upload_data['error'])) {
+                    $this->session->set_flashdata('error', $upload_data['error']);
+                    redirect(base_url('sellerpanel'));
+                    return;
+                }
+            }
+            if (!empty($uploadedFiles)) {
+                $insert_data['closer_file'] = json_encode($uploadedFiles);
             }
         }
-			
-		 $insert_data['deal_id'] = $_POST["deal_id"];
-		 
-		 $insert_data['seller_id'] = $_POST["seller_id"];
-            		 $insert_data['buyer_id'] = $_POST["buyer_id"];
 
-            
-                       
-			if (isset($_POST['id']) &&  !empty($_POST['id'])){
-				$result_id = $this->Common_model->updateRecords('assign_ageeement',$insert_data,array('id'=>$_POST['id']));
-			}else{
-				$result_id = $this->Common_model->addRecords('assign_ageeement',$insert_data);
-				//redirect('https://ezheal.ai/admin/appointlist')
-			}
-			        if ($result_id) {
+        $insert_data['deal_id']      = $deal_id;
+        $insert_data['seller_id']    = $subscriber_id;
+        $insert_data['buyer_id']     = $buyer_id;
+        $insert_data['comment']      = trim((string)$this->input->post("comment", TRUE));
+        $insert_data['closure_date'] = date('Y-m-d');
+
+        $edit_id = (int)$this->input->post('id');
+        $this->db->trans_begin();
+        $locked_opp = $this->db->query('SELECT id FROM oppounity WHERE id = ? FOR UPDATE', array($deal_id))->row_array();
+        if (empty($locked_opp)) {
+            $this->db->trans_rollback();
+            show_error('Deal not found.', 404);
+            return;
+        }
+        if ($edit_id > 0) {
+            $existing_ac = $this->Common_model->getSingleRecordById('assets_closer', array('id' => $edit_id, 'seller_id' => $subscriber_id));
+            if (empty($existing_ac)) {
+                $this->db->trans_rollback();
+                show_error('Asset closure record not found or access denied.', 403);
+                return;
+            }
+            $result_id = $this->Common_model->updateRecords('assets_closer', $insert_data, array('id' => $edit_id, 'seller_id' => $subscriber_id));
+        } else {
+            $dup_ac = $this->Common_model->getSingleRecordById('assets_closer', array('deal_id' => $deal_id, 'buyer_id' => $buyer_id));
+            if (!empty($dup_ac)) {
+                $this->db->trans_rollback();
+                show_error('Asset closure already exists for this deal and buyer.', 409);
+                return;
+            }
+            $result_id = $this->Common_model->addRecords('assets_closer', $insert_data);
+        }
+
+        if ($result_id && $this->db->trans_status() !== FALSE) {
+            $this->db->trans_commit();
+            $this->session->set_flashdata('success', 'Asset closure saved successfully.');
             redirect(base_url('sellerpanel'));
-        } 
+            return;
+        }
+        $this->db->trans_rollback();
+    }
 
-		}
-		if(!empty($id))
-		{
-			$whr = array('id'=>$id);
-			$data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
-	    
-		}
-      
-      
-      
-    $whr1 = array('1'=>'1','accept_status'=>1);  
-    
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
+    if (!empty($id)) {
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assets_closer', array('id' => (int)$id, 'seller_id' => $subscriber_id));
+        if (empty($data['tax_data'])) {
+            show_error('Asset closure record not found or access denied.', 403);
+            return;
+        }
+    }
 
-   
-    $this->load->view('assignagreement', $data);
+    show_error('Method Not Allowed. Asset closure must be submitted via POST.', 405);
+}
+
+
+public function assignagreement($id = ""){
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
+    $data = array();
+
+    if ($this->input->method() === 'post') {
+        $deal_id = (int)$this->input->post("deal_id");
+        if ($deal_id <= 0) {
+            show_error('Invalid deal ID.', 400);
+            return;
+        }
+
+        $opp_owner = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        if (empty($opp_owner) || (int)$opp_owner['user_id'] !== $subscriber_id) {
+            show_error('You are not authorized to assign an agreement for this deal.', 403);
+            return;
+        }
+
+        $req_buyer_id = (int)$this->input->post("buyer_id");
+        $accepted_whr = array('deal_id' => $deal_id, 'accept_status' => 1);
+        if ($req_buyer_id > 0) {
+            $accepted_whr['user_id'] = $req_buyer_id;
+        }
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', $accepted_whr);
+        if (empty($accepted_bid)) {
+            show_error('No accepted bid found for this buyer and deal.', 403);
+            return;
+        }
+        $verified_buyer_id = (int)$accepted_bid['user_id'];
+
+        $insert_data = array();
+        if (isset($_FILES['document']) && (int)($_FILES['document']['size'] ?? 0) > 0) {
+            $upload_data = $this->uploadchannelfile('document');
+            if (is_string($upload_data) && $upload_data !== '') {
+                $insert_data['document'] = $upload_data;
+            } else {
+                $err = (is_array($upload_data) && isset($upload_data['error'])) ? $upload_data['error'] : 'Error uploading file!';
+                $this->session->set_flashdata('error_fileupload', $err);
+                redirect(base_url('sellerpanel'));
+                return;
+            }
+        }
+
+        $insert_data['deal_id']   = $deal_id;
+        $insert_data['seller_id'] = $subscriber_id;
+        $insert_data['buyer_id']  = $verified_buyer_id;
+
+        $edit_id = (int)$this->input->post('id');
+        $this->db->trans_begin();
+        $locked_opp = $this->db->query('SELECT id FROM oppounity WHERE id = ? FOR UPDATE', array($deal_id))->row_array();
+        if (empty($locked_opp)) {
+            $this->db->trans_rollback();
+            show_error('Deal not found.', 404);
+            return;
+        }
+        if ($edit_id > 0) {
+            $existing_ag = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => $edit_id, 'seller_id' => $subscriber_id));
+            if (empty($existing_ag)) {
+                $this->db->trans_rollback();
+                show_error('Agreement record not found or access denied.', 403);
+                return;
+            }
+            $result_id = $this->Common_model->updateRecords('assign_ageeement', $insert_data, array('id' => $edit_id, 'seller_id' => $subscriber_id));
+        } else {
+            $dup_ag = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id, 'buyer_id' => $verified_buyer_id));
+            if (!empty($dup_ag)) {
+                $this->db->trans_rollback();
+                show_error('An agreement already exists for this deal and buyer.', 409);
+                return;
+            }
+            $result_id = $this->Common_model->addRecords('assign_ageeement', $insert_data);
+        }
+
+        if ($result_id && $this->db->trans_status() !== FALSE) {
+            $this->db->trans_commit();
+            $this->session->set_flashdata('success', 'Agreement assigned successfully.');
+            redirect(base_url('sellerpanel'));
+            return;
+        }
+        $this->db->trans_rollback();
+    }
+
+    if (!empty($id)) {
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => (int)$id, 'seller_id' => $subscriber_id));
+        if (empty($data['tax_data'])) {
+            show_error('Agreement record not found or access denied.', 403);
+            return;
+        }
+    }
+
+    show_error('Method Not Allowed. Agreement assignment must be submitted via POST.', 405);
 }
 
 
 public function assignbuyeragreement($id = null) {
     $data = [];
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $insert_data = [];
 
         // File upload
@@ -1181,22 +1959,28 @@ public function assignbuyeragreement($id = null) {
             }
         }
 
-        // Other fields
-        $deal_id = $this->input->post("deal_id");
+        // Verify buyer is an authorized participant on this deal (must have accepted bid or existing agreement)
+        $deal_id = (int)$this->input->post("deal_id");
+        $interest_row = $this->Common_model->getSingleRecordById('deals_interest', ['deal_id' => $deal_id, 'user_id' => $subscriber_id, 'accept_status' => 1]);
+        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id, 'buyer_id' => $subscriber_id]);
+        $is_buyer_party = !empty($interest_row) || !empty($existing);
+        if ($deal_id <= 0 || !$is_buyer_party) {
+            show_error('You are not authorized to submit an agreement for this deal.', 403);
+            return;
+        }
+
+        $opp_row = $this->Common_model->getSingleRecordById('oppounity', ['id' => $deal_id]);
         $insert_data['deal_id']   = $deal_id;
-        $insert_data['seller_id'] = $this->input->post("seller_id");
+        $insert_data['seller_id'] = !empty($opp_row['user_id']) ? (int)$opp_row['user_id'] : (int)$this->input->post("seller_id");
         $insert_data['buyer_id']  = $subscriber_id;
         $insert_data['buyer_status']  = 1;
 
-        // Check if record already exists with this deal_id
-        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id]);
-
         if (!empty($existing)) {
-            // Update by deal_id
+            // Update strictly scoped to deal_id AND buyer_id
             $this->Common_model->updateRecords(
                 'assign_ageeement',
                 $insert_data,
-                ['deal_id' => $deal_id]
+                ['deal_id' => $deal_id, 'buyer_id' => $subscriber_id]
             );
         } else {
             // Insert new
@@ -1214,20 +1998,20 @@ public function assignbuyeragreement($id = null) {
         $data['tax_data'] = [];
     }
 
-    // For dropdown/list
-    $whr1 = ['1' => '1', 'accept_status' => 1];  
+    // For dropdown/list — scoped strictly to logged-in buyer's accepted bids
+    $whr1 = ['user_id' => $subscriber_id, 'accept_status' => 1];
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
 
-    $this->load->view('assignagreement', $data);
+    show_error('Method Not Allowed. Agreement submission must be submitted via POST.', 405);
 }
 
 
 public function assignselleragreement($id = null) {
     $data = [];
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $insert_data = [];
 
         // File upload
@@ -1240,22 +2024,27 @@ public function assignselleragreement($id = null) {
             }
         }
 
-        // Other fields
-        $deal_id = $this->input->post("deal_id");
+        // Verify seller owns this proposal/deal
+        $deal_id = (int)$this->input->post("deal_id");
+        $opp_row = $this->Common_model->getSingleRecordById('oppounity', ['id' => $deal_id, 'user_id' => $subscriber_id]);
+        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id]);
+        $is_seller_party = !empty($opp_row) || (!empty($existing) && (int)$existing['seller_id'] === $subscriber_id);
+        if ($deal_id <= 0 || !$is_seller_party) {
+            show_error('You are not authorized to submit an agreement for this deal.', 403);
+            return;
+        }
+
         $insert_data['deal_id']   = $deal_id;
         $insert_data['seller_id'] = $subscriber_id;
-        $insert_data['buyer_id']  = $this->input->post("buyer_id");
+        $insert_data['buyer_id']  = !empty($existing['buyer_id']) ? (int)$existing['buyer_id'] : (int)$this->input->post("buyer_id");
         $insert_data['seller_status']  = 1;
 
-        // Check if record already exists with this deal_id
-        $existing = $this->Common_model->getSingleRecordById('assign_ageeement', ['deal_id' => $deal_id]);
-
         if (!empty($existing)) {
-            // Update by deal_id
+            // Update strictly scoped to deal_id AND seller_id
             $this->Common_model->updateRecords(
                 'assign_ageeement',
                 $insert_data,
-                ['deal_id' => $deal_id]
+                ['deal_id' => $deal_id, 'seller_id' => $subscriber_id]
             );
         } else {
             // Insert new
@@ -1273,8 +2062,8 @@ public function assignselleragreement($id = null) {
         $data['tax_data'] = [];
     }
 
-    // For dropdown/list
-    $whr1 = ['1' => '1', 'accept_status' => 1];  
+    // For dropdown/list — scoped strictly to logged-in buyer's accepted bids
+    $whr1 = ['user_id' => $subscriber_id, 'accept_status' => 1];
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr1);
 
     $this->load->view('assignagreement', $data);
@@ -1284,14 +2073,8 @@ public function assignselleragreement($id = null) {
 
 
 public function buyerpanel(){
-    
-    $userdata = $this->session->userdata(USER_SESSION);
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login')); 
-        exit;
-    }
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
 
     
     $whr1 = array('1'=>1);
@@ -1305,7 +2088,7 @@ public function buyerpanel(){
 	
 	$data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'ASC',$whr3);
 	
-	  $whr4 = array('1'=>'1','accept_status'=>1);  
+	  $whr4 = array('user_id'=>$subscriber_id,'accept_status'=>1);
     
     $data['taxlist4'] = $this->Common_model->getAllRecordsOrderById('deals_interest', 'id', 'DESC', $whr4);
     
@@ -1446,13 +2229,13 @@ $data['taxlist2'] = $this->Common_model->getAllRecordsOrderById('subsubcategory'
 
 public function document()
 {
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
 
     $data = [];
 
    
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $filearray = [];
 
         // Upload all files
@@ -1506,11 +2289,10 @@ public function document()
 public function buyerassetscloser($id = "")
 {
     $data = array();
-    
-   $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $buyer_comment = $this->input->post('buyer_comment');
         $closure_status = $this->input->post('closure_status');
 
@@ -1521,11 +2303,11 @@ public function buyerassetscloser($id = "")
             'closure_date' => date('Y-m-d'),
         ];
 
-        // Update by deal_id
+        // Update strictly scoped to deal_id AND buyer_id
         $result_id = $this->Common_model->updateRecords(
             'assets_closer',
             $update_data,
-            ['deal_id' => $id]
+            ['deal_id' => (int)$id, 'buyer_id' => $subscriber_id]
         );
 
         if ($result_id) {
@@ -1555,131 +2337,231 @@ public function buyerassetscloser($id = "")
 
 public function payment($id = "")
 {
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
     $data = array();
-    
-       $userdata = $this->session->userdata(USER_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-      
-      
-      
-    if (isset($_POST) && !empty($_POST)) {
+
+    if ($this->input->method() === 'post') {
+        $deal_id = (int)$this->input->post("deal_id");
+        if ($deal_id <= 0) {
+            show_error('Invalid deal ID.', 400);
+            return;
+        }
+
+        $agreement = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id, 'buyer_id' => $subscriber_id));
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $deal_id, 'user_id' => $subscriber_id, 'accept_status' => 1));
+        if (empty($agreement) && empty($accepted_bid)) {
+            show_error('You are not authorized to submit payment for this deal.', 403);
+            return;
+        }
+
+        $opp_row = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        $seller_id = !empty($agreement['seller_id'])
+            ? (int)$agreement['seller_id']
+            : (!empty($opp_row['user_id']) ? (int)$opp_row['user_id'] : 0);
+
+        $payment_amount = $this->input->post("payment_amount");
+        $payment_status = (int)$this->input->post("payment_status");
+        if (!is_numeric($payment_amount) || (float)$payment_amount <= 0) {
+            $this->session->set_flashdata('error', 'Please enter a valid positive payment amount.');
+            redirect(base_url('welcome/payment/' . $deal_id));
+            return;
+        }
+        $payment_amount_int = (int)round((float)$payment_amount);
+        // payment_status: 1 = Partial, 2 = Full (approval status is strictly Admin-controlled via status column)
+        if (!in_array($payment_status, array(1, 2), true)) {
+            $payment_status = 1;
+        }
+
+        $this->db->trans_begin();
+        $locked_opp = $this->db->query('SELECT id, user_id FROM oppounity WHERE id = ? FOR UPDATE', array($deal_id))->row_array();
+        if (empty($locked_opp)) {
+            $this->db->trans_rollback();
+            show_error('Deal not found.', 404);
+            return;
+        }
+
+        $accepted_bid_amt = (!empty($accepted_bid['comment']) && is_numeric($accepted_bid['comment']))
+            ? (float)$accepted_bid['comment']
+            : 0.0;
+        if ($accepted_bid_amt > 0) {
+            $paid_row = $this->db->query(
+                'SELECT COALESCE(SUM(payment_amount), 0) AS total_submitted FROM deal_payment WHERE deal_id = ? AND buyer_id = ? AND status != 2',
+                array((string)$deal_id, $subscriber_id)
+            )->row_array();
+            $already_submitted = (float)($paid_row['total_submitted'] ?? 0);
+            if ($already_submitted + $payment_amount_int > $accepted_bid_amt) {
+                $this->db->trans_rollback();
+                $this->session->set_flashdata('error', 'Payment amount exceeds the remaining balance for this deal.');
+                show_error('Payment amount exceeds the remaining balance for this deal.', 409);
+                return;
+            }
+        }
+
         $insert_data = array();
         if (isset($_FILES['payment_proof']['name']) && !empty($_FILES['payment_proof']['name'][0])) {
-    $filesCount = count($_FILES['payment_proof']['name']);
-    $uploadedFiles = [];
+            $filesCount = count($_FILES['payment_proof']['name']);
+            $uploadedFiles = [];
+            for ($i = 0; $i < $filesCount; $i++) {
+                $_FILES['file']['name']     = $_FILES['payment_proof']['name'][$i];
+                $_FILES['file']['type']     = $_FILES['payment_proof']['type'][$i];
+                $_FILES['file']['tmp_name'] = $_FILES['payment_proof']['tmp_name'][$i];
+                $_FILES['file']['error']    = $_FILES['payment_proof']['error'][$i];
+                $_FILES['file']['size']     = $_FILES['payment_proof']['size'][$i];
 
-    for ($i = 0; $i < $filesCount; $i++) {
-        $_FILES['file']['name']     = $_FILES['payment_proof']['name'][$i];
-        $_FILES['file']['type']     = $_FILES['payment_proof']['type'][$i];
-        $_FILES['file']['tmp_name'] = $_FILES['payment_proof']['tmp_name'][$i];
-        $_FILES['file']['error']    = $_FILES['payment_proof']['error'][$i];
-        $_FILES['file']['size']     = $_FILES['payment_proof']['size'][$i];
-
-        $upload_data = $this->uploadchannelfile('file'); 
-        if ($upload_data) {
-            $uploadedFiles[] = $upload_data; // uploaded file name/path
+                $upload_data = $this->uploadchannelfile('file');
+                if (is_string($upload_data) && $upload_data !== '') {
+                    $uploadedFiles[] = $upload_data;
+                } elseif (is_array($upload_data) && isset($upload_data['error'])) {
+                    $this->db->trans_rollback();
+                    $this->session->set_flashdata('error', $upload_data['error']);
+                    redirect(base_url('welcome/payment/' . $deal_id));
+                    return;
+                }
+            }
+            if (!empty($uploadedFiles)) {
+                $insert_data['payment_proof'] = json_encode($uploadedFiles);
+            }
         }
-    }
 
-    // Save as JSON in DB (recommended)
-    if (!empty($uploadedFiles)) {
-        $insert_data['payment_proof'] = json_encode($uploadedFiles);
-    }
-}
+        $insert_data['buyer_id']       = $subscriber_id;
+        $insert_data['deal_id']        = (string)$deal_id;
+        $insert_data['seller_id']      = (int)$locked_opp['user_id'];
+        $insert_data['payment_amount'] = $payment_amount_int;
+        $insert_data['payment_status'] = $payment_status;
+        $insert_data['status']         = 0; // Always Pending Admin Approval — Buyers cannot self-approve
+        $insert_data['payment_date']   = trim((string)$this->input->post("payment_date", TRUE)) ?: date('Y-m-d');
 
-        $insert_data['buyer_id'] = $subscriber_id;
-        $insert_data['deal_id'] = $_POST["deal_id"];
-         $category1 = $this->Common_model->getSingleRecordById(
-            'assign_ageeement',
-            array('deal_id' => $_POST["deal_id"])
-        );
-
-        $insert_data['seller_id'] = $category1["seller_id"];
-        $insert_data['payment_amount'] = $_POST["payment_amount"];
-        $insert_data['payment_status'] = $_POST["payment_status"];
-        $insert_data['payment_date'] = $_POST["payment_date"];
-        
-            $result_id = $this->Common_model->addRecords('deal_payment', $insert_data);
-       
-        if ($result_id) {
-            redirect(base_url('buyerpanel'));
+        $result_id = $this->Common_model->addRecords('deal_payment', $insert_data);
+        if ($result_id && $this->db->trans_status() !== FALSE) {
+            $this->db->trans_commit();
+            $this->session->set_flashdata('success', 'Payment submitted successfully.');
+            redirect(base_url('buyerpanel?tab=dealpayment'));
+            return;
         }
+        $this->db->trans_rollback();
     }
 
     if (!empty($id)) {
-        $whr = array('deal_id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('assign_ageeement', $whr);
+        $deal_id = (int)$id;
+        $agreement = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id, 'buyer_id' => $subscriber_id));
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $deal_id, 'user_id' => $subscriber_id, 'accept_status' => 1));
+        if (empty($agreement) && empty($accepted_bid)) {
+            show_error('You are not authorized to view payment details for this deal.', 403);
+            return;
+        }
+        $data['tax_data'] = !empty($agreement) ? $agreement : array('deal_id' => $deal_id, 'buyer_id' => $subscriber_id);
     }
-
 
     $this->load->view('payment', $data);
 }
 
 public function finanicalcloser($id = null) {
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
     $data = array();
 
-    if ($_POST) {
-        $filearray = [];
+    if ($this->input->method() === 'post') {
+        $deal_id = (int)$this->input->post('deal_id');
+        if ($deal_id <= 0) {
+            show_error('Invalid deal ID.', 400);
+            return;
+        }
 
-        // Handle file uploads
+        $opp_owner = $this->Common_model->getSingleRecordById('oppounity', array('id' => $deal_id));
+        $category1 = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $deal_id));
+        $is_seller_owner = (!empty($opp_owner) && (int)$opp_owner['user_id'] === $subscriber_id)
+            || (!empty($category1) && (int)$category1['seller_id'] === $subscriber_id);
+        if (!$is_seller_owner) {
+            show_error('You are not authorized to submit financial closure for this deal.', 403);
+            return;
+        }
+
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $deal_id, 'accept_status' => 1));
+        $buyer_id = !empty($category1['buyer_id'])
+            ? (int)$category1['buyer_id']
+            : (!empty($accepted_bid['user_id']) ? (int)$accepted_bid['user_id'] : 0);
+        if ($buyer_id <= 0) {
+            show_error('No accepted buyer associated with this deal.', 400);
+            return;
+        }
+
+        $filearray = [];
         foreach ($_FILES as $key => $value) {
-            if ($value['size'] > 0) {
+            if ((int)($value['size'] ?? 0) > 0) {
                 $filearraydata = $this->uploadchannelfile($key);
-                $filearray[$key] = $filearraydata;
-            } else {
-                $this->session->set_flashdata('error_fileupload', 'File size is empty!');
+                if (is_string($filearraydata) && $filearraydata !== '') {
+                    $filearray[$key] = $filearraydata;
+                } elseif (is_array($filearraydata) && isset($filearraydata['error'])) {
+                    $this->session->set_flashdata('error_fileupload', $filearraydata['error']);
+                    redirect(base_url('sellerpanel'));
+                    return;
+                }
             }
         }
 
-        // ✅ First fetch agreement record to get seller_id
-        $category1 = $this->Common_model->getSingleRecordById(
-            'assign_ageeement',
-            array('deal_id' => $this->input->post('deal_id'))
-        );
-
-        // ✅ Build insert/update array
         $insert_data = array(
-            'seller_id'       => $subscriber_id,
-            'deal_id'        => $this->input->post('deal_id'),
-            'buyer_id'      => !empty($category1['buyer_id']) ? $category1['buyer_id'] : null,
-            'transation_value' => $this->input->post('transation_value'),
-            'payment_status' => $this->input->post('payment_status'),
-            'comment'   => $this->input->post('comment'),
-            'closer_date'   => $this->input->post('closer_date'),
+            'seller_id'        => $subscriber_id,
+            'deal_id'          => $deal_id,
+            'buyer_id'         => $buyer_id,
+            'transation_value' => trim((string)$this->input->post('transation_value', TRUE)),
+            'payment_status'   => (int)$this->input->post('payment_status'),
+            'comment'          => trim((string)$this->input->post('comment', TRUE)),
+            'closer_date'      => trim((string)$this->input->post('closer_date', TRUE)) ?: date('Y-m-d'),
         );
 
         if (isset($filearray['agreement_file'])) {
             $insert_data['agreement_file'] = $filearray['agreement_file'];
         }
 
-        // ✅ Insert or Update
-        if ($this->input->post('id')) {
+        $edit_id = (int)$this->input->post('id');
+        $this->db->trans_begin();
+        $locked_opp = $this->db->query('SELECT id FROM oppounity WHERE id = ? FOR UPDATE', array($deal_id))->row_array();
+        if (empty($locked_opp)) {
+            $this->db->trans_rollback();
+            show_error('Deal not found.', 404);
+            return;
+        }
+        if ($edit_id > 0) {
+            $existing_fc = $this->Common_model->getSingleRecordById('financial_closer', array('id' => $edit_id, 'seller_id' => $subscriber_id));
+            if (empty($existing_fc)) {
+                $this->db->trans_rollback();
+                show_error('Financial closure record not found or access denied.', 403);
+                return;
+            }
             $result_id = $this->Common_model->updateRecords(
                 'financial_closer',
                 $insert_data,
-                array('id' => $this->input->post('id'))
+                array('id' => $edit_id, 'seller_id' => $subscriber_id)
             );
         } else {
+            $dup_fc = $this->Common_model->getSingleRecordById('financial_closer', array('deal_id' => $deal_id, 'buyer_id' => $buyer_id));
+            if (!empty($dup_fc)) {
+                $this->db->trans_rollback();
+                show_error('Financial closure already exists for this deal and buyer.', 409);
+                return;
+            }
             $result_id = $this->Common_model->addRecords('financial_closer', $insert_data);
         }
 
-        if ($result_id) {
-            redirect(base_url(''));
+        if ($result_id && $this->db->trans_status() !== FALSE) {
+            $this->db->trans_commit();
+            $this->session->set_flashdata('success', 'Financial closure saved successfully.');
+            redirect(base_url('sellerpanel'));
+            return;
+        }
+        $this->db->trans_rollback();
+    }
+
+    if (!empty($id)) {
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('financial_closer', array('id' => (int)$id, 'seller_id' => $subscriber_id));
+        if (empty($data['tax_data'])) {
+            show_error('Financial closure record not found or access denied.', 403);
+            return;
         }
     }
 
-    // ✅ Edit mode
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('financial_closer', $whr);
-    }
-
-    $data['taxlist6'] = $this->Common_model->getAllRecords('assign_ageeement');
-
-    $this->load->view('sellerpannel', $data);
+    show_error('Method Not Allowed. Financial closure must be submitted via POST.', 405);
 }
 
 
@@ -1960,7 +2842,7 @@ public function changepassword()
         return;
     }
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $password = (string)$this->input->post('password');
         $confirm  = (string)$this->input->post('c_password');
 
@@ -1981,7 +2863,7 @@ public function changepassword()
         $this->db->trans_start();
         $this->Common_model->updateRecords(
             'customerlist',
-            array('password' => $new_hash),
+            array('password' => $new_hash, 'c_password' => '', 'updated_at' => date('Y-m-d H:i:s')),
             array('id' => (int)$reset_auth['user_id'], 'email' => $reset_auth['email'])
         );
         if (!empty($reset_auth['otp_id'])) {
@@ -2143,7 +3025,7 @@ public function verifyotp()
         'can_change_email'  => empty($oauth_pending),
     );
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $otp = trim((string)$this->input->post('otp', TRUE));
 
         if ($attempts >= 5) {
@@ -2181,16 +3063,62 @@ public function verifyotp()
             return;
         }
 
-        // Check for duplicate in customerlist inside transaction
+        // Check for existing account in customerlist inside transaction
         $this->db->trans_start();
-        $dup = $this->db->where('email', $temp_user['email'])
-                        ->or_where('user_id', $temp_user['user_id'])
-                        ->get('customerlist')
-                        ->row_array();
-        if (!empty($dup)) {
+        $dup_email = $this->db->where('LOWER(TRIM(email)) =', strtolower(trim((string)$temp_user['email'])))
+                              ->order_by('status', 'DESC')
+                              ->order_by('verify_otp', 'DESC')
+                              ->order_by('id', 'DESC')
+                              ->limit(1)
+                              ->get('customerlist')
+                              ->row_array();
+        if (!empty($dup_email)) {
+            if ((int)$dup_email['verify_otp'] === 0) {
+                // Existing account had unverified OTP: persist verify_otp = 1 without altering role or admin approval status
+                $this->db->where('id', (int)$dup_email['id'])->update('customerlist', array(
+                    'verify_otp' => 1,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ));
+                $this->Common_model->deleteRecords('temp_customer_signup', array('email' => $email));
+                $this->db->trans_complete();
+
+                if ($this->db->trans_status() === FALSE) {
+                    $this->session->set_flashdata('error', 'Unable to update verification status right now. Please try again.');
+                    redirect(base_url('verifyotp'));
+                    return;
+                }
+
+                $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts', 'oauth_signup_pending', 'oauth_signup_profile'));
+                if ((int)$dup_email['status'] === 1 && in_array(strtolower(trim((string)$dup_email['type'])), array('buyer', 'seller'), true)) {
+                    $this->session->sess_regenerate(TRUE);
+                    $dup_email['verify_otp'] = 1;
+                    unset($dup_email['password'], $dup_email['c_password']);
+                    $this->session->set_userdata(USER_SESSION, $dup_email);
+                    $target = (strtolower(trim((string)$dup_email['type'])) === 'buyer') ? 'buyerpanel' : 'sellerpanel';
+                    redirect(base_url($target));
+                    return;
+                }
+
+                $this->session->set_flashdata('success_notice', "Your email has been verified successfully!\nYour account is now pending admin approval for activation.");
+                redirect(base_url('login'));
+                return;
+            }
+
             $this->db->trans_complete();
             $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts'));
             $this->session->set_flashdata('error', 'This account is already registered. Please log in.');
+            redirect(base_url('login'));
+            return;
+        }
+
+        $dup_uid = $this->db->where('user_id', $temp_user['user_id'])
+                            ->limit(1)
+                            ->get('customerlist')
+                            ->row_array();
+        if (!empty($dup_uid)) {
+            $this->db->trans_complete();
+            $this->session->unset_userdata(array('verify_email', 'signup_otp_attempts'));
+            $this->session->set_flashdata('error', 'This User ID is already registered. Please log in or choose another User ID.');
             redirect(base_url('login'));
             return;
         }
@@ -2444,7 +3372,7 @@ public function signup()
         $data['oauth_profile'] = $oauth_profile;
     }
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         // Honeypot check: bots fill hidden fields
         if (trim((string)$this->input->post('website_url', FALSE)) !== '') {
             log_message('warning', 'Blocked signup bot via honeypot from IP ' . $this->input->ip_address());
@@ -2571,9 +3499,16 @@ public function login() {
             return;
         }
 
-        // Support login with either email OR existing user_id
-        $user = $this->db->where('email', $identifier)
+        // Support login with either email OR existing user_id.
+        // Prefer verified & active accounts deterministically if legacy duplicate emails exist.
+        $ident_lower = strtolower($identifier);
+        $user = $this->db->group_start()
+                         ->where('LOWER(TRIM(email)) =', $ident_lower)
                          ->or_where('user_id', $identifier)
+                         ->group_end()
+                         ->order_by('status', 'DESC')
+                         ->order_by('verify_otp', 'DESC')
+                         ->order_by('id', 'DESC')
                          ->limit(1)
                          ->get('customerlist')
                          ->row_array();
@@ -2614,7 +3549,8 @@ public function login() {
         unset($user['password'], $user['c_password']);
         $this->session->set_userdata(USER_SESSION, $user);
         $this->session->set_flashdata('success', 'Login successful! Redirecting...');
-        redirect(base_url());
+        $dashboard = ($user_type === 'buyer') ? 'buyerpanel' : 'sellerpanel';
+        redirect(base_url($dashboard));
         return;
     }
 
@@ -2623,57 +3559,68 @@ public function login() {
 
 public function createdocument()
 {
-    // Get logged-in user ID from session
-     $userdata = $this->session->userdata(USER_SESSION);
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : ''; // adjust key if your session uses a different one
-    if (!$subscriber_id) {
-        $this->session->set_flashdata('error', 'User session expired. Please log in again.');
-        redirect('login'); // replace with your login route
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'));
+    $subscriber_id = (int)$userdata['id'];
+
+    $data = [];
+    $exists = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
+    if (empty($exists)) {
+        show_error('Account not found.', 403);
         return;
     }
 
-    $data = [];
-
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $insert_data = [];
         $filearray = [];
+        $upload_error = '';
 
-        foreach ($_FILES as $key => $file) {
-            if ($file['size'] > 0) {
-                $filearraydata = $this->uploadchannelfile($key); // Assumes this handles path & saving
+        $allowed_fields = array('cim', 'financial_doc', 'nda_doc');
+        foreach ($allowed_fields as $key) {
+            if (!isset($_FILES[$key]) || (int)($_FILES[$key]['size'] ?? 0) <= 0) {
+                continue;
+            }
+            $filearraydata = $this->uploadchannelfile($key);
+            if (is_string($filearraydata) && $filearraydata !== '') {
                 $filearray[$key] = $filearraydata;
+            } elseif (is_array($filearraydata) && isset($filearraydata['error'])) {
+                $upload_error = $filearraydata['error'];
+                break;
             } else {
-                $this->session->set_flashdata('error_fileupload', 'One or more uploaded files are empty.');
+                $upload_error = 'Document upload failed. Please check file type and size.';
+                break;
             }
         }
 
-        // Assign files if uploaded
-        if (isset($filearray['pitch_duck']))       $insert_data['pitch_duck'] = $filearray['pitch_duck'];
-        if (isset($filearray['cim']))              $insert_data['cim'] = $filearray['cim'];
-        if (isset($filearray['financial_doc']))    $insert_data['financial_doc'] = $filearray['financial_doc'];
-        if (isset($filearray['nda_doc']))          $insert_data['nda_doc'] = $filearray['nda_doc'];
-
-        // Optional dropdown value
-        if ($this->input->post('cloud_integrade')) {
-            $insert_data['cloud_integrade'] = $this->input->post('cloud_integrade');
+        if ($upload_error !== '') {
+            $this->session->set_flashdata('error_fileupload', $upload_error);
+            $target = (strtolower(trim((string)($userdata['type'] ?? ''))) === 'buyer') ? 'buyerpanel' : 'sellerpanel';
+            redirect(base_url($target));
+            return;
         }
 
-        // Update or insert based on existing data for session user
-        $exists = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
-        if ($exists) {
+        foreach ($allowed_fields as $key) {
+            if (isset($filearray[$key])) {
+                $insert_data[$key] = $filearray[$key];
+            }
+        }
+
+        if ($this->input->post('cloud_integrade') !== NULL && $this->input->post('cloud_integrade') !== '') {
+            $insert_data['cloud_integrade'] = trim((string)$this->input->post('cloud_integrade', TRUE));
+        }
+
+        if (!empty($insert_data)) {
             $this->Common_model->updateRecords('customerlist', $insert_data, ['id' => $subscriber_id]);
+            $this->session->set_flashdata('success', 'Documents uploaded successfully.');
         } else {
-            $insert_data['id'] = $subscriber_id; // link uploaded docs to the session user
-            $this->Common_model->addRecords('customerlist', $insert_data);
+            $this->session->set_flashdata('error_fileupload', 'No valid documents were uploaded.');
         }
 
-        $this->session->set_flashdata('success', 'Documents uploaded successfully.');
-        redirect(base_url('sellerpanel'));
+        $target = (strtolower(trim((string)($userdata['type'] ?? ''))) === 'buyer') ? 'buyerpanel' : 'sellerpanel';
+        redirect(base_url($target));
+        return;
     }
 
-    // Load data if exists
-    $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', ['id' => $subscriber_id]);
-    $this->load->view('createdocument', $data);
+    show_error('Method Not Allowed. Documents must be submitted via POST.', 405);
 }
 
 
@@ -2726,29 +3673,176 @@ $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id',
 
 
 
+public function file($doc_type = '', $record_id = 0, $field_or_idx = '')
+{
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'));
+    $uid = (int)$userdata['id'];
+    $doc_type = strtolower(trim((string)$doc_type));
+    $id = (int)$record_id;
+    $arg = trim((string)$field_or_idx);
+
+    if ($id <= 0 || $doc_type === '') {
+        show_404();
+        return;
+    }
+
+    $filename = '';
+    $is_owner = false;
+
+    if ($doc_type === 'agreement') {
+        $allowed = array('document', 'buyer_assign', 'seller_assign');
+        $field = in_array($arg, $allowed, true) ? $arg : 'document';
+        $row = $this->Common_model->getSingleRecordById('assign_ageeement', array('id' => $id));
+        if (empty($row)) { show_404(); return; }
+        $is_owner = ((int)$row['buyer_id'] === $uid || (int)$row['seller_id'] === $uid);
+        $filename = (string)($row[$field] ?? '');
+    } elseif ($doc_type === 'financial') {
+        $row = $this->Common_model->getSingleRecordById('financial_closer', array('id' => $id));
+        if (empty($row)) { show_404(); return; }
+        $is_owner = ((int)$row['buyer_id'] === $uid || (int)$row['seller_id'] === $uid);
+        $filename = (string)($row['agreement_file'] ?? '');
+    } elseif ($doc_type === 'asset') {
+        $row = $this->Common_model->getSingleRecordById('assets_closer', array('id' => $id));
+        if (empty($row)) { show_404(); return; }
+        $is_owner = ((int)$row['buyer_id'] === $uid || (int)$row['seller_id'] === $uid);
+        $files = !empty($row['closer_file']) ? json_decode($row['closer_file'], true) : array();
+        $idx = is_numeric($arg) ? (int)$arg : 0;
+        $filename = (is_array($files) && isset($files[$idx]) && is_string($files[$idx])) ? $files[$idx] : '';
+    } elseif ($doc_type === 'payment') {
+        $row = $this->Common_model->getSingleRecordById('deal_payment', array('id' => $id));
+        if (empty($row)) { show_404(); return; }
+        $is_owner = ((int)$row['buyer_id'] === $uid || (int)$row['seller_id'] === $uid);
+        $files = !empty($row['payment_proof']) ? json_decode($row['payment_proof'], true) : array();
+        $idx = is_numeric($arg) ? (int)$arg : 0;
+        $filename = (is_array($files) && isset($files[$idx]) && is_string($files[$idx])) ? $files[$idx] : '';
+    } elseif ($doc_type === 'proposal') {
+        $row = $this->Common_model->getSingleRecordById('oppounity', array('id' => $id));
+        if (empty($row)) { show_404(); return; }
+        $is_owner = ((int)$row['user_id'] === $uid);
+        if (!$is_owner) {
+            $acc = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $id, 'user_id' => $uid, 'accept_status' => 1));
+            $ag  = $this->Common_model->getSingleRecordById('assign_ageeement', array('deal_id' => $id, 'buyer_id' => $uid));
+            $is_owner = !empty($acc) || !empty($ag);
+        }
+        $files = !empty($row['perposal_doc']) ? json_decode($row['perposal_doc'], true) : array();
+        $idx = is_numeric($arg) ? (int)$arg : 0;
+        $filename = (is_array($files) && isset($files[$idx]) && is_string($files[$idx])) ? $files[$idx] : '';
+    } else {
+        show_404();
+        return;
+    }
+
+    if (!$is_owner) {
+        show_error('You are not authorized to access this document.', 403);
+        return;
+    }
+
+    $safe = basename(trim($filename));
+    if ($safe === '' || $safe === '.' || $safe === '..' || preg_match('/\.(php[0-9]?|phtml|phar|sh|exe|pl|py|cgi)$/i', $safe)) {
+        show_404();
+        return;
+    }
+
+    $baseDir = realpath(FCPATH . 'upload' . DIRECTORY_SEPARATOR . 'channels');
+    if ($baseDir === FALSE) {
+        show_404();
+        return;
+    }
+    $path = realpath($baseDir . DIRECTORY_SEPARATOR . $safe);
+    if ($path === FALSE || strpos($path, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) {
+        show_404();
+        return;
+    }
+
+    $ext = strtolower(pathinfo($safe, PATHINFO_EXTENSION));
+    $mime = ($ext === 'pdf') ? 'application/pdf' : (function_exists('mime_content_type') ? (string)@mime_content_type($path) : 'application/octet-stream');
+    $disp = ($this->input->get('download') === '1') ? 'attachment' : 'inline';
+
+    header('Content-Type: ' . ($mime ?: 'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Disposition: ' . $disp . '; filename="' . str_replace('"', '', $safe) . '"');
+    header('Content-Length: ' . filesize($path));
+    readfile($path);
+    exit;
+}
+
 public function download_docs($id)
 {
-    $whr = array('id' => $id);
-    $record = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'ASC', $whr);
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'));
+    $viewer_id = (int)$userdata['id'];
+    $viewer_type = strtolower(trim((string)($userdata['type'] ?? '')));
 
-    if (!empty($record[0]['perposal_doc'])) {
-        $files = json_decode($record[0]['perposal_doc'], true);
+    $opp_id = (int)$id;
+    if ($opp_id <= 0) {
+        show_404();
+        return;
+    }
 
-        if (!empty($files)) {
-            $this->load->library('zip'); // CI Zip Library
+    $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id));
+    if (empty($opp)) {
+        show_404();
+        return;
+    }
 
-            foreach ($files as $file) {
-                $path = FCPATH . 'upload/channels/' . $file; // apne folder ka path lagaiye
-                if (file_exists($path)) {
-                    $this->zip->read_file($path);
-                }
-            }
+    // Authorization: owning seller OR buyer with accepted bid / agreement on this proposal
+    $is_authorized = ($viewer_type === 'seller' && (int)$opp['user_id'] === $viewer_id);
+    if (!$is_authorized && $viewer_type === 'buyer') {
+        $accepted_bid = $this->Common_model->getSingleRecordById('deals_interest', array(
+            'deal_id'       => $opp_id,
+            'user_id'       => $viewer_id,
+            'accept_status' => 1,
+        ));
+        $agreement = $this->Common_model->getSingleRecordById('assign_ageeement', array(
+            'deal_id'  => $opp_id,
+            'buyer_id' => $viewer_id,
+        ));
+        $is_authorized = !empty($accepted_bid) || !empty($agreement);
+    }
+    if (!$is_authorized) {
+        show_error('You are not authorized to download documents for this proposal.', 403);
+        return;
+    }
 
-            $this->zip->download('all-documents.zip'); // zip ka naam
+    if (empty($opp['perposal_doc'])) {
+        show_404();
+        return;
+    }
+
+    $files = json_decode($opp['perposal_doc'], true);
+    if (!is_array($files) || empty($files)) {
+        show_404();
+        return;
+    }
+
+    $baseDir = realpath(FCPATH . 'upload' . DIRECTORY_SEPARATOR . 'channels');
+    if ($baseDir === FALSE) {
+        show_404();
+        return;
+    }
+
+    $this->load->library('zip');
+    $added = 0;
+    foreach ($files as $file) {
+        if (!is_string($file)) {
+            continue;
+        }
+        $safe = basename(trim($file));
+        if ($safe === '' || $safe === '.' || $safe === '..' || preg_match('/\.(php[0-9]?|phtml|phar|sh|exe)$/i', $safe)) {
+            continue;
+        }
+        $path = realpath($baseDir . DIRECTORY_SEPARATOR . $safe);
+        if ($path !== FALSE && strpos($path, $baseDir . DIRECTORY_SEPARATOR) === 0 && is_file($path)) {
+            $this->zip->read_file($path, FALSE);
+            $added++;
         }
     }
 
-    show_404(); // agar kuch na mile
+    if ($added === 0) {
+        show_404();
+        return;
+    }
+
+    $this->zip->download('proposal-documents-' . $opp_id . '.zip');
 }
 
 
@@ -2756,36 +3850,38 @@ public function download_docs($id)
 
 
 public function viewlisting($id=""){
-    
-      $whr1 = array('1'=>'1');
-      
-	$data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);  
+    $whr1 = array('1'=>'1');
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('category', 'id', 'ASC',$whr1);
 
-             $whr12 = array('id'=>$id);
-             
-	$data['taxlist12'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'ASC',$whr12);  
-	
-	
-	    // अगर current deal मिला है तो उसकी category_id निकालें
-    if (!empty($data['taxlist12'])) {
-        $category_id = $data['taxlist12'][0]['oppounity_category'];
-
-        // Related deals (same category, except current deal)
-        $this->db->where('oppounity_category', $category_id);
-        $this->db->where('id !=', $id);
-        $this->db->where('payment', 1);
-        $this->db->where_in('status', [1, 4]);
-        $this->db->order_by('id', 'DESC');
-        $query = $this->db->get('oppounity');
-        $data['related_deals'] = $query->result_array();
-    } else {
-        $data['related_deals'] = [];
+    $opp_id = (int)$id;
+    $opp = $opp_id > 0 ? $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id)) : array();
+    if (empty($opp)) {
+        show_404();
+        return;
     }
 
-	
+    $userdata = $this->session->userdata(USER_SESSION);
+    $viewer_id = !empty($userdata['id']) ? (int)$userdata['id'] : 0;
+    $is_owner = ($viewer_id > 0 && (int)$opp['user_id'] === $viewer_id);
+    $is_published = ((int)($opp['payment'] ?? 0) === 1 && in_array((string)($opp['status'] ?? ''), array('1', '4'), true));
 
-            
-            $this->load->view('viewlisting',$data);
+    if (!$is_published && !$is_owner) {
+        show_404();
+        return;
+    }
+
+    $data['taxlist12'] = array($opp);
+    $category_id = $opp['oppounity_category'];
+
+    $this->db->where('oppounity_category', $category_id);
+    $this->db->where('id !=', $opp_id);
+    $this->db->where('payment', 1);
+    $this->db->where_in('status', [1, 4]);
+    $this->db->order_by('id', 'DESC');
+    $query = $this->db->get('oppounity');
+    $data['related_deals'] = $query->result_array();
+
+    $this->load->view('viewlisting',$data);
 }
 
 public function listingpage($id=""){
@@ -3216,7 +4312,7 @@ public function brokerage(){
     $userdata = $this->session->userdata(USER_SESSION);
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
        
         $insert_data['user_id'] = $subscriber_id;
         
@@ -3251,7 +4347,7 @@ public function investor(){
     $userdata = $this->session->userdata(USER_SESSION);
     $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
        
         $insert_data['user_id'] = $subscriber_id;
         
@@ -3284,7 +4380,7 @@ public function forgotpassword()
 {
     $data = array();
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $email = strtolower(trim((string)$this->input->post('email', TRUE)));
 
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -3359,7 +4455,7 @@ public function enterotp()
 {
     $data = array();
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $email = $this->session->userdata('reset_email');
         $otp   = trim((string)$this->input->post('otp', TRUE));
 
@@ -3489,7 +4585,7 @@ public function contactus(){
     $cc = function_exists('am_sc_load_contact') ? am_sc_load_contact($this) : array();
     $data['cc'] = $cc;
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $is_ajax = $this->input->is_ajax_request();
         if (isset($cc['form']['enabled']) && empty($cc['form']['enabled'])) {
             $dis_msg = !empty($cc['form']['disabled_message'])
@@ -3661,9 +4757,8 @@ public function contactus(){
 }
 
 public function interested(){
-    
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer'));
+    $subscriber_id = (int)$userdata['id'];
     
 $whr1 = array('user_id'=>$subscriber_id);
 
@@ -3674,38 +4769,58 @@ $whr1 = array('user_id'=>$subscriber_id);
 }
 
 public function accountsetting($id = ""){
-     $data = [];
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'));
+    $auth_id = (int)$userdata['id'];
+    if ($id !== '' && (int)$id !== $auth_id) {
+        show_error('You do not have permission to access another user\'s account settings.', 403);
+        return;
+    }
+    $data = [];
 
-    if ($this->input->post()) {
-        $insert_data['full_name'] = $this->input->post("full_name");
-        $insert_data['lastname'] = $this->input->post("lastname");
-        $insert_data['email'] = $this->input->post("email");
-        $insert_data['mobile_no'] = $this->input->post("mobile_no");
-        $insert_data['address'] = $this->input->post("address");
+    if ($this->input->method() === 'post') {
+        $full_name = trim((string)$this->input->post("full_name", TRUE));
+        $mobile_no = trim((string)$this->input->post("mobile_no", TRUE));
+        $address   = trim((string)$this->input->post("address", TRUE));
 
-        // Only update password if provided
-      
+        if ($full_name === '' || mb_strlen($full_name) < 2) {
+            $this->session->set_flashdata('error', 'Please enter your full name (at least 2 characters).');
+            redirect(base_url('Welcome/accountsetting'));
+            return;
+        }
+        if ($mobile_no !== '' && !preg_match('/^[0-9+\-\s()]{7,20}$/', $mobile_no)) {
+            $this->session->set_flashdata('error', 'Please enter a valid mobile number.');
+            redirect(base_url('Welcome/accountsetting'));
+            return;
+        }
 
-        $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $id));
+        $insert_data = [
+            'full_name' => $full_name,
+            'mobile_no' => $mobile_no,
+            'address'   => mb_substr($address, 0, 255),
+            'updated_at'=> date('Y-m-d H:i:s'),
+        ];
 
-        redirect('Welcome/editprofile/' . $id);
+        $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $auth_id));
+        $target = (strtolower(trim((string)$userdata['type'])) === 'buyer') ? 'buyerpanel?tab=editprofile' : 'sellerpanel?tab=editprofile';
+        redirect(base_url($target));
+        return;
     }
 
-    if (!empty($id)) {
-        $data['user'] = $this->Common_model->getSingleRecordById('customerlist', array('id' => $id));
+    $data['user'] = $this->Common_model->getSingleRecordById('customerlist', array('id' => $auth_id));
+    if (!empty($data['user'])) {
+        unset($data['user']['password'], $data['user']['c_password']);
     }
-     
-            $this->load->view('accountsetting',$data);
+    $this->load->view('accountsetting', $data);
 }
 
 
 
 public function planpost() {
     $data = [];
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('seller'));
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $insert_data['seller_id'] = $subscriber_id;
         $insert_data['plan_id'] = $this->input->post("plan_id");
        // $insert_data['oppounity_id'] = $this->input->post("oppounity_id");
@@ -3734,78 +4849,176 @@ $plan = $insert_data['plan_id'];
 
 public function buyerdealpost()
 {
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $is_ajax = $this->input->is_ajax_request();
+    $userdata = $this->_require_customer_role(array('buyer'), $is_ajax);
+    $subscriber_id = (int)$userdata['id'];
 
-    if ($this->input->post()) {
-        // Prepare common insert data
-        $insert_data = [
-            'user_id'     => $subscriber_id,
-            'deal_id'     => $this->input->post("deal_id"),
-            'comment'     => $this->input->post("comment"),
-            'seller_id'   => $this->input->post("seller_id"),
-            'employee_id'   => $this->input->post("employee_id"),
-            'created_date'=> date('Y-m-d'),
-            'status'      => 0
-        ];
-
-        // If employee_id exists, use it, else use broker_id
-        if (!empty($this->input->post("employee_id"))) {
-            $insert_data['employee_id'] = $this->input->post("employee_id");
-        } elseif (!empty($this->input->post("broker_id"))) {
-            $insert_data['broker_id'] = $this->input->post("broker_id");
-        }
-
-        // Insert record
-        $this->Common_model->addRecords('deals_interest', $insert_data);
-
-        // Check if it's AJAX
-        if ($this->input->is_ajax_request()) {
-            echo json_encode([
-                'success' => true,
-                'message' => 'Bid submitted successfully.'
-            ]);
-            return;
-        } else {
-            $this->session->set_flashdata('plan_success', 'successfully.');
-            $this->session->set_flashdata('show_tab', 'interestedpost');
-            redirect(base_url('buyerpanel'));
-        }
+    if (!$this->input->post()) {
+        show_error('Method Not Allowed. Bid must be submitted via POST.', 405);
+        return;
     }
 
-    $this->load->view('viewlisting');
+    $deal_id = (int)$this->input->post("deal_id");
+    $bid_raw = trim((string)$this->input->post("comment", TRUE));
+
+    $fail = function ($code, $msg) use ($is_ajax, $deal_id) {
+        $this->output->set_status_header($code);
+        if ($is_ajax) {
+            $this->output->set_content_type('application/json')
+                ->set_output(json_encode(['success' => false, 'message' => $msg]));
+            return;
+        }
+        $this->session->set_flashdata('error', $msg);
+        redirect(base_url($deal_id > 0 ? 'Welcome/viewlisting/' . $deal_id : 'buyerpanel'));
+    };
+
+    if ($deal_id <= 0) {
+        $fail(400, 'Invalid proposal ID.');
+        return;
+    }
+
+    if ($bid_raw === '' || !is_numeric($bid_raw) || (float)$bid_raw <= 0) {
+        $fail(400, 'Please enter a valid positive bid amount.');
+        return;
+    }
+
+    $opp = $this->Common_model->getSingleRecordById('oppounity', ['id' => $deal_id]);
+    if (empty($opp)) {
+        $fail(404, 'Proposal not found.');
+        return;
+    }
+
+    if ((int)($opp['payment'] ?? 0) !== 1 || !in_array((string)($opp['status'] ?? ''), ['1', '4'], true)) {
+        $fail(400, 'This proposal is not open for bidding.');
+        return;
+    }
+
+    if ((int)$opp['user_id'] === $subscriber_id) {
+        $fail(403, 'You cannot submit a bid on your own proposal.');
+        return;
+    }
+
+    $end_date = trim((string)($opp['offer_end_date'] ?? ''));
+    if ($end_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_date) && $end_date < date('Y-m-d')) {
+        $fail(400, 'This proposal has expired and is no longer accepting bids.');
+        return;
+    }
+
+    $existing_bid = $this->Common_model->getSingleRecordById('deals_interest', [
+        'user_id' => $subscriber_id,
+        'deal_id' => $deal_id,
+    ]);
+    if (!empty($existing_bid)) {
+        $fail(409, 'You have already submitted a bid for this proposal.');
+        return;
+    }
+
+    $insert_data = [
+        'user_id'       => $subscriber_id,
+        'deal_id'       => $deal_id,
+        'comment'       => (string)(float)$bid_raw,
+        'seller_id'     => (int)$opp['user_id'],
+        'employee_id'   => (int)($opp['employee_id'] ?? 0),
+        'broker_id'     => (int)($opp['broker_id'] ?? 0),
+        'created_date'  => date('Y-m-d'),
+        'status'        => 0,
+        'accept_status' => 0,
+    ];
+
+    $new_bid_id = (int)$this->Common_model->addRecords('deals_interest', $insert_data);
+    if ($new_bid_id > 0) {
+        $this->_log_bid_history($new_bid_id, $deal_id, 'buyer', $subscriber_id, 'bid_submitted', $insert_data['comment'], null);
+    }
+
+    if ($is_ajax) {
+        $this->output->set_content_type('application/json')
+            ->set_output(json_encode(['success' => true, 'message' => 'Bid submitted successfully.']));
+        return;
+    }
+
+    $this->session->set_flashdata('plan_success', 'Bid submitted successfully.');
+    $this->session->set_flashdata('show_tab', 'interestedpost');
+    redirect(base_url('buyerpanel'));
 }
 
 
 public function brokerdealpost()
 {
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $userdata = $this->_require_customer_role(array('buyer', 'seller'), true);
+    $subscriber_id = (int)$userdata['id'];
+    $user_email = strtolower(trim((string)($userdata['email'] ?? '')));
 
-    if ($this->input->post()) {
-        $insert_data = [
-            'broker_id'     => $subscriber_id,
-            'deal_id'       => $this->input->post("deal_id"),
-            'seller_id'     => $this->input->post("seller_id"),
-            'employee_id'   => $this->input->post("employee_id"),
-            'created_date'  => date('Y-m-d'),
-            'status'        => 0
-        ];
-
-        $this->Common_model->addRecords('broker_interest', $insert_data);
-
-        // Always return JSON for AJAX
-        echo json_encode([
-            'success' => true,
-            'message' => 'Successfully submitted.'
-        ]);
+    if (!$this->input->post()) {
+        $this->output->set_status_header(405)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'Method not allowed.']));
         return;
     }
 
-    echo json_encode([
-        'success' => false,
-        'message' => 'Invalid request.'
-    ]);
+    $this->db->from('apply_broker')
+        ->where('status', 1)
+        ->group_start()
+        ->where('user_id', $subscriber_id);
+    if ($user_email !== '') {
+        $this->db->or_where('LOWER(email)', $user_email);
+    }
+    $this->db->group_end()->order_by('id', 'ASC')->limit(1);
+    $broker_row = $this->db->get()->row_array();
+
+    if (empty($broker_row)) {
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'Only approved brokers can submit broker interest.']));
+        return;
+    }
+
+    $broker_id = (int)$broker_row['id'];
+    $deal_id   = (int)$this->input->post("deal_id");
+    if ($deal_id <= 0) {
+        $this->output->set_status_header(400)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'Invalid proposal ID.']));
+        return;
+    }
+
+    $opp = $this->Common_model->getSingleRecordById('oppounity', ['id' => $deal_id]);
+    if (empty($opp)) {
+        $this->output->set_status_header(404)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'Proposal not found.']));
+        return;
+    }
+
+    $opp_status = (string)($opp['status'] ?? '');
+    if ((int)($opp['payment'] ?? 0) !== 1 || !in_array($opp_status, ['1', '4'], true)) {
+        $this->output->set_status_header(400)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'This proposal is not open for broker interest.']));
+        return;
+    }
+
+    $existing = $this->Common_model->getSingleRecordById('broker_interest', ['broker_id' => $broker_id, 'deal_id' => $deal_id]);
+    if (!empty($existing)) {
+        $this->output->set_status_header(409)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['success' => false, 'message' => 'You have already submitted interest for this proposal.']));
+        return;
+    }
+
+    $insert_data = [
+        'broker_id'    => $broker_id,
+        'deal_id'      => $deal_id,
+        'seller_id'    => (int)$opp['user_id'],
+        'employee_id'  => (int)$opp['employee_id'],
+        'created_date' => date('Y-m-d'),
+        'status'       => 0,
+    ];
+
+    $this->Common_model->addRecords('broker_interest', $insert_data);
+
+    $this->output->set_content_type('application/json')
+        ->set_output(json_encode(['success' => true, 'message' => 'Successfully submitted.']));
+    return;
 }
 
 
@@ -3819,14 +5032,7 @@ public function mybooking(){
 
 public function editprofile() {
     $this->load->helper(['form', 'url']);
-    $userdata = $this->session->userdata(USER_SESSION);
-
-    if (empty($userdata) || empty($userdata['id'])) {
-        $this->session->set_flashdata('error', 'Please log in to update your profile.');
-        redirect(base_url('login'));
-        return;
-    }
-
+    $userdata = $this->_require_customer_role(array('seller'));
     $auth_user_id = (int)$userdata['id'];
     $current_user = $this->Common_model->getSingleRecordById('customerlist', ['id' => $auth_user_id]);
     if (empty($current_user)) {
@@ -3835,11 +5041,10 @@ public function editprofile() {
         return;
     }
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         // Strict allowlisted fields: never accept email, type, status, plan_id, verify_otp, or user_id
         $update_data = [
             'full_name'           => trim((string)$this->input->post("first_name", TRUE)),
-            'person_podition'     => trim((string)$this->input->post("person_podition", TRUE)),
             'company_category'    => trim((string)$this->input->post("company_category", TRUE)),
             'company_address'     => trim((string)$this->input->post("company_address", TRUE)),
             'founded_date'        => trim((string)$this->input->post("founded_date", TRUE)),
@@ -3857,6 +5062,13 @@ public function editprofile() {
             'address'             => trim((string)$this->input->post("address", TRUE)),
             'updated_at'          => date('Y-m-d H:i:s'),
         ];
+        // Only update optional fields when explicitly present in POST so partial forms never blank them
+        foreach (array('person_podition', 'mobile_no', 'zipcode') as $opt_field) {
+            $val = $this->input->post($opt_field, TRUE);
+            if ($val !== null) {
+                $update_data[$opt_field] = trim((string)$val);
+            }
+        }
 
         // Only update password if non-empty, and always hash securely
         $new_password = (string)$this->input->post("password");
@@ -4021,13 +5233,7 @@ private function _cleanup_old_avatar($old_filename, $new_filename) {
 
 public function buyer_upload_avatar() {
     $this->output->set_content_type('application/json');
-    $userdata = $this->session->userdata(USER_SESSION);
-
-    if (empty($userdata) || empty($userdata['id'])) {
-        $this->output->set_status_header(401)
-            ->set_output(json_encode(['success' => false, 'message' => 'Your session has expired. Please sign in again.']));
-        return;
-    }
+    $userdata = $this->_require_customer_role(array('buyer'), true);
 
     if (!$this->input->post() && empty($_FILES['profile_image'])) {
         $this->output->set_status_header(400)
@@ -4086,13 +5292,7 @@ public function buyer_upload_avatar() {
 
 public function buyerprofile() {
     $this->load->helper(['form', 'url']);
-    $userdata = $this->session->userdata(USER_SESSION);
-
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login'));
-        return;
-    }
-
+    $userdata = $this->_require_customer_role(array('buyer'));
     $user_id = (int)$userdata['id'];
     $current = $this->Common_model->getSingleRecordById('customerlist', ['id' => $user_id]);
     if (empty($current)) {
@@ -4100,7 +5300,7 @@ public function buyerprofile() {
         return;
     }
 
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $full_name = trim((string)$this->input->post('first_name', TRUE));
         $mobile_no = trim((string)$this->input->post('mobile_no', TRUE));
         $address   = trim((string)$this->input->post('address', TRUE));
@@ -4210,13 +5410,7 @@ public function buyerprofile() {
 }
 
 public function buyer_change_password() {
-    $userdata = $this->session->userdata(USER_SESSION);
-
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect(base_url('login'));
-        return;
-    }
-
+    $userdata = $this->_require_customer_role(array('buyer'));
     $user_id = (int)$userdata['id'];
 
     if (!$this->input->post()) {
@@ -5158,19 +6352,21 @@ private function multiFileUpload($fieldName) {
 
 public function saveoppounity($id = "")
 {
+    $userdata = $this->_require_customer_role(array('seller'), true);
+    $subscriber_id = (int)$userdata['id'];
     $data = array();
-    $userdata = $this->session->userdata(USER_SESSION);
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
 
     $edit_id = (int)$this->input->post('id');
     $is_editing_owned = false;
-    if ($edit_id > 0 && !empty($subscriber_id)) {
+    if ($edit_id > 0) {
         $existing_opp = $this->Common_model->getSingleRecordById('oppounity', ['id' => $edit_id]);
-        if (empty($existing_opp) || (int)$existing_opp['user_id'] !== (int)$subscriber_id) {
-            echo json_encode([
-                'success' => false,
-                'message' => 'Proposal not found or you do not have permission to edit it.'
-            ]);
+        if (empty($existing_opp) || (int)$existing_opp['user_id'] !== $subscriber_id) {
+            $this->output->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => 'Proposal not found or you do not have permission to edit it.'
+                ]));
             return;
         }
         $is_editing_owned = true;
@@ -5211,7 +6407,7 @@ public function saveoppounity($id = "")
     }
 
     // -------- Step 3: Handle POST ----------- (file uploads + insert/update)
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
         $insert_data = array();
         $upload_error = '';
 
@@ -5270,8 +6466,26 @@ public function saveoppounity($id = "")
             }
         }
 
+        $is_ajax = $this->input->is_ajax_request();
+        $respond = function ($ok, $msg, $httpCode = 200) use ($is_ajax, $edit_id) {
+            if ($is_ajax) {
+                if ($httpCode !== 200) {
+                    $this->output->set_status_header($httpCode);
+                }
+                $this->output->set_content_type('application/json')
+                    ->set_output(json_encode(['success' => (bool)$ok, 'message' => $msg]));
+                return;
+            }
+            $this->session->set_flashdata($ok ? 'success' : 'error', $msg);
+            if (!$ok && $edit_id > 0) {
+                redirect(base_url('Welcome/editoppounity/' . $edit_id));
+                return;
+            }
+            redirect(base_url('sellerpanel?tab=postoppo'));
+        };
+
         if (!empty($upload_error)) {
-            echo json_encode(['success' => false, 'message' => $upload_error]);
+            $respond(false, $upload_error, 400);
             return;
         }
 
@@ -5282,20 +6496,48 @@ public function saveoppounity($id = "")
             false
         );
         if (!$pair['ok']) {
-            echo json_encode(['success' => false, 'message' => $pair['error']]);
+            $respond(false, $pair['error'], 400);
             return;
+        }
+
+        // Validate required fields, price, dates, and optional business_id ownership
+        $opp_title = trim((string)$this->input->post("opportunity_title", TRUE));
+        $opp_price = trim((string)$this->input->post("opportunity_offer_price", TRUE));
+        $opp_desc  = trim((string)$this->input->post("opportunity_description", TRUE));
+        $start_dt  = trim((string)$this->input->post("offer_start_date", TRUE));
+        $end_dt    = trim((string)$this->input->post("offer_end_date", TRUE));
+        $biz_id    = (int)$this->input->post("business_id");
+
+        if ($opp_title === '') {
+            $respond(false, 'Proposal title is required.', 400);
+            return;
+        }
+        if ($opp_price === '' || !is_numeric($opp_price) || (float)$opp_price <= 0) {
+            $respond(false, 'Please enter a valid positive offer price.', 400);
+            return;
+        }
+        if ($start_dt !== '' && $end_dt !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $start_dt) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end_dt) && $end_dt < $start_dt) {
+            $respond(false, 'End date cannot be earlier than start date.', 400);
+            return;
+        }
+        if ($biz_id > 0) {
+            $biz_row = $this->Common_model->getSingleRecordById('business', ['id' => $biz_id, 'user_id' => $subscriber_id]);
+            if (empty($biz_row)) {
+                $respond(false, 'Selected business does not belong to your account.', 403);
+                return;
+            }
         }
 
         // ------------ Common Fields --------------
         $insert_data['brokers_allowed']        = $this->input->post("brokers_allowed");
-        $insert_data['opportunity_title']      = $this->input->post("opportunity_title");
+        $insert_data['opportunity_title']      = $opp_title;
         $insert_data['oppounity_category']     = $this->input->post("oppounity_category");
-        $insert_data['opportunity_offer_price']= $this->input->post("opportunity_offer_price");
+        $insert_data['opportunity_offer_price']= (int)round((float)$opp_price);
         $insert_data['category']               = $pair['category_id'];
         $insert_data['subcategory_id']         = $pair['subcategory_id'];
-        $insert_data['business_id']            = $this->input->post("business_id");
+        $insert_data['business_id']            = $biz_id > 0 ? $biz_id : '';
         $insert_data['user_id']                = $subscriber_id;
-        $insert_data['opportunity_description']= $this->input->post("opportunity_description");
+        $insert_data['opportunity_description']= $opp_desc;
         
                 $insert_data['opportunity_currency']= $this->input->post("opportunity_currency");
 //$insert_data['custom_currency']= $this->input->post("custom_currency");
@@ -5350,14 +6592,14 @@ public function saveoppounity($id = "")
         $this->db->trans_complete();
 
         if ($this->db->trans_status() === FALSE || $saved_proposal_id <= 0) {
-            echo json_encode(['success' => false, 'message' => 'Failed to save proposal. Please try again.']);
+            $respond(false, 'Failed to save proposal. Please try again.', 500);
             return;
         }
-        echo json_encode(['success' => true, 'message' => $ok_msg]);
+        $respond(true, $ok_msg, 200);
         return;
     }
 
-    $this->load->view('sellerpannel', $data);
+    redirect(base_url('sellerpanel?tab=postoppo'));
 }
 
 
@@ -5504,35 +6746,7 @@ $whr2 = array('1' => '1');
 
 public function createcustomer($id = "")
 {
-    $data = array();
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['full_name'] = $_POST["full_name"];
-        $insert_data['email_id'] = $_POST["email_id"];
-        $insert_data['phone_no'] = $_POST["phone_no"];
-        $insert_data['country'] = $_POST["country"];
-        $insert_data['city'] = $_POST["city"];
-        $insert_data['status'] = 1;
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
-        }
-
-        if ($result_id) {
-            redirect('https://krystalfashionjewellery.in/clikkonn_admin/customerlist');
-        }
-    }
-
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', $whr);
-    }
-
-
-
-    $this->load->view('createcustomer', $data);
+    show_error('Access denied. Customer management is restricted to the Admin panel.', 403);
 }
 
 
@@ -7460,7 +8674,7 @@ public function createuser($id = "")
     $data = array();
 
     // If the form is submitted
-    if ($this->input->post()) {
+    if ($this->input->method() === 'post') {
 
         $insert_data = array();
 
@@ -7741,96 +8955,90 @@ public function subunitlist()
 
 function uploadchannelfile($key)
 {
-    if (!isset($_FILES[$key]) || $_FILES[$key]['size'] <= 0) {
+    if (!isset($_FILES[$key]) || !isset($_FILES[$key]['size']) || (int)$_FILES[$key]['size'] <= 0) {
         return false;
     }
 
-    $config = array(
-        'upload_path'   => "./upload/channels/",
-        'allowed_types' => "gif|jpg|png|jpeg|pdf|PDF|mp4",
-        'max_size'      => 204800, // in KB = 100 MB
-        'encrypt_name'  => true,
-        'remove_spaces' => true
-    );
+    if (!empty($_FILES[$key]['error']) && (int)$_FILES[$key]['error'] !== UPLOAD_ERR_OK) {
+        return ['error' => 'File upload failed. Please try again.'];
+    }
 
-    $this->load->library('upload', $config);
-    $this->upload->initialize($config);
+    $orig_name = (string)($_FILES[$key]['name'] ?? '');
+    $ext = strtolower(pathinfo($orig_name, PATHINFO_EXTENSION));
+    $allowed_exts = array('gif', 'jpg', 'jpeg', 'png', 'pdf', 'mp4');
+    if ($ext === '' || !in_array($ext, $allowed_exts, true)) {
+        return ['error' => 'The filetype you are attempting to upload is not allowed.'];
+    }
 
-    if ($this->upload->do_upload($key)) {
-        $uploadData = $this->upload->data();
-        return $uploadData['file_name'];
-    } else {
-        // Return error instead of false
-        return ['error' => strip_tags($this->upload->display_errors())];
+    if ((int)$_FILES[$key]['size'] > 104857600) {
+        return ['error' => 'The file you are attempting to upload is larger than the permitted size (100 MB).'];
+    }
+
+    try {
+        $config = array(
+            'upload_path'   => "./upload/channels/",
+            'allowed_types' => "gif|jpg|png|jpeg|pdf|PDF|mp4",
+            'max_size'      => 102400, // in KB = 100 MB
+            'detect_mime'   => TRUE,
+            'encrypt_name'  => true,
+            'remove_spaces' => true
+        );
+
+        $this->load->library('upload', $config);
+        $this->upload->initialize($config);
+
+        if ($this->upload->do_upload($key)) {
+            $uploadData = $this->upload->data();
+            return $uploadData['file_name'];
+        } else {
+            return ['error' => strip_tags($this->upload->display_errors())];
+        }
+    } catch (\Throwable $e) {
+        error_log('uploadchannelfile error: ' . $e->getMessage());
+        return ['error' => 'File upload could not be processed. Please try a valid PDF or image.'];
     }
 }
 
 
 	
 	public function change_status(){
-
-        $tablename = $_POST['tablename'];
-
-        $status = $_POST['status'];
-
-        $id = $_POST['id'];
-
-        $action = $_POST['action'];
-
-        $whrcol = $_POST['whrcol'];
-
-        $whrstatuscol = $_POST['whrstatuscol'];
-
-        $res = $this->Common_model->updateRecords($tablename, array($whrstatuscol=>$status), array($whrcol => $id));
-
-        // $resp = array('code'=>SUCCESS,'message'=>'Record has been '.$action.'successfully');
-
-        // echo json_encode($resp);
-
-        $msg = array('status'=>1, 'msg'=>'Record has been '.$action.' successfully');
-
-		echo json_encode($msg);
-
-		exit();
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
-
-
-
  public function deleteRecord12($table, $where) {
-    return $this->db->delete($table, $where);
+    show_error('Forbidden', 403);
 }
 
-
-  public function deleteRecord()   
+  public function deleteRecord()
     {
-    
-        $id = $_POST['id'];
-
-        $table = $_POST['table'];
-
-        $colwhr = $_POST['colwhr'];
-
-      	$this->Common_model->deleteRecords($table,array($colwhr=>$id));
-      	
-      	$msg = array('status'=>1, 'msg'=>'Deleted successfully!');
-
-		echo json_encode($msg);
-
-		exit();
-
-     	// redirect(base_url().'adminnew/Service_list', 'refresh');
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
     public function logout()
-
 	{
 		$this->session->unset_userdata(USER_SESSION);
-
-		redirect(base_url(''), 'refresh');
-
+		$this->session->sess_destroy();
+		if (!headers_sent()) {
+			$cookieName = $this->config->item('sess_cookie_name') ?: 'am_main_sess';
+			$cookiePath = $this->config->item('cookie_path') ?: '/';
+			$cookieDomain = (string) $this->config->item('cookie_domain');
+			$cookieSecure = (bool) $this->config->item('cookie_secure');
+			setcookie($cookieName, '', array(
+				'expires' => time() - 3600,
+				'path' => $cookiePath,
+				'domain' => $cookieDomain,
+				'secure' => $cookieSecure,
+				'httponly' => TRUE,
+				'samesite' => 'Lax',
+			));
+		}
+		redirect(base_url('login'));
 	}
   public function create_password()
 {
@@ -7854,11 +9062,10 @@ public function save_password()
     $query = $this->db->get('apply_broker');
 
     if ($query->num_rows() == 1) {
-        // Use MD5 instead of password_hash (Note: Not recommended for production)
-        $md5_password = md5($password);
+        $new_hash = password_hash($password, PASSWORD_DEFAULT);
 
         $this->db->where('email', $email);
-        $this->db->update('apply_broker', ['password' => $md5_password]);
+        $this->db->update('apply_broker', ['password' => $new_hash]);
 
         $this->session->set_flashdata('success', 'Password updated successfully.');
         redirect(base_url('brokerpannel/'));
@@ -7892,11 +9099,10 @@ public function save_employee_password()
     $query = $this->db->get('employee');
 
     if ($query->num_rows() == 1) {
-        // Use MD5 instead of password_hash (Note: Not recommended for production)
-        $md5_password = md5($password);
+        $new_hash = password_hash($password, PASSWORD_DEFAULT);
 
         $this->db->where('email', $email);
-        $this->db->update('employee', ['password' => $md5_password]);
+        $this->db->update('employee', ['password' => $new_hash]);
 
         $this->session->set_flashdata('success', 'Password updated successfully.');
         redirect(base_url('employeepannel/'));

@@ -44,6 +44,9 @@ info.php
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.crt
 
 # ------------------------------------------------------------------------------
 # Dependencies (keep frontend UI theme plugins under **/assets/vendor/)
@@ -86,6 +89,7 @@ Thumbs.db
 !database_site_content_migration.sql
 !database_email_otp_migration.sql
 !database_tags_migration.sql
+!database_user_integrity_migration.sql
 *.sql.gz
 *.dump
 *.bak

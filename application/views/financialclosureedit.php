@@ -57,7 +57,7 @@ include(APPPATH . 'views/layouts/seller_head.php');
           $files = json_decode($tax_data['agreement_file'], true);
           if (is_array($files)): 
               foreach ($files as $f): ?>
-                <a href="<?php echo base_url('upload/channels/' . $f); ?>" target="_blank"><?php echo $f; ?></a><br>
+                <a href="<?php echo base_url('Welcome/file/financial/' . (int)($tax_data['id'] ?? 0) . '/agreement_file'); ?>" target="_blank" rel="noopener"><?php echo htmlspecialchars((string)$f, ENT_QUOTES, 'UTF-8'); ?></a><br>
               <?php endforeach; 
           endif; 
       endif; ?>

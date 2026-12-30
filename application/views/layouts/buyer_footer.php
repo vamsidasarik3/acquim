@@ -28,6 +28,7 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="<?php echo base_url('home/assets/js/acquimer-ui.js'); ?>?v=1.0"></script>
   <script src="<?php echo base_url('home/assets/js/acquimer-buyer-portal.js'); ?>?v=1.5"></script>
   <?php if (!empty($bp_extra_scripts)) { echo $bp_extra_scripts; } ?>
 </body>

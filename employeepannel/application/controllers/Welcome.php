@@ -3,173 +3,212 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Welcome extends CI_Controller {
   function __construct()
-
 	{
-	parent::__construct();
-    
-    //$this->load->library('session');
-    	$this->load->library('session');
+		parent::__construct();
+		$this->load->library('session');
+		$this->load->database('admin');
+		$this->db->query("SET time_zone = '+00:00'");
+		$this->load->helper('url');
+		$this->load->model('Common_model');
 
-	//	$this->load->database('admin');
-     	$this->load->helper('url');
-     		$this->load->model('Common_model');
-    
-   // $this->load->library('session');
-
-	//	$this->SessionModel->checkadminlogin(array("login","loginajax"));
-
+		$method = strtolower((string)$this->router->fetch_method());
+		$public_methods = array('index', 'logout');
+		if (!in_array($method, $public_methods, true)) {
+			$is_json = $this->input->is_ajax_request();
+			$this->_require_employee((bool)$is_json);
+		}
 	}
 
-	/**
-	 * Index Page for this controller.
-	 *
-	 * Maps to the following URL
-	 * 		http://example.com/index.php/welcome
-	 *	- or -
-	 * 		http://example.com/index.php/welcome/index
-	 *	- or -
-	 * Since this controller is set as the default controller in
-	 * config/routes.php, it's displayed at http://example.com/
-	 *
-	 * So any other public methods not prefixed with an underscore will
-	 * map to /index.php/welcome/<method_name>
-	 * @see https://codeigniter.com/userguide3/general/urls.html
-	 */
+	private function _require_employee($json = false)
+	{
+		$userdata = $this->session->userdata(EMPLOYEE_SESSION);
+		$emp_id = !empty($userdata['id']) ? (int)$userdata['id'] : 0;
+		$db_emp = $emp_id > 0
+			? $this->db->where('id', $emp_id)->where('status', 1)->limit(1)->get('employee')->row_array()
+			: array();
+		if (empty($db_emp)) {
+			$this->session->unset_userdata(EMPLOYEE_SESSION);
+			if ($json) {
+				$this->output->set_status_header(401)
+					->set_content_type('application/json')
+					->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized session. Please login again.')));
+				exit;
+			}
+			redirect(base_url());
+			exit;
+		}
+		unset($db_emp['password'], $db_emp['reset_token']);
+		return $db_emp;
+	}
 
      public function managerlist() {
-    $whr = array('1' => '1');  // Correct array syntax
-    
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('manager', 'id', 'DESC', $whr);
-
-    $this->load->view('managerlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 
 
 public function changebidstatus($id="") {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   
-   $data = array();     
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
+    $data = array();
 
     if ($this->input->post()) {
-        $insert_data = array();
-        $insert_data['status'] = $this->input->post("status");
-
-        // ✅ POST से dynamic id लो
-        $post_id = $this->input->post("id");
-        $result_id = false;
-
-        if (!empty($post_id)) {
-            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $post_id));
+        $post_id = (int)$this->input->post("id");
+        if ($post_id <= 0) {
+            $post_id = (int)$id;
+        }
+        $status = trim((string)$this->input->post("status"));
+        if ($post_id <= 0 || !in_array($status, array('0', '1', '2', '3', '4'), true)) {
+            show_error('Invalid bid ID or status.', 400);
+            return;
         }
 
-        if (!empty($result_id)) {
-            redirect('https://acquimer.com/acquimerger_admin/openbids');
+        $bid_row = $this->db->select('di.id, di.deal_id, o.employee_id')
+            ->from('deals_interest di')
+            ->join('oppounity o', 'o.id = di.deal_id', 'inner')
+            ->where('di.id', $post_id)
+            ->limit(1)->get()->row_array();
+        if (empty($bid_row) || (int)$bid_row['employee_id'] !== $emp_id) {
+            show_error('You are not authorized to update this bid.', 403);
+            return;
+        }
+
+        $result_id = $this->Common_model->updateRecords('deals_interest', array('status' => (int)$status), array('id' => $post_id));
+        if ($result_id) {
+            redirect(base_url('allbids'));
+            return;
         }
     }
 
-    // ✅ URL से data fetch करना (edit view के लिए)
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', $whr);
-    }
-   
-       $this->load->view('changebidstatus', $data);
-}
-
-public function statusupdatebids($id = "") {
-    $data = array();     
-
-    if ($this->input->post()) {
-        $insert_data = array();
-        $insert_data['status'] = $this->input->post("status");
-
-        // ✅ POST से dynamic id लो
-        $post_id = $this->input->post("id");
-        $result_id = false;
-
-        if (!empty($post_id)) {
-            $result_id = $this->Common_model->updateRecords('deals_interest', $insert_data, array('id' => $post_id));
+        $bid_id = (int)$id;
+        $bid_row = $this->db->select('di.*, o.employee_id')
+            ->from('deals_interest di')
+            ->join('oppounity o', 'o.id = di.deal_id', 'inner')
+            ->where('di.id', $bid_id)
+            ->limit(1)->get()->row_array();
+        if (empty($bid_row) || (int)$bid_row['employee_id'] !== $emp_id) {
+            show_error('You are not authorized to view this bid.', 403);
+            return;
         }
-
-        if (!empty($result_id)) {
-            redirect('https://acquimer.com/employeepannel/allbids');
-        }
-    }
-
-    // ✅ URL से data fetch करना (edit view के लिए)
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('deals_interest', $whr);
+        $data['tax_data'] = $bid_row;
     }
 
     $this->load->view('changebidstatus', $data);
 }
 
+public function statusupdatebids($id = "") {
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
+    $data = array();
 
+    if ($this->input->post()) {
+        $post_id = (int)$this->input->post("id");
+        if ($post_id <= 0) {
+            $post_id = (int)$id;
+        }
+        $status = trim((string)$this->input->post("status"));
+        if ($post_id <= 0 || !in_array($status, array('0', '1', '2', '3', '4'), true)) {
+            show_error('Invalid bid ID or status.', 400);
+            return;
+        }
 
+        $bid_row = $this->db->select('di.id, di.deal_id, o.employee_id')
+            ->from('deals_interest di')
+            ->join('oppounity o', 'o.id = di.deal_id', 'inner')
+            ->where('di.id', $post_id)
+            ->limit(1)->get()->row_array();
+        if (empty($bid_row) || (int)$bid_row['employee_id'] !== $emp_id) {
+            show_error('You are not authorized to update this bid.', 403);
+            return;
+        }
 
+        $result_id = $this->Common_model->updateRecords('deals_interest', array('status' => (int)$status), array('id' => $post_id));
+        if ($result_id) {
+            redirect(base_url('allbids'));
+            return;
+        }
+    }
 
+    if (!empty($id)) {
+        $bid_id = (int)$id;
+        $bid_row = $this->db->select('di.*, o.employee_id')
+            ->from('deals_interest di')
+            ->join('oppounity o', 'o.id = di.deal_id', 'inner')
+            ->where('di.id', $bid_id)
+            ->limit(1)->get()->row_array();
+        if (empty($bid_row) || (int)$bid_row['employee_id'] !== $emp_id) {
+            show_error('You are not authorized to view this bid.', 403);
+            return;
+        }
+        $data['tax_data'] = $bid_row;
+    }
+
+    $this->load->view('changebidstatus', $data);
+}
 
 public function statusupdateoppounity($id = "")
 {
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
     $data = array();
 
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-       
-        $insert_data['status'] = $_POST["status"];
-      
-
-        // Use ID from POST data
-        if (!empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('oppounity', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('oppounity', $insert_data);
+    if ($this->input->post()) {
+        $opp_id = (int)$this->input->post("id");
+        $status = trim((string)$this->input->post("status"));
+        if ($opp_id <= 0 || !in_array($status, array('1', '2', '3', '4'), true)) {
+            show_error('Invalid proposal ID or status.', 400);
+            return;
         }
 
+        $opp = $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id, 'employee_id' => $emp_id));
+        if (empty($opp)) {
+            show_error('You are not authorized to update this proposal.', 403);
+            return;
+        }
+
+        $result_id = $this->Common_model->updateRecords(
+            'oppounity',
+            array('status' => $status),
+            array('id' => $opp_id, 'employee_id' => $emp_id)
+        );
         if ($result_id) {
-            redirect('https://acquimer.com/employeepannel/alllisting');
+            redirect(base_url('alllisting'));
+            return;
         }
     }
     if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', $whr);
+        $opp_id = (int)$id;
+        $data['tax_data'] = $this->Common_model->getSingleRecordById('oppounity', array('id' => $opp_id, 'employee_id' => $emp_id));
+        if (empty($data['tax_data'])) {
+            show_error('You are not authorized to view this proposal.', 403);
+            return;
+        }
     }
     $this->load->view('postlisting', $data);
 }
 
   public function deactiveuserlist(){
-        $whr1 = array('1'=>'1');  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('vendorlist', 'id', 'DESC', $whr1);
-
-            $this->load->view('deactiveuserlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
  public function alluserlist(){
-        $whr1 = array('1'=>'1');  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('vendorlist', 'id', 'DESC', $whr1);
-
-            $this->load->view('alluserlist', $data);
+        show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function allbids(){
-   $userdata = $this->session->userdata(EMPLOYEE_SESSION);
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/employeepannel/'); 
-        exit;
-    }
-    
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-       
-      
-    $whr1 = array('employee_id'=>$subscriber_id);  
-            $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
 
-            $this->load->view('allbids', $data);
+    $this->db->select('di.*, o.opportunity_title, c.full_name AS buyer_name, c.email AS buyer_email, c.mobile_no AS buyer_phone');
+    $this->db->from('deals_interest di');
+    $this->db->join('oppounity o', 'o.id = di.deal_id', 'inner');
+    $this->db->join('customerlist c', 'c.id = di.user_id', 'left');
+    $this->db->where('o.employee_id', $emp_id);
+    $this->db->order_by('di.id', 'DESC');
+    $data['taxlist'] = $this->db->get()->result_array();
+
+    $this->load->view('allbids', $data);
 }
 //public function allbids(){
   //      $userdata = $this->session->userdata(EMPLOYEE_SESSION);
@@ -193,7 +232,10 @@ public function allbids(){
 //}
 
 public function activate_user() {
-    $userId = $this->input->post('id');
+    $this->output->set_status_header(403)
+        ->set_content_type('application/json')
+        ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized. User activation is restricted to Admin.')));
+    return;
 
     // Fetch user data
     $user = $this->Common_model->getSingleRecordById('customerlist', ['id' => $userId]);
@@ -735,82 +777,38 @@ public function deactivelisting() {
 }
 
 public function alllisting() {
-   
-    $userdata = $this->session->userdata(EMPLOYEE_SESSION);
-    
-    if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/employeepannel/'); 
-        exit;
-    }
-    
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-       
-      
-    $whr1 = array('employee_id'=>$subscriber_id,'status'=>4);  
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
+
+    $whr1 = array('employee_id' => $emp_id);
     $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
 
-      
-    $this->load->view('alllisting',$data);
+    $this->load->view('alllisting', $data);
 }
 
-
-
-
   public function assingplan() {
-      
-       $userdata = $this->session->userdata(EMPLOYEE_SESSION);
-       
-       if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/employeepannel/'); 
-        exit;
-    }
-       
-      $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
-       
-      
-    $whr1 = array('employee_id'=>$subscriber_id);  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
 
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
+    $whr1 = array('employee_id' => $emp_id);
+    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr1);
     $this->load->view('assingplan', $data);
 }
 
   public function pendingdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('pendingdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function progressdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('progressdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function documentationdeal() {
-    $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo
-    $this->load->view('documentationdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function confirmdeal() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('confirmdeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 public function completedeal() {
-    
-     $whr1 = array('1'=>'1');  
-    $data['taxlist'] = $this->Common_model->getAllRecordsOrderById('customerlist', 'id', 'DESC', $whr1);
-
-   // echo "<pre>"; print_r($data['taxlist']); exit; // Debugging ke liye print karo   
-    $this->load->view('completedeal', $data);
+    show_error('Access denied. Restricted to Admin panel.', 403);
 }
 
 public function plans($id="") {
@@ -939,23 +937,15 @@ $insert_data['no_of_employee'] = $_POST["no_of_employee"];
 
 
 public function document() {
-    $userdata = $this->session->userdata(EMPLOYEE_SESSION);
-    
-     if (empty($userdata) || empty($userdata['id'])) {
-        redirect('https://acquimer.com/employeepannel/'); 
-        exit;
-    }
-    $subscriber_id = !empty($userdata['id']) ? $userdata['id'] : '';
+    $emp = $this->_require_employee();
+    $emp_id = (int)$emp['id'];
 
-    // Oppounity list by employee
-    $whr3 = array('employee_id' => $subscriber_id);  
+    $whr3 = array('employee_id' => $emp_id);
     $oppList = $this->Common_model->getAllRecordsOrderById('oppounity', 'id', 'DESC', $whr3);
     $data['taxlist1'] = $oppList;
 
-    // Extract customer_ids from oppounity table
-    $customerIds = array_column($oppList, 'user_id');  // मान लो oppounity में customer_id field है
+    $customerIds = array_values(array_unique(array_filter(array_map('intval', array_column($oppList, 'user_id')))));
 
-    // अब customerlist filter करो केवल उन्हीं ids से
     if (!empty($customerIds)) {
         $this->db->where_in('id', $customerIds);
         $data['taxlist'] = $this->db->order_by('id', 'DESC')->get('customerlist')->result_array();
@@ -963,16 +953,15 @@ public function document() {
         $data['taxlist'] = [];
     }
 
-    // Documents list
-    $whr2 = array('1'=>'1');  
-    $docs = $this->Common_model->getAllRecordsOrderById('doc_upload', 'id', 'DESC', $whr2);
+    $docs = !empty($customerIds)
+        ? $this->db->where_in('user_id', $customerIds)->order_by('id', 'DESC')->get('doc_upload')->result_array()
+        : array();
 
-    // user_id => documents mapping
-     $userDocs = [];
+    $userDocs = [];
     foreach ($docs as $doc) {
         if (!empty($doc['pan_card'])) {
             $files = [
-                'type' => ucfirst($doc['document_type']), // PAN / Aadhaar / Financial / NDA
+                'type' => ucfirst($doc['document_type']),
                 'name' => $doc['pan_card'],
                 'link' => base_url("upload/channels/" . $doc['pan_card']),
             ];
@@ -985,7 +974,6 @@ public function document() {
     }
 
     $data['userDocs'] = $userDocs;
-
 
     $this->load->view('document', $data);
 }
@@ -1458,52 +1446,38 @@ else {
 
 public function createcustomer($id = "")
 {
-    $data = array();
-    if (isset($_POST) && !empty($_POST)) {
-        $insert_data = array();
-        $insert_data['full_name'] = $_POST["full_name"];
-        $insert_data['email_id'] = $_POST["email_id"];
-        $insert_data['phone_no'] = $_POST["phone_no"];
-        $insert_data['country'] = $_POST["country"];
-        $insert_data['city'] = $_POST["city"];
-        $insert_data['status'] = 1;
-        
-        if (isset($_POST['id']) && !empty($_POST['id'])) {
-            $result_id = $this->Common_model->updateRecords('customerlist', $insert_data, array('id' => $_POST['id']));
-        } else {
-            $result_id = $this->Common_model->addRecords('customerlist', $insert_data);
-        }
-
-        if ($result_id) {
-            redirect('https://acquimer.com/brokerpannel/customerlist');
-        }
-    }
-
-    if (!empty($id)) {
-        $whr = array('id' => $id);
-        $data['tax_data'] = $this->Common_model->getSingleRecordById('customerlist', $whr);
-    }
-
-
-
-    $this->load->view('createcustomer', $data);
+    show_error('Access denied. Customer management is restricted to the Admin panel.', 403);
 }
 public function index() {
     $data = array();
     
     if (!empty($_POST)) {
-        $email = $_POST['email'];
-        $password =md5($_POST['password']); // Encrypt input password with MD5
-        
-        // Fetch user with MD5 encrypted password
-        $chkreturnrequest = $this->Common_model->getSingleRecordById('employee', array('email' => $email, 'password' => $password));
-        
-        if ($chkreturnrequest) {
-            if ($chkreturnrequest['status'] == 1) {
-                // Set session data
+        $email    = trim((string)$this->input->post('email', TRUE));
+        $plain_pw = (string)$this->input->post('password');
+
+        $chkreturnrequest = $this->Common_model->getSingleRecordById('employee', array('email' => $email));
+        $pw_ok = false;
+        if ($chkreturnrequest && !empty($chkreturnrequest['password'])) {
+            $stored = (string)$chkreturnrequest['password'];
+            if (password_verify($plain_pw, $stored)) {
+                $pw_ok = true;
+            } elseif (preg_match('/^[a-f0-9]{32}$/i', $stored) && hash_equals(strtolower($stored), md5($plain_pw))) {
+                $pw_ok = true;
+                $this->Common_model->updateRecords(
+                    'employee',
+                    array('password' => password_hash($plain_pw, PASSWORD_DEFAULT)),
+                    array('id' => (int)$chkreturnrequest['id'])
+                );
+            }
+        }
+
+        if ($pw_ok) {
+            if ((int)$chkreturnrequest['status'] === 1) {
+                $this->session->sess_regenerate(TRUE);
+                unset($chkreturnrequest['password'], $chkreturnrequest['c_password']);
                 $this->session->set_userdata(EMPLOYEE_SESSION, $chkreturnrequest);
                 $data['success'] = "Successfully logged in";
-             redirect('https://acquimer.com/employeepannel/alllisting');
+                redirect(base_url('alllisting'));
 
 
                 // Check user role and redirect accordingly
@@ -2603,66 +2577,39 @@ function uploadchannelfile($key)
 	
 	
 	public function change_status(){
-
-        $tablename = $_POST['tablename'];
-
-        $status = $_POST['status'];
-
-        $id = $_POST['id'];
-
-        $action = $_POST['action'];
-
-        $whrcol = $_POST['whrcol'];
-
-        $whrstatuscol = $_POST['whrstatuscol'];
-
-        $res = $this->Common_model->updateRecords($tablename, array($whrstatuscol=>$status), array($whrcol => $id));
-
-        // $resp = array('code'=>SUCCESS,'message'=>'Record has been '.$action.'successfully');
-
-        // echo json_encode($resp);
-
-        $msg = array('status'=>1, 'msg'=>'Record has been '.$action.' successfully');
-
-		echo json_encode($msg);
-
-		exit();
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
-
-
-
- 
-
-  public function deleteRecord()   
+  public function deleteRecord()
     {
-    
-        $id = $_POST['id'];
-
-        $table = $_POST['table'];
-
-        $colwhr = $_POST['colwhr'];
-
-      	$this->Common_model->deleteRecords($table,array($colwhr=>$id));
-      	
-      	$msg = array('status'=>1, 'msg'=>'Deleted successfully!');
-
-		echo json_encode($msg);
-
-		exit();
-
-     	// redirect(base_url().'adminnew/Service_list', 'refresh');
-
+        $this->output->set_status_header(403)
+            ->set_content_type('application/json')
+            ->set_output(json_encode(array('status' => 0, 'msg' => 'Unauthorized.')));
+        return;
     }
 
     public function logout()
-
 	{
 		$this->session->unset_userdata(EMPLOYEE_SESSION);
-
-		redirect("https://acquimer.com/employeepannel/",'refresh');
-
+		$this->session->sess_destroy();
+		if (!headers_sent()) {
+			$cookieName = $this->config->item('sess_cookie_name') ?: 'am_emp_sess';
+			$cookiePath = $this->config->item('cookie_path') ?: '/employeepannel';
+			$cookieDomain = (string) $this->config->item('cookie_domain');
+			$cookieSecure = (bool) $this->config->item('cookie_secure');
+			setcookie($cookieName, '', array(
+				'expires' => time() - 3600,
+				'path' => $cookiePath,
+				'domain' => $cookieDomain,
+				'secure' => $cookieSecure,
+				'httponly' => TRUE,
+				'samesite' => 'Lax',
+			));
+		}
+		redirect(base_url(""),'refresh');
 	}
   
     

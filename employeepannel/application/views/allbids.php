@@ -185,29 +185,18 @@ include('header.php');
                     </thead>
                    <tbody>
                      <?php
-$count = 1; 
+$count = 1;
 if (!empty($taxlist)) {
     foreach ($taxlist as $getdata) {
-               $category1 = $this->Common_model->getSingleRecordById('deals_interest', array('deal_id' => $getdata['id']));
-                
-                
-                $category2 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $getdata['user_id']));
-                
-               
-                $category3 = $this->Common_model->getSingleRecordById('customerlist', array('id' => $category1['user_id']));
-                
-
         ?>
                    <tbody>
-                     
-                   <td><?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-        <td>DL<?php echo (!empty($getdata['id']) ? $getdata['id'] : 'none'); ?></td>
-        <td><?php echo (!empty($category3['full_name']) ? $category3['full_name'] : 'none'); ?></td>
-        <td><?php echo (!empty($category3['email']) ? $category3['email'] : 'none'); ?></td>
-        <td><?php echo (!empty($category3['mobile_no']) ? $category3['mobile_no'] : 'none'); ?></td>
-        
-        <td><?php echo (!empty($getdata['created_date']) ? $getdata['created_date'] : 'none'); ?></td>
-        <td><?php echo (!empty($category1['comment']) ? $category1['comment'] : 'none'); ?> RS/-</td>
+                   <td><?php echo (!empty($getdata['id']) ? (int)$getdata['id'] : 'none'); ?></td>
+        <td>DL<?php echo (!empty($getdata['deal_id']) ? (int)$getdata['deal_id'] : 'none'); ?></td>
+        <td><?php echo (!empty($getdata['buyer_name']) ? htmlspecialchars($getdata['buyer_name'], ENT_QUOTES, 'UTF-8') : 'none'); ?></td>
+        <td><?php echo (!empty($getdata['buyer_email']) ? htmlspecialchars($getdata['buyer_email'], ENT_QUOTES, 'UTF-8') : 'none'); ?></td>
+        <td><?php echo (!empty($getdata['buyer_phone']) ? htmlspecialchars($getdata['buyer_phone'], ENT_QUOTES, 'UTF-8') : 'none'); ?></td>
+        <td><?php echo (!empty($getdata['created_date']) ? htmlspecialchars($getdata['created_date'], ENT_QUOTES, 'UTF-8') : 'none'); ?></td>
+        <td><?php echo (!empty($getdata['comment']) ? htmlspecialchars($getdata['comment'], ENT_QUOTES, 'UTF-8') : 'none'); ?> RS/-</td>
      
                       <?php
 // Mapping of status code to label and badge class

@@ -36,35 +36,45 @@ $bp_groups = array(
     ),
   ),
   array(
+    'label' => 'Proposals',
+    'items' => array(
+      array('key' => 'browse', 'label' => 'Browse Proposals', 'icon' => 'fa-solid fa-compass', 'href' => base_url('Welcome/pagelisting/1')),
+      array('key' => 'favorites', 'label' => 'Saved Proposals', 'icon' => 'fa-regular fa-bookmark', 'href' => base_url('favorites')),
+    ),
+  ),
+  array(
+    'label' => 'Bids',
+    'items' => array(
+      array('key' => 'interestedpost', 'label' => 'My Bids', 'icon' => 'fa-solid fa-gavel', 'href' => base_url('buyerpanel?tab=interestedpost')),
+    ),
+  ),
+  array(
+    'label' => 'Deal Management',
+    'items' => array(
+      array('key' => 'assigneddeal', 'label' => 'My Deals', 'icon' => 'fa-regular fa-handshake', 'href' => base_url('buyerpanel?tab=assigneddeal')),
+      array('key' => 'pendingdocs', 'label' => 'Pending Document Submission', 'icon' => 'fa-solid fa-file-arrow-up', 'href' => base_url('buyerpanel?tab=dealstatus')),
+      array('key' => 'dealstatus', 'label' => 'Active Deals', 'icon' => 'fa-solid fa-chart-simple', 'href' => base_url('buyerpanel?tab=dealstatus')),
+      array('key' => 'assetclosure', 'label' => 'Completed Deals', 'icon' => 'fa-regular fa-circle-check', 'href' => base_url('buyerpanel?tab=assetclosure')),
+    ),
+  ),
+  array(
+    'label' => 'Documents & Agreements',
+    'items' => array(
+      array('key' => 'mydocs', 'label' => 'My Documents', 'icon' => 'fa-regular fa-folder-open', 'href' => base_url('buyerpanel?tab=agree')),
+      array('key' => 'agree', 'label' => 'Agreements', 'icon' => 'fa-solid fa-file-signature', 'href' => base_url('buyerpanel?tab=agree')),
+    ),
+  ),
+  array(
+    'label' => 'Financial Management',
+    'items' => array(
+      array('key' => 'dealpayment', 'label' => 'Payments', 'icon' => 'fa-regular fa-credit-card', 'href' => base_url('buyerpanel?tab=dealpayment')),
+      array('key' => 'transactions', 'label' => 'Transaction History', 'icon' => 'fa-solid fa-clock-rotate-left', 'href' => base_url('buyerpanel?tab=dealpayment')),
+    ),
+  ),
+  array(
     'label' => 'Account',
     'items' => array(
       array('key' => 'editprofile', 'label' => 'My Profile', 'icon' => 'fa-regular fa-user', 'href' => base_url('buyerpanel?tab=editprofile')),
-    ),
-  ),
-  array(
-    'label' => 'Proposals',
-    'items' => array(
-      array('key' => 'interestedpost', 'label' => 'My Inquiries', 'icon' => 'fa-regular fa-heart', 'href' => base_url('buyerpanel?tab=interestedpost')),
-      array('key' => 'assigneddeal', 'label' => 'Assigned Deals', 'icon' => 'fa-regular fa-handshake', 'href' => base_url('buyerpanel?tab=assigneddeal')),
-    ),
-  ),
-  array(
-    'label' => 'Transactions',
-    'items' => array(
-      array('key' => 'dealstatus', 'label' => 'Deal Status', 'icon' => 'fa-solid fa-chart-simple', 'href' => base_url('buyerpanel?tab=dealstatus')),
-      array('key' => 'agree', 'label' => 'Agreements', 'icon' => 'fa-solid fa-file-signature', 'href' => base_url('buyerpanel?tab=agree')),
-      array('key' => 'dealpayment', 'label' => 'Payments', 'icon' => 'fa-regular fa-credit-card', 'href' => base_url('buyerpanel?tab=dealpayment')),
-    ),
-  ),
-  array(
-    'label' => 'Completion',
-    'items' => array(
-      array('key' => 'assetclosure', 'label' => 'Asset Closure', 'icon' => 'fa-regular fa-circle-check', 'href' => base_url('buyerpanel?tab=assetclosure')),
-    ),
-  ),
-  array(
-    'label' => 'Other',
-    'items' => array(
       array('key' => 'notifications', 'label' => 'Notifications', 'icon' => 'fa-regular fa-bell', 'href' => base_url('buyerpanel?tab=notifications')),
       array('key' => 'logout', 'label' => 'Logout', 'icon' => 'fa-solid fa-right-from-bracket', 'href' => base_url('Welcome/logout'), 'logout' => true),
     ),
