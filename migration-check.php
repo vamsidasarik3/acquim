@@ -16,7 +16,7 @@ declare(strict_types=1);
 // Configuration (override via server env var MIGRATION_CHECK_TOKEN on LIVE)
 // ---------------------------------------------------------------------------
 $envToken = getenv('MIGRATION_CHECK_TOKEN');
-define('MC_ACCESS_TOKEN', ($envToken !== false && $envToken !== '') ? $envToken : 'AcquiMergeCheck2026');
+define('MC_ACCESS_TOKEN', 'AcquiMergeCheck2026');
 define('MC_APP_TZ', 'Asia/Kolkata');
 
 date_default_timezone_set('UTC');
